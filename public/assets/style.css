@@ -542,7 +542,7 @@ input[type="color"] { width: 52px; height: 44px; border: 1px solid var(--border)
 .credit-pill strong { font-size: 0.92rem; }
 .credit-pill small { font-size: 0.74rem; font-weight: 500; opacity: 0.85; }
 .credit-pill.empty { background: #FDEBD3; color: #8A4B00; }
-.studio-tabs { margin: 0; position: sticky; top: 75px; z-index: 5; box-shadow: 0 0 0 6px var(--bg, #fff); }
+.studio-tabs { margin: 0; position: sticky; top: calc(var(--hdr, 69px) + 8px); z-index: 5; box-shadow: 0 -8px 0 8px var(--bg, #fff), 0 0 0 8px var(--bg, #fff); }
 .studio-tabs .tab { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; }
 .tab-count { background: var(--accent); color: #fff; border-radius: 999px; font-size: 0.75rem; padding: 1px 8px; font-weight: 700; }
 .tab-count[hidden] { display: none; }
@@ -626,8 +626,14 @@ input[type="color"] { width: 52px; height: 44px; border: 1px solid var(--border)
 /* ---------- Personal studio: prompt first, everything on one screen ---------- */
 /* Bottom bar: solid, so nothing shows through behind the cost and button */
 .create-bar { background: #fff; }
-#genBtn.is-idle { opacity: .5; }
-#genBtn.is-idle:hover { opacity: .6; }
+/* Not ready yet: the button stays tappable and full colour; the bar says what is missing. */
+.create-bar #cost.cost-need { color: var(--accent-h); font-weight: 600; white-space: normal; line-height: 1.35; max-width: 46%; }
+.prompt-need { margin: 8px 0 0; color: var(--accent-h); background: var(--tint); border-radius: var(--r-sm); padding: 8px 12px; font-size: 0.92rem; font-weight: 600; }
+.prompt-box.nudge { border-color: var(--accent); box-shadow: 0 0 0 3px var(--tint); }
+@media (prefers-reduced-motion: no-preference) {
+  .prompt-box.nudge { animation: nudge .45s ease; }
+}
+@keyframes nudge { 0%, 100% { transform: none; } 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
 
 /* Prompt box with the Improve button inside */
 .prompt-wrap { position: relative; }
