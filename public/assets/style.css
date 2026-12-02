@@ -218,6 +218,9 @@ details p { margin-top: 8px; }
 }
 .compare-label-before { left: 10px; }
 .compare-label-after { right: 10px; }
+.compare-layer { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.compare-bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; filter: blur(22px); transform: scale(1.15); pointer-events: none; -webkit-user-drag: none; }
+
 .gen .compare-img { position: absolute; aspect-ratio: auto; object-fit: contain; background: transparent; }
 .gen .gen-body .size-badge { font-size: 0.8rem; padding: 4px 10px; align-self: flex-start; color: var(--accent-h); }
 

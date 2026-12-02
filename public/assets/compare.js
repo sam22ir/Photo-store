@@ -17,6 +17,16 @@
     return img;
   }
 
+  // One side of the slider: the picture shown whole, over a blurred copy of itself that fills
+  // the frame. A photo of another shape then never leaves an empty strip where the other side
+  // shows through.
+  function createLayer(src, cls) {
+    const layer = document.createElement('div');
+    layer.className = 'compare-layer ' + cls;
+    layer.append(createImg(src, 'compare-bg'), createImg(src, 'compare-img'));
+    return layer;
+  }
+
   function createCompare(beforeSrc, afterSrc, opts = {}) {
     const beforeLabel = opts.beforeLabel || tr('cmp_before', 'Before');
     const afterLabel = opts.afterLabel || tr('cmp_after', 'After');
@@ -27,8 +37,17 @@
     root.className = 'compare';
     root.dir = 'ltr';
 
-    const after = createImg(afterSrc, 'compare-img compare-after');
-    const before = createImg(beforeSrc, 'compare-img compare-before');
+    const after = createLayer(afterSrc, 'compare-after');
+    const before = createLayer(beforeSrc, 'compare-before');
+
+    // The frame takes the shape of the finished picture, so it shows edge to edge.
+    const afterImg = after.querySelector('.compare-img');
+    const fitFrame = () => {
+      if (afterImg.naturalWidth && afterImg.naturalHeight) {
+        root.style.aspectRatio = afterImg.naturalWidth + ' / ' + afterImg.naturalHeight;
+      }
+    };
+    if (afterImg.complete) fitFrame(); else afterImg.addEventListener('load', fitFrame, { once: true });
 
     const labelBefore = document.createElement('span');
     labelBefore.className = 'compare-label compare-label-before';
