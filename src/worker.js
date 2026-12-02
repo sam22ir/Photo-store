@@ -320,6 +320,23 @@ function brandPrompt(kit, hasLogo) {
   return out === ' Branding:' ? '' : out;
 }
 
+// ---------- Error log (shown on the admin page) ----------
+
+// Keeps a short record of what went wrong with the image service or a payment, so it can be read
+// later without access to the Worker's live logs. Never stores keys: anything key-like is hidden.
+async function logError(env, kind, status, detail) {
+  try {
+    let text = String(detail || '');
+    if (env.IMAGE_API_KEY) text = text.split(env.IMAGE_API_KEY).join('[key]');
+    text = text.replace(/\b(sk|pk|key|test|live)[-_][A-Za-z0-9_-]{10,}/gi, '[key]').slice(0, 800);
+    await env.DB.prepare('INSERT INTO app_errors (created_at, kind, status, detail) VALUES (?, ?, ?, ?)')
+      .bind(Date.now(), kind, status || 0, text)
+      .run();
+  } catch (err) {
+    console.error('Could not log error', err && err.message);
+  }
+}
+
 // Sends one or more images and a prompt to the image service. Returns a list of PNG byte arrays.
 async function callImageApi(env, images, prompt, sizeValue, n) {
   const body = new FormData();
@@ -339,18 +356,22 @@ async function callImageApi(env, images, prompt, sizeValue, n) {
       headers: { Authorization: `Bearer ${env.IMAGE_API_KEY}` },
       body,
     });
-  } catch {
+  } catch (err) {
+    await logError(env, 'image_edit', 0, 'Could not reach the image service: ' + (err && err.message));
     fail(502, 'The image service could not be reached. You were not charged.');
   }
   if (!res.ok) {
-    console.error('Image API error', res.status, (await res.text()).slice(0, 300));
+    const text = await res.text();
+    console.error('Image API error', res.status, text.slice(0, 300));
+    await logError(env, 'image_edit', res.status,
+      `${text.slice(0, 600)} | model=${env.IMAGE_MODEL} images=${images.length} field=${field} size=${sizeValue} n=${n}`);
     fail(502, `The image service returned an error (${res.status}). You were not charged. Please try again.`);
   }
 
-  return readImages(res);
+  return readImages(res, env, 'image_edit');
 }
 
-async function readImages(res) {
+async function readImages(res, env, kind) {
   const data = await res.json().catch(() => null);
   const out = [];
   for (const item of (data && data.data) || []) {
@@ -361,7 +382,10 @@ async function readImages(res) {
       if (img.ok) out.push(new Uint8Array(await img.arrayBuffer()));
     }
   }
-  if (out.length === 0) fail(502, 'The image service returned no picture. You were not charged.');
+  if (out.length === 0) {
+    await logError(env, kind, res.status, 'Answer had no picture. Keys: ' + Object.keys(data || {}).join(','));
+    fail(502, 'The image service returned no picture. You were not charged.');
+  }
   return out;
 }
 
@@ -374,14 +398,17 @@ async function callTextImageApi(env, prompt, sizeValue, n) {
       headers: { Authorization: `Bearer ${env.IMAGE_API_KEY}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ model: env.IMAGE_MODEL, prompt, size: sizeValue, n }),
     });
-  } catch {
+  } catch (err) {
+    await logError(env, 'image_text', 0, 'Could not reach the image service: ' + (err && err.message));
     fail(502, 'The image service could not be reached. You were not charged.');
   }
   if (!res.ok) {
-    console.error('Image API error', res.status, (await res.text()).slice(0, 300));
+    const text = await res.text();
+    console.error('Image API error', res.status, text.slice(0, 300));
+    await logError(env, 'image_text', res.status, `${text.slice(0, 600)} | model=${env.IMAGE_MODEL} size=${sizeValue} n=${n}`);
     fail(502, `The image service returned an error (${res.status}). You were not charged. Please try again.`);
   }
-  return readImages(res);
+  return readImages(res, env, 'image_text');
 }
 
 function buildTextPrompt(userPrompt) {
@@ -1104,6 +1131,11 @@ async function chargilyWebhook(request, env) {
       await env.DB.prepare('UPDATE users SET credits = credits + ? WHERE id = ?').bind(done.credits, done.user_id).run();
     }
   } else if (event.type === 'checkout.failed' || event.type === 'checkout.canceled' || event.type === 'checkout.expired') {
+    const info = {
+      type: event.type, status: checkout.status, method: checkout.payment_method,
+      reason: checkout.failure_reason || checkout.error || checkout.reason || null, amount: checkout.amount,
+    };
+    await logError(env, 'payment', 0, `payment ${payment.id} (${payment.pack}): ${JSON.stringify(info)}`);
     await env.DB.prepare("UPDATE payments SET status = 'rejected', reviewed_at = ? WHERE id = ? AND status = 'pending'")
       .bind(Date.now(), payment.id)
       .run();
@@ -1202,16 +1234,79 @@ async function adminModels(request, env) {
 
 async function adminStats(request, env) {
   await requireAdmin(request, env);
-  const users = await env.DB.prepare('SELECT COUNT(*) AS n FROM users').first();
-  const generations = await env.DB.prepare('SELECT COUNT(*) AS n FROM generations').first();
-  const revenue = await env.DB.prepare(
-    "SELECT COALESCE(SUM(amount_dzd), 0) AS total FROM payments WHERE status = 'approved'"
-  ).first();
-  return json({
-    users: users.n,
-    generations: generations.n,
-    revenue_dzd: revenue.total,
-  });
+  const day = Date.now() - 24 * 3600 * 1000;
+  const row = await env.DB.prepare(
+    `SELECT (SELECT COUNT(*) FROM users) AS users,
+            (SELECT COUNT(*) FROM users WHERE created_at > ?1) AS users_24h,
+            (SELECT COUNT(*) FROM generations WHERE status = 'done') AS generations,
+            (SELECT COUNT(*) FROM generations WHERE status = 'done' AND created_at > ?1) AS generations_24h,
+            (SELECT COALESCE(SUM(amount_dzd), 0) FROM payments WHERE status = 'approved') AS revenue_dzd,
+            (SELECT COUNT(*) FROM payments WHERE status = 'approved') AS paid,
+            (SELECT COUNT(*) FROM payments WHERE created_at > ?1) AS payments_24h,
+            (SELECT COUNT(*) FROM app_errors WHERE created_at > ?1) AS errors_24h`
+  ).bind(day).first();
+  return json(row);
+}
+
+async function adminUsers(request, env, url) {
+  await requireAdmin(request, env);
+  const q = (url.searchParams.get('q') || '').trim().toLowerCase().slice(0, 80);
+  const like = `%${q.replace(/[%_]/g, '')}%`;
+  const rows = await env.DB.prepare(
+    `SELECT u.id, u.email, u.name, u.credits, u.account_type, u.is_admin, u.created_at,
+            (SELECT COUNT(*) FROM generations g WHERE g.user_id = u.id AND g.status = 'done') AS pictures,
+            (SELECT COALESCE(SUM(amount_dzd), 0) FROM payments p WHERE p.user_id = u.id AND p.status = 'approved') AS paid_dzd
+       FROM users u
+      WHERE ?1 = '' OR lower(u.email) LIKE ?2 OR lower(u.name) LIKE ?2
+      ORDER BY u.created_at DESC LIMIT 50`
+  ).bind(q, like).all();
+  return json(rows.results);
+}
+
+// Adds (or removes, with a negative number) credits for one customer. Every change is recorded.
+async function adminGiveCredits(request, env, userId) {
+  const admin = await requireAdmin(request, env);
+  const body = await readJson(request);
+  const delta = parseInt(body.delta, 10);
+  if (!Number.isFinite(delta) || delta === 0 || Math.abs(delta) > 1000) fail(400, 'Enter a number of credits between -1000 and 1000.');
+  const note = String(body.note || '').trim().slice(0, 200);
+  const row = await env.DB.prepare('UPDATE users SET credits = MAX(0, credits + ?) WHERE id = ? RETURNING id, email, credits')
+    .bind(delta, userId).first();
+  if (!row) fail(404, 'Customer not found.');
+  await env.DB.prepare('INSERT INTO admin_actions (created_at, admin_id, action, target_user, detail) VALUES (?, ?, ?, ?, ?)')
+    .bind(Date.now(), admin.id, 'credits', row.id, `${delta > 0 ? '+' : ''}${delta} -> ${row.credits}${note ? ' (' + note + ')' : ''}`)
+    .run();
+  return json(row);
+}
+
+async function adminPaymentsAll(request, env) {
+  await requireAdmin(request, env);
+  const rows = await env.DB.prepare(
+    `SELECT p.id, p.pack, p.amount_dzd, p.credits, p.method, p.status, p.created_at, p.reviewed_at, u.email
+       FROM payments p JOIN users u ON u.id = p.user_id ORDER BY p.created_at DESC LIMIT 50`
+  ).all();
+  return json(rows.results);
+}
+
+// Latest pictures from everyone, so the admin can see what is being made.
+async function adminPictures(request, env) {
+  await requireAdmin(request, env);
+  const rows = await env.DB.prepare(
+    `SELECT g.id, g.style, g.kind, g.size, g.output_key, g.created_at, substr(g.prompt, 1, 240) AS prompt, u.email
+       FROM generations g JOIN users u ON u.id = g.user_id
+      WHERE g.status = 'done' ORDER BY g.created_at DESC LIMIT 40`
+  ).all();
+  return json(rows.results.map(({ output_key, ...r }) => ({ ...r, output_url: `/files/${output_key}` })));
+}
+
+async function adminErrors(request, env) {
+  await requireAdmin(request, env);
+  const rows = await env.DB.prepare('SELECT id, created_at, kind, status, detail FROM app_errors ORDER BY created_at DESC LIMIT 50').all();
+  const actions = await env.DB.prepare(
+    `SELECT a.created_at, a.action, a.detail, u.email FROM admin_actions a LEFT JOIN users u ON u.id = a.target_user
+      ORDER BY a.created_at DESC LIMIT 20`
+  ).all();
+  return json({ errors: rows.results, actions: actions.results });
 }
 
 // ---------- Router ----------
@@ -1271,6 +1366,15 @@ const routes = [
   },
   { method: 'GET', path: /^\/api\/admin\/models$/, handler: (req, env) => adminModels(req, env) },
   { method: 'GET', path: /^\/api\/admin\/stats$/, handler: (req, env) => adminStats(req, env) },
+  { method: 'GET', path: /^\/api\/admin\/users$/, handler: (req, env, url) => adminUsers(req, env, url) },
+  {
+    method: 'POST',
+    path: /^\/api\/admin\/users\/(\d+)\/credits$/,
+    handler: (req, env, url, match) => adminGiveCredits(req, env, Number(match[1])),
+  },
+  { method: 'GET', path: /^\/api\/admin\/payments-all$/, handler: (req, env) => adminPaymentsAll(req, env) },
+  { method: 'GET', path: /^\/api\/admin\/pictures$/, handler: (req, env) => adminPictures(req, env) },
+  { method: 'GET', path: /^\/api\/admin\/errors$/, handler: (req, env) => adminErrors(req, env) },
 ];
 
 // Daily cleanup (see [triggers] in wrangler.toml).
@@ -1281,6 +1385,7 @@ async function cleanup(env) {
     env.DB.prepare('DELETE FROM signup_ips WHERE created_at < ?').bind(now - 2 * FREE_CREDIT_WINDOW_MS),
     // Free-retry holds left behind if a request was cut off. Deleting one gives the retry back.
     env.DB.prepare("DELETE FROM generations WHERE status = 'pending' AND created_at < ?").bind(now - 3600 * 1000),
+    env.DB.prepare('DELETE FROM app_errors WHERE created_at < ?').bind(now - 30 * 24 * 3600 * 1000),
   ]);
 }
 

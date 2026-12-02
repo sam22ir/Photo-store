@@ -513,9 +513,18 @@
     }
   };
 
-  let lang = 'en';
-  try { lang = localStorage.getItem('lamsa_lang') || 'en'; } catch (e) {}
-  if (!D[lang]) lang = 'en';
+  // First visit: use the phone's language (Arabic or French) if we have it; later visits keep the choice.
+  function phoneLang() {
+    const list = (navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || 'en']);
+    for (const l of list) {
+      const code = String(l || '').slice(0, 2).toLowerCase();
+      if (D[code]) return code;
+    }
+    return 'en';
+  }
+  let lang = null;
+  try { lang = localStorage.getItem('lamsa_lang'); } catch (e) {}
+  if (!lang || !D[lang]) lang = phoneLang();
 
   function t(key) {
     return (D[lang] && D[lang][key]) || D.en[key] || key;

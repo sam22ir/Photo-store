@@ -82,3 +82,21 @@ CREATE INDEX IF NOT EXISTS idx_generations_status ON generations(status, created
 
 -- Migration 2026-12-02: onboarding choice ('business' or 'personal'). Empty until the customer chooses.
 ALTER TABLE users ADD COLUMN account_type TEXT;
+
+-- Migration 2026-12-02: error log (image service, payments) and admin action log, shown on the admin page
+CREATE TABLE IF NOT EXISTS app_errors (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  created_at INTEGER NOT NULL,
+  kind TEXT NOT NULL,
+  status INTEGER,
+  detail TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_app_errors_time ON app_errors(created_at);
+CREATE TABLE IF NOT EXISTS admin_actions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  created_at INTEGER NOT NULL,
+  admin_id INTEGER NOT NULL,
+  action TEXT NOT NULL,
+  target_user INTEGER,
+  detail TEXT
+);
