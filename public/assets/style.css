@@ -695,3 +695,29 @@ input[type="color"] { width: 52px; height: 44px; border: 1px solid var(--border)
 .adv-more .ideas { margin: 0 0 6px; }
 .adv-more #upSection .section-title { margin-top: 14px; }
 .mode-free details.adv-more { display: block !important; }
+
+/* ---------- Admin ---------- */
+.admin { max-width: 960px; padding-bottom: 60px; }
+.admin-title { font-size: 1.8rem; margin: 24px 0 14px; }
+.admin-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 18px; }
+.admin-stats .stat { padding: 14px 16px; display: flex; flex-direction: column; gap: 2px; }
+.admin-stats .stat strong { font-size: 1.6rem; }
+.admin-stats .stat small { font-size: 0.78rem; }
+.stat-warn { border-color: #E8A33A; background: #FFF8EC; }
+.admin-tabs { margin-bottom: 14px; overflow-x: auto; }
+.admin-tabs .tab { flex: 1 0 auto; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.admin-list { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+.admin-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 14px; }
+.admin-row-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 260px; }
+.admin-row-main strong { overflow-wrap: anywhere; }
+.admin-row-side { display: flex; align-items: center; gap: 8px; }
+.admin-give { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 8px; }
+.admin-give .input { flex: 1 1 120px; min-height: 40px; }
+.admin-give input[name="delta"] { flex: 0 0 100px; }
+.admin-err code { display: block; margin-top: 4px; font-size: 0.8rem; white-space: pre-wrap; overflow-wrap: anywhere; color: #7A2E1D; }
+.admin-pics { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 10px; margin-top: 12px; }
+.admin-pic { margin: 0; padding: 0; overflow: hidden; }
+.admin-pic img { width: 100%; aspect-ratio: 1; object-fit: cover; display: block; background: var(--alt); }
+.admin-pic figcaption { padding: 8px 10px 10px; display: flex; flex-direction: column; gap: 2px; font-size: 0.85rem; }
+.admin-pic figcaption strong { overflow-wrap: anywhere; font-size: 0.82rem; }
+.admin-prompt { color: var(--text2); font-size: 0.8rem; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }

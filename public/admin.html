@@ -4,6 +4,22 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Admin - Lamsa Studio</title>
+<meta name="theme-color" content="#0B6B52">
+<link rel="icon" href="/favicon.ico" sizes="48x48">
+<link rel="icon" href="/assets/icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/assets/icons/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Lamsa Studio">
+<meta property="og:title" content="Lamsa Studio - Any picture you can imagine">
+<meta property="og:description" content="Turn product photos into ads that sell, or describe anything and get a picture in about a minute. 3 free pictures to start.">
+<meta property="og:url" content="https://lamsa-studio.nafaa-store.workers.dev/">
+<meta property="og:image" content="https://lamsa-studio.nafaa-store.workers.dev/assets/og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Lamsa Studio: a watercolor cabin, a jazz poster, a 3D coffee cup and an anime scene made with Lamsa">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://lamsa-studio.nafaa-store.workers.dev/assets/og.jpg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;700&display=swap">
@@ -12,55 +28,54 @@
 <link rel="stylesheet" href="assets/fonts.css">
 <link rel="stylesheet" href="assets/style.css">
 </head>
-<body>
+<body class="auth-wait">
 
 <header class="site-header">
   <div class="wrap nav">
     <a class="logo" href="app.html"><span class="logo-mark" aria-hidden="true"></span><span>Lamsa Studio</span></a>
     <div class="nav-right">
-      <a class="btn btn-ghost btn-sm" href="app.html" data-i18n="nav_dash">Dashboard</a>
-      <select id="langSel" class="lang" aria-label="Language">
-        <option value="en">English</option>
-        <option value="fr">Français</option>
-        <option value="ar">العربية</option>
-      </select>
-      <a class="btn btn-ghost btn-sm" href="index.html" data-logout data-i18n="logout">Log out</a>
+      <a class="btn btn-ghost btn-sm" href="app.html">My studio</a>
+      <a class="btn btn-ghost btn-sm" href="index.html" data-logout>Log out</a>
     </div>
   </div>
 </header>
 
-<main class="wrap">
-  <div class="page-top">
-    <h1 style="font-size:2rem;margin:0" data-i18n="admin_title">Admin</h1>
-  </div>
-
-  <div id="denied" class="alert" role="alert" hidden data-i18n="admin_only">This page is for admins only.</div>
+<main class="wrap admin">
+  <h1 class="admin-title">Admin</h1>
+  <div id="denied" class="alert" role="alert" hidden>This page is for admins only.</div>
 
   <div id="content" hidden>
-    <div class="stats">
-      <div class="card stat"><span class="hint" data-i18n="stat_users">Users</span><strong id="statUsers">-</strong></div>
-      <div class="card stat"><span class="hint" data-i18n="stat_gens">Pictures made</span><strong id="statGens">-</strong></div>
-      <div class="card stat"><span class="hint" data-i18n="stat_revenue">Approved revenue (DZD)</span><strong id="statRevenue">-</strong></div>
-    </div>
+    <div class="admin-stats" id="stats"></div>
 
-    <h2 class="section-title" data-i18n="pending_title">Pending payments</h2>
-    <div id="msg" class="alert" role="alert" hidden></div>
-    <div class="table-wrap">
-      <table class="table">
-        <thead>
-          <tr>
-            <th data-i18n="col_user">Customer</th>
-            <th data-i18n="col_pack">Pack</th>
-            <th data-i18n="col_method">Method</th>
-            <th data-i18n="col_receipt">Receipt</th>
-            <th data-i18n="col_date">Date</th>
-            <th data-i18n="col_actions">Actions</th>
-          </tr>
-        </thead>
-        <tbody id="rows"></tbody>
-      </table>
+    <div class="tabs admin-tabs" role="tablist">
+      <button type="button" class="tab" role="tab" data-tab="users" aria-selected="true">Users</button>
+      <button type="button" class="tab" role="tab" data-tab="payments" aria-selected="false">Payments</button>
+      <button type="button" class="tab" role="tab" data-tab="pictures" aria-selected="false">Pictures</button>
+      <button type="button" class="tab" role="tab" data-tab="errors" aria-selected="false">Errors <span class="tab-count" id="errCount" hidden></span></button>
     </div>
-    <p id="none" data-i18n="no_pending">No pending payments.</p>
+    <div id="msg" class="alert" role="alert" hidden></div>
+
+    <section data-panel="users">
+      <input id="userSearch" class="input" type="search" placeholder="Search by email or name" aria-label="Search users">
+      <div id="users" class="admin-list"></div>
+    </section>
+
+    <section data-panel="payments" hidden>
+      <p class="hint">The last 50 payments. Chargily approves or rejects them automatically.</p>
+      <div id="payments" class="admin-list"></div>
+    </section>
+
+    <section data-panel="pictures" hidden>
+      <p class="hint">The last 40 pictures from everyone, newest first.</p>
+      <div id="pictures" class="admin-pics"></div>
+    </section>
+
+    <section data-panel="errors" hidden>
+      <p class="hint">Problems from the image service and Chargily (kept 30 days).</p>
+      <div id="errors" class="admin-list"></div>
+      <h2 class="section-title">Credit changes</h2>
+      <div id="actions" class="admin-list"></div>
+    </section>
   </div>
 </main>
 
@@ -68,71 +83,159 @@
 <script src="assets/app.js"></script>
 <script>
   const $ = (id) => document.getElementById(id);
-  const t = (k) => window.i18n.t(k);
   const msg = $('msg');
+  const num = (n) => Number(n || 0).toLocaleString('en-US');
+  const ago = (ts) => {
+    if (!ts) return '';
+    const m = Math.round((Date.now() - ts) / 60000);
+    if (m < 1) return 'just now';
+    if (m < 60) return m + ' min ago';
+    if (m < 48 * 60) return Math.round(m / 60) + ' h ago';
+    return new Date(ts).toLocaleDateString();
+  };
+  const loaded = {};
 
   async function loadStats() {
     const s = await api('/api/admin/stats');
-    $('statUsers').textContent = Number(s.users).toLocaleString('en-US');
-    $('statGens').textContent = Number(s.generations).toLocaleString('en-US');
-    $('statRevenue').textContent = Number(s.revenue_dzd).toLocaleString('en-US');
+    const tiles = [
+      ['Users', s.users, `+${num(s.users_24h)} today`],
+      ['Pictures', s.generations, `+${num(s.generations_24h)} today`],
+      ['Revenue (DZD)', s.revenue_dzd, `${num(s.paid)} paid`],
+      ['Payment tries', s.payments_24h, 'last 24 h'],
+      ['Errors', s.errors_24h, 'last 24 h'],
+    ];
+    $('stats').innerHTML = tiles.map(([label, value, sub], i) => `
+      <div class="card stat${i === 4 && s.errors_24h > 0 ? ' stat-warn' : ''}">
+        <span class="hint">${esc(label)}</span><strong>${esc(num(value))}</strong><small class="hint">${esc(sub)}</small>
+      </div>`).join('');
+    $('errCount').hidden = !s.errors_24h;
+    $('errCount').textContent = s.errors_24h;
   }
 
-  async function loadPending() {
-    const rows = await api('/api/admin/payments?status=pending');
-    $('none').hidden = rows.length > 0;
-    $('rows').innerHTML = rows.map((r) => `
-      <tr>
-        <td>
-          <strong>${esc(r.name)}</strong><br>
-          <span class="hint">${esc(r.email)}${r.phone ? ' · ' + esc(r.phone) : ''}</span>
-        </td>
-        <td>${esc(r.pack)} (${esc(r.credits)})<br><span class="hint">${esc(Number(r.amount_dzd).toLocaleString('en-US'))} DZD</span></td>
-        <td>${esc(r.method)}</td>
-        <td><a href="${esc(r.receipt_url)}" target="_blank" rel="noopener"><img class="thumb" src="${esc(r.receipt_url)}" alt="${esc(t('col_receipt'))}"></a></td>
-        <td>${esc(fmtDate(r.created_at))}</td>
-        <td>
-          <div class="actions">
-            <button class="btn-approve" type="button" data-act="approve" data-id="${esc(r.id)}">${esc(t('approve'))}</button>
-            <button class="btn-reject" type="button" data-act="reject" data-id="${esc(r.id)}">${esc(t('reject'))}</button>
-          </div>
-        </td>
-      </tr>`).join('');
+  // ---------- Users ----------
+  async function loadUsers() {
+    const q = $('userSearch').value.trim();
+    const rows = await api('/api/admin/users' + (q ? '?q=' + encodeURIComponent(q) : ''));
+    $('users').innerHTML = rows.length ? rows.map((u) => `
+      <article class="card admin-row" data-id="${esc(u.id)}">
+        <div class="admin-row-main">
+          <strong>${esc(u.email)}</strong>
+          <span class="hint">${esc(u.name)} · ${esc(u.account_type || 'not chosen')}${u.is_admin ? ' · admin' : ''} · joined ${esc(ago(u.created_at))}</span>
+          <span class="hint">${esc(num(u.pictures))} pictures · ${esc(num(u.paid_dzd))} DZD paid</span>
+        </div>
+        <div class="admin-row-side">
+          <span class="badge badge-ok" data-credits>${esc(num(u.credits))} credits</span>
+          <button type="button" class="btn btn-ghost btn-sm" data-give>Give credits</button>
+        </div>
+        <form class="admin-give" hidden>
+          <input class="input" type="number" name="delta" value="10" min="-1000" max="1000" step="1" aria-label="Credits to add">
+          <input class="input" name="note" maxlength="200" placeholder="Note (optional)" aria-label="Note">
+          <button class="btn btn-primary btn-sm" type="submit">Add</button>
+        </form>
+      </article>`).join('') : '<p class="hint">No users found.</p>';
   }
 
-  $('rows').addEventListener('click', async (e) => {
-    const btn = e.target.closest('button[data-act]');
+  $('users').addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-give]');
     if (!btn) return;
-    const approve = btn.dataset.act === 'approve';
-    const question = approve ? t('confirm_approve') : t('confirm_reject');
-    if (!confirm(question)) return;
+    const form = btn.closest('.admin-row').querySelector('.admin-give');
+    form.hidden = !form.hidden;
+    if (!form.hidden) form.delta.select();
+  });
 
+  $('users').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const form = e.target;
+    const row = form.closest('.admin-row');
+    const delta = Number(form.delta.value);
+    const email = row.querySelector('strong').textContent;
+    if (!confirm(`${delta > 0 ? 'Add' : 'Remove'} ${Math.abs(delta)} credits ${delta > 0 ? 'to' : 'from'} ${email}?`)) return;
     hideAlert(msg);
-    btn.disabled = true;
+    form.querySelector('button').disabled = true;
     try {
-      await api(`/api/admin/payments/${encodeURIComponent(btn.dataset.id)}/${btn.dataset.act}`, { method: 'POST' });
-      showAlert(msg, t('done'), true);
-      await Promise.all([loadPending(), loadStats()]);
+      const r = await api(`/api/admin/users/${row.dataset.id}/credits`, { method: 'POST', body: { delta, note: form.note.value } });
+      row.querySelector('[data-credits]').textContent = num(r.credits) + ' credits';
+      form.hidden = true;
+      showAlert(msg, `${email} now has ${num(r.credits)} credits.`, true);
+      loaded.errors = false;
     } catch (err) {
       showAlert(msg, err.message);
-      btn.disabled = false;
+    } finally {
+      form.querySelector('button').disabled = false;
     }
   });
 
-  document.addEventListener('i18n:change', () => {
-    loadPending().catch(() => {});
+  let searchTimer = null;
+  $('userSearch').addEventListener('input', () => {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => loadUsers().catch((err) => showAlert(msg, err.message)), 300);
   });
+
+  // ---------- Payments ----------
+  async function loadPayments() {
+    const rows = await api('/api/admin/payments-all');
+    $('payments').innerHTML = rows.length ? rows.map((p) => `
+      <article class="card admin-row">
+        <div class="admin-row-main">
+          <strong>${esc(p.email)}</strong>
+          <span class="hint">${esc(p.pack)} · ${esc(num(p.credits))} credits · ${esc(num(p.amount_dzd))} DZD · ${esc(p.method)}</span>
+          <span class="hint">${esc(ago(p.created_at))}</span>
+        </div>
+        <div class="admin-row-side"><span class="pill ${esc(p.status)}">${esc(p.status)}</span></div>
+      </article>`).join('') : '<p class="hint">No payments yet.</p>';
+  }
+
+  // ---------- Pictures ----------
+  async function loadPictures() {
+    const rows = await api('/api/admin/pictures');
+    $('pictures').innerHTML = rows.length ? rows.map((g) => `
+      <figure class="card admin-pic">
+        <a href="${esc(g.output_url)}" target="_blank" rel="noopener"><img src="${esc(g.output_url)}" alt="" loading="lazy"></a>
+        <figcaption>
+          <strong>${esc(g.email)}</strong>
+          <span class="hint">${esc(g.style)}${g.kind && g.kind !== 'new' ? ' · ' + esc(g.kind) : ''} · ${esc(ago(g.created_at))}</span>
+          <span class="admin-prompt">${esc(g.prompt || '')}</span>
+        </figcaption>
+      </figure>`).join('') : '<p class="hint">No pictures yet.</p>';
+  }
+
+  // ---------- Errors ----------
+  async function loadErrors() {
+    const { errors, actions } = await api('/api/admin/errors');
+    $('errors').innerHTML = errors.length ? errors.map((x) => `
+      <article class="card admin-row admin-err">
+        <div class="admin-row-main">
+          <strong>${esc(x.kind)}${x.status ? ' · ' + esc(x.status) : ''}</strong>
+          <span class="hint">${esc(ago(x.created_at))}</span>
+          <code>${esc(x.detail || '')}</code>
+        </div>
+      </article>`).join('') : '<p class="hint">No errors. 🎉</p>';
+    $('actions').innerHTML = actions.length ? actions.map((a) => `
+      <article class="card admin-row">
+        <div class="admin-row-main"><strong>${esc(a.email || '')}</strong><span class="hint">${esc(a.detail || '')} · ${esc(ago(a.created_at))}</span></div>
+      </article>`).join('') : '<p class="hint">No credit changes yet.</p>';
+  }
+
+  const LOADERS = { users: loadUsers, payments: loadPayments, pictures: loadPictures, errors: loadErrors };
+  async function showTab(name) {
+    document.querySelectorAll('.admin-tabs .tab').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === name)));
+    document.querySelectorAll('[data-panel]').forEach((p) => { p.hidden = p.dataset.panel !== name; });
+    hideAlert(msg);
+    if (!loaded[name]) {
+      try { await LOADERS[name](); loaded[name] = true; } catch (err) { showAlert(msg, err.message); }
+    }
+  }
+  document.querySelectorAll('.admin-tabs .tab').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
 
   (async () => {
     const user = await requireUser();
     if (!user) return;
-    if (!user.is_admin) {
-      $('denied').hidden = false;
-      return;
-    }
+    document.body.classList.remove('auth-wait');
+    if (!user.is_admin) { $('denied').hidden = false; return; }
     $('content').hidden = false;
     try {
-      await Promise.all([loadStats(), loadPending()]);
+      await loadStats();
+      await showTab(location.hash === '#errors' ? 'errors' : 'users');
     } catch (err) {
       showAlert(msg, err.message);
     }
