@@ -17,7 +17,7 @@
 [hidden] { display: none !important; }
 html, body { margin: 0; }
 body {
-  font-family: Inter, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-family: Inter, 'IBM Plex Sans Arabic', system-ui, -apple-system, 'Segoe UI', sans-serif;
   color: var(--text);
   background: var(--bg);
   line-height: 1.6;
@@ -26,12 +26,12 @@ body {
 }
 html[lang="ar"] body,
 html[lang="ar"] h1, html[lang="ar"] h2, html[lang="ar"] h3,
-html[lang="ar"] button, html[lang="ar"] input, html[lang="ar"] select {
-  font-family: 'Noto Kufi Arabic', Inter, sans-serif;
+html[lang="ar"] button, html[lang="ar"] input, html[lang="ar"] select, html[lang="ar"] textarea {
+  font-family: 'IBM Plex Sans Arabic', Inter, sans-serif;
 }
 
 h1, h2, h3 {
-  font-family: 'Space Grotesk', Inter, sans-serif;
+  font-family: 'Space Grotesk', Inter, 'IBM Plex Sans Arabic', sans-serif;
   line-height: 1.15;
   margin: 0 0 0.5em;
   color: var(--text);
@@ -60,7 +60,7 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
   background: #fff; border-bottom: 1px solid var(--border);
 }
 .nav { display: flex; align-items: center; justify-content: space-between; gap: 16px; height: 68px; }
-.logo { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--text); font-family: 'Space Grotesk', Inter, sans-serif; font-weight: 700; font-size: 1.1rem; }
+.logo { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--text); font-family: 'Space Grotesk', Inter, 'IBM Plex Sans Arabic', sans-serif; font-weight: 700; font-size: 1.1rem; }
 .logo-mark { width: 32px; height: 32px; border-radius: 9px; background: var(--accent); position: relative; flex: none; }
 .logo-mark::after { content: ""; position: absolute; left: 10px; top: 8px; width: 4px; height: 16px; background: #fff; border-radius: 2px; box-shadow: 4px 8px 0 -0px #fff; }
 .nav-links { display: flex; gap: 22px; }
@@ -134,7 +134,7 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
   border: 1px dashed #C9D3CE; display: flex; align-items: center; justify-content: center;
   color: var(--text2); font-size: 0.9rem; margin-bottom: 14px;
 }
-.price { font-family: 'Space Grotesk', Inter, sans-serif; font-size: 2rem; font-weight: 700; color: var(--text); margin: 6px 0 2px; }
+.price { font-family: 'Space Grotesk', Inter, 'IBM Plex Sans Arabic', sans-serif; font-size: 2rem; font-weight: 700; color: var(--text); margin: 6px 0 2px; }
 .price small { font-size: 1rem; font-weight: 500; color: var(--text2); }
 .pack-featured { border: 2px solid var(--accent); position: relative; }
 .tag {
@@ -225,7 +225,7 @@ details p { margin-top: 8px; }
 
 /* Stats and tables */
 .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin: 8px 0 32px; }
-.stat strong { display: block; font-family: 'Space Grotesk', Inter, sans-serif; font-size: 2rem; color: var(--text); }
+.stat strong { display: block; font-family: 'Space Grotesk', Inter, 'IBM Plex Sans Arabic', sans-serif; font-size: 2rem; color: var(--text); }
 .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--r); background: #fff; }
 .table { width: 100%; border-collapse: collapse; font-size: 0.95rem; }
 .table th, .table td { padding: 12px 14px; border-bottom: 1px solid var(--border); text-align: start; vertical-align: top; }
@@ -247,7 +247,7 @@ details p { margin-top: 8px; }
 }
 .option input { position: absolute; opacity: 0; pointer-events: none; }
 .option:has(input:checked) { border-color: var(--accent); background: var(--tint); }
-.option strong { font-family: 'Space Grotesk', Inter, sans-serif; font-size: 1.15rem; }
+.option strong { font-family: 'Space Grotesk', Inter, 'IBM Plex Sans Arabic', sans-serif; font-size: 1.15rem; }
 .option span { color: var(--text2); font-size: 0.95rem; }
 .pay-box { background: var(--alt); border-radius: var(--r-sm); padding: 16px 18px; margin-bottom: 24px; }
 .pay-box p { margin-bottom: 6px; }
