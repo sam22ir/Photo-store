@@ -287,12 +287,8 @@ a { color: inherit; }
 .studio-art { position: relative; aspect-ratio: 3 / 2; overflow: hidden; background: var(--ink-3); }
 .studio-art img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .studio-art-biz { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 14px; padding: 26px; }
-.biz-before, .biz-after { position: relative; aspect-ratio: 4 / 5; border-radius: 16px; overflow: hidden; border: 1px solid var(--line); }
-.biz-before { background: linear-gradient(180deg, #8E877E 62%, #6F675D 62%); }
-.biz-before i { position: absolute; left: 50%; top: 48%; width: 30%; height: 46%; transform: translate(-50%, -50%) rotate(-5deg); border-radius: 10px; background: #5A6B64; box-shadow: 0 0 0 4px rgba(0,0,0,.08); }
-.biz-after { background: radial-gradient(circle at 50% 38%, #2A2622, #0E0D0C); }
-.biz-after i { position: absolute; left: 50%; top: 48%; width: 30%; height: 46%; transform: translate(-50%, -50%); border-radius: 10px; background: linear-gradient(90deg, #2E6B57, #4F9A80 55%, #245546); box-shadow: 0 18px 26px -10px rgba(0,0,0,.8), 0 0 40px rgba(217,181,102,.25); }
-.biz-after::after { content: ""; position: absolute; left: 20%; right: 20%; bottom: 18%; height: 6px; border-radius: 6px; background: #3A332B; }
+.biz-before, .biz-after { position: relative; aspect-ratio: 1; border-radius: 16px; overflow: hidden; border: 1px solid var(--line); background: var(--ink-3); }
+.biz-before img, .biz-after img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .biz-arrow { width: 40px; height: 40px; border-radius: 999px; display: grid; place-items: center; background: var(--sand); color: #1C1712; }
 [dir="rtl"] .biz-arrow svg { transform: scaleX(-1); }
 .studio-body { padding: 26px 28px 30px; display: flex; flex-direction: column; gap: 4px; flex: 1; }

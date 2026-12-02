@@ -151,9 +151,9 @@
       <div class="studio-grid">
         <article class="studio-card">
           <div class="studio-art studio-art-biz" aria-hidden="true">
-            <div class="biz-before"><i></i></div>
+            <div class="biz-before"><img src="assets/showcase/b-perfume-before-sm.webp" alt="" loading="lazy" width="400" height="400"></div>
             <span class="biz-arrow"><svg viewBox="0 0 24 24" width="18" height="18"><path d="M5 12h14M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
-            <div class="biz-after"><i></i></div>
+            <div class="biz-after"><img src="assets/showcase/b-perfume-after-sm.webp" alt="" loading="lazy" width="400" height="400"></div>
           </div>
           <div class="studio-body">
             <h3 data-i18n="l2_biz_title">For your business</h3>
@@ -447,10 +447,9 @@
       step();
     }
 
-    // Before / after demo with drawn pictures
-    const svg = (s) => 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(s);
-    const BEFORE = svg('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400"><rect width="400" height="400" fill="#9C958C"/><rect y="270" width="400" height="130" fill="#7A7268"/><rect x="40" y="250" width="90" height="50" rx="6" fill="#5F574E" transform="rotate(-8 85 275)"/><rect x="285" y="262" width="70" height="40" rx="6" fill="#6B6359" transform="rotate(10 320 282)"/><rect x="175" y="95" width="50" height="40" rx="8" fill="#4A4A4A"/><rect x="150" y="130" width="100" height="160" rx="18" fill="#5A6B64"/><rect x="170" y="190" width="60" height="34" rx="4" fill="#C9C2B8"/></svg>');
-    const AFTER = svg('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400"><defs><radialGradient id="g" cx=".5" cy=".4" r=".7"><stop offset="0" stop-color="#2A2622"/><stop offset="1" stop-color="#0E0D0C"/></radialGradient><linearGradient id="b" x1="0" x2="1"><stop offset="0" stop-color="#2E6B57"/><stop offset=".55" stop-color="#4F9A80"/><stop offset="1" stop-color="#245546"/></linearGradient></defs><rect width="400" height="400" fill="url(#g)"/><ellipse cx="200" cy="300" rx="120" ry="16" fill="#000" opacity=".6"/><rect x="120" y="292" width="160" height="10" rx="5" fill="#3A332B"/><rect x="175" y="95" width="50" height="40" rx="8" fill="#D9B566"/><rect x="150" y="130" width="100" height="160" rx="18" fill="url(#b)"/><rect x="170" y="190" width="60" height="34" rx="4" fill="#F4EFE6"/><circle cx="300" cy="90" r="60" fill="#D9B566" opacity=".12"/></svg>');
+    // Before / after demo: a plain phone photo and the studio picture Lamsa made from it
+    const BEFORE = 'assets/showcase/b-perfume-before.webp';
+    const AFTER = 'assets/showcase/b-perfume-after.webp';
     function renderDemo() {
       const box = document.getElementById('demoCompare');
       box.innerHTML = '';
