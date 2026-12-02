@@ -185,12 +185,12 @@ async function claimFreeCredits(env, ip) {
 
 async function signup(request, env) {
   const body = await readJson(request);
-  const name = String(body.name || '').trim().slice(0, 100);
   const email = cleanEmail(body.email);
+  // Name is optional on signup; default to the part of the email before the @.
+  const name = (String(body.name || '').trim() || email.split('@')[0]).slice(0, 100);
   const phone = String(body.phone || '').trim().slice(0, 30);
   const password = String(body.password || '');
 
-  if (!name) fail(400, 'Please enter your name.');
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) fail(400, 'Please enter a valid email.');
   if (password.length < 8) fail(400, 'Password must be at least 8 characters.');
 
@@ -212,14 +212,16 @@ async function signup(request, env) {
   )
     .bind(email, name, phone, passHash, salt, isAdmin, Date.now())
     .first();
-  const credits = (await claimFreeCredits(env, ip)) ? parseInt(env.FREE_CREDITS || '0', 10) : 0;
+  const freeCredits = parseInt(env.FREE_CREDITS || '0', 10);
+  const gotFree = freeCredits > 0 && (await claimFreeCredits(env, ip));
+  const credits = gotFree ? freeCredits : 0;
   if (credits > 0) {
     await env.DB.prepare('UPDATE users SET credits = ? WHERE id = ?').bind(credits, row.id).run();
   }
 
   const token = await createSession(env, row.id);
   return json(
-    { name, email, credits, is_admin: !!isAdmin },
+    { name, email, credits, is_admin: !!isAdmin, free_credits_capped: freeCredits > 0 && !gotFree },
     201,
     { 'Set-Cookie': sessionCookie(token, SESSION_MS / 1000) }
   );

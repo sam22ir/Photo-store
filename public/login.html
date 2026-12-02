@@ -42,27 +42,25 @@
       </div>
       <div class="field">
         <label for="loginPass" data-i18n="f_password">Password</label>
-        <input id="loginPass" name="password" type="password" class="input" autocomplete="current-password" required>
+        <div class="pw-wrap">
+          <input id="loginPass" name="password" type="password" class="input" autocomplete="current-password" required>
+          <button type="button" class="pw-toggle" data-for="loginPass" data-i18n="show_pw">Show</button>
+        </div>
       </div>
       <button class="btn btn-primary btn-block" type="submit" data-i18n="btn_login">Log in</button>
     </form>
 
     <form id="signupForm" role="tabpanel" aria-labelledby="tabSignup" hidden>
       <div class="field">
-        <label for="signName" data-i18n="f_name">Full name</label>
-        <input id="signName" name="name" class="input" autocomplete="name" required>
-      </div>
-      <div class="field">
         <label for="signEmail" data-i18n="f_email">Email</label>
         <input id="signEmail" name="email" type="email" class="input" autocomplete="email" required>
       </div>
       <div class="field">
-        <label for="signPhone" data-i18n="f_phone">Phone (optional)</label>
-        <input id="signPhone" name="phone" type="tel" class="input" autocomplete="tel">
-      </div>
-      <div class="field">
         <label for="signPass" data-i18n="f_password">Password</label>
-        <input id="signPass" name="password" type="password" class="input" minlength="8" autocomplete="new-password" required>
+        <div class="pw-wrap">
+          <input id="signPass" name="password" type="password" class="input" minlength="8" autocomplete="new-password" required>
+          <button type="button" class="pw-toggle" data-for="signPass" data-i18n="show_pw">Show</button>
+        </div>
         <span class="hint" data-i18n="f_password_hint">At least 8 characters</span>
       </div>
       <div id="turnstileBox" class="field" hidden></div>
@@ -107,6 +105,17 @@
     msg.className = 'alert';
     msg.hidden = false;
   }
+
+  // Show / hide password.
+  document.querySelectorAll('.pw-toggle').forEach((b) => {
+    b.addEventListener('click', () => {
+      const input = document.getElementById(b.dataset.for);
+      const show = input.type === 'password';
+      input.type = show ? 'text' : 'password';
+      b.dataset.i18n = show ? 'hide_pw' : 'show_pw';
+      b.textContent = window.i18n.t(b.dataset.i18n);
+    });
+  });
 
   tabLogin.addEventListener('click', () => showTab('login'));
   tabSignup.addEventListener('click', () => showTab('signup'));
@@ -153,13 +162,13 @@
       const user = await api('/api/signup', {
         method: 'POST',
         body: {
-          name: fd.get('name'),
           email: fd.get('email'),
-          phone: fd.get('phone'),
           password: fd.get('password'),
           turnstile,
         },
       });
+      // Tell the studio page which welcome message to show.
+      try { sessionStorage.setItem('lamsa_signup', user.free_credits_capped ? 'none' : user.credits > 0 ? 'free' : ''); } catch (e) {}
       go(user);
     } catch (err) {
       showMsg(err.message || window.i18n.t('err_network'));
