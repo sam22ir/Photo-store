@@ -422,6 +422,8 @@
     }
     return blobs.get(url);
   }
+  const shareUrl = (g) => g.preview_url || g.output_url;
+
   function downloadPicture(g) {
     const a = document.createElement('a');
     a.href = g.output_url;
@@ -432,8 +434,10 @@
   }
   async function sharePicture(g) {
     try {
-      const blob = await loadBlob(g.output_url);
-      const file = new File([blob], `lamsa-${g.id.slice(0, 8)}.png`, { type: blob.type || 'image/png' });
+      // Share the small JPEG copy: fast on mobile data and accepted everywhere. Download gives the original.
+      const blob = await loadBlob(shareUrl(g));
+      const ext = blob.type === 'image/jpeg' ? 'jpg' : 'png';
+      const file = new File([blob], `lamsa-${g.id.slice(0, 8)}.${ext}`, { type: blob.type || 'image/png' });
       await navigator.share({ files: [file] });
     } catch (err) {
       if (err && err.name === 'AbortError') return; // the customer closed the share sheet
@@ -519,7 +523,7 @@
     const done = () => {
       box.classList.remove('pic-wait', 'pic-failed');
       status.remove();
-      if (CAN_SHARE) loadBlob(g.output_url).catch(() => {});
+      if (CAN_SHARE) loadBlob(shareUrl(g)).catch(() => {});
     };
     if (img.complete && img.naturalWidth > 0) { done(); return; }
     img.addEventListener('load', done);
@@ -543,7 +547,7 @@
 
     let compare;
     if (g.input_url && g.style !== 'free') {
-      compare = createCompare(g.input_url, g.output_url, {
+      compare = createCompare(g.input_preview_url || g.input_url, g.preview_url || g.output_url, {
         beforeLabel: t('cmp_before'),
         afterLabel: t('cmp_after'),
       });
@@ -551,7 +555,7 @@
       compare = document.createElement('div');
       compare.className = 'gen-single';
       const img = document.createElement('img');
-      img.src = g.output_url;
+      img.src = g.preview_url || g.output_url;
       img.alt = t('st_text');
       img.loading = 'lazy';
       compare.append(img);
@@ -594,7 +598,7 @@
       const label = document.createElement('span');
       label.textContent = t('share');
       share.append(label);
-      share.addEventListener('pointerdown', () => loadBlob(g.output_url).catch(() => {}));
+      share.addEventListener('pointerdown', () => loadBlob(shareUrl(g)).catch(() => {}));
       share.addEventListener('click', () => sharePicture(g));
       primary.unshift(share);
     }
