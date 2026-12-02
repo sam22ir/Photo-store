@@ -100,7 +100,7 @@ async function currentUser(request, env) {
   if (!token) return null;
   const now = Date.now();
   const user = await env.DB.prepare(
-    `SELECT u.id, u.email, u.name, u.credits, u.is_admin, s.expires_at
+    `SELECT u.id, u.email, u.name, u.credits, u.is_admin, u.account_type, s.expires_at
        FROM sessions s JOIN users u ON u.id = s.user_id
       WHERE s.token = ? AND s.expires_at > ?`
   )
@@ -262,8 +262,21 @@ async function me(request, env) {
     email: user.email,
     credits: user.credits,
     is_admin: !!user.is_admin,
+    account_type: user.account_type || null,
     free_retries_left: await freeRetriesLeft(env, user.id),
   });
+}
+
+// Onboarding choice: 'business' gets the product-photo studio, 'personal' gets the create-anything studio.
+const ACCOUNT_TYPES = ['business', 'personal'];
+
+async function setAccountType(request, env) {
+  const user = await requireUser(request, env);
+  const body = await readJson(request);
+  const type = String(body.type || '');
+  if (!ACCOUNT_TYPES.includes(type)) fail(400, 'Please choose one option.');
+  await env.DB.prepare('UPDATE users SET account_type = ? WHERE id = ?').bind(type, user.id).run();
+  return json({ account_type: type });
 }
 
 // ---------- Generation ----------
@@ -1207,6 +1220,7 @@ const routes = [
   { method: 'POST', path: /^\/api\/login$/, handler: (req, env) => login(req, env) },
   { method: 'POST', path: /^\/api\/logout$/, handler: (req, env) => logout(req, env) },
   { method: 'GET', path: /^\/api\/me$/, handler: (req, env) => me(req, env) },
+  { method: 'POST', path: /^\/api\/account-type$/, handler: (req, env) => setAccountType(req, env) },
   { method: 'GET', path: /^\/api\/packs$/, handler: async () => json(PACKS) },
   {
     method: 'GET',
