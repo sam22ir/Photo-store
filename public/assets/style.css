@@ -569,3 +569,26 @@ input[type="color"] { width: 52px; height: 44px; border: 1px solid var(--border)
 .option .pack-badge { color: #fff; }
 .alert.info { background: #FDF3E3; color: #6B4A12; }
 .alert.info a { color: inherit; font-weight: 700; margin-inline-start: 4px; }
+/* Mode switch: product photo / create anything */
+.mode-switch { display: flex; width: 100%; margin-bottom: 18px; }
+.mode-switch .seg-opt { flex: 1; min-height: 44px; font-weight: 600; }
+.mode-free .product-only { display: none !important; }
+/* Onboarding: business or personal */
+.onboard { max-width: 560px; padding-top: 40px; padding-bottom: 72px; }
+.onboard h1 { font-size: 1.9rem; margin: 0 0 8px; }
+.onboard-sub { margin: 0 0 24px; color: var(--text2); }
+.onboard-choices { display: flex; flex-direction: column; gap: 14px; }
+.onboard-card {
+  display: flex; align-items: flex-start; gap: 16px; text-align: start; width: 100%;
+  padding: 20px; border: 2px solid var(--border); border-radius: var(--r); background: #fff;
+  font: inherit; color: var(--text); cursor: pointer; transition: border-color .15s, background .15s;
+}
+.onboard-card:hover, .onboard-card:focus-visible { border-color: var(--accent); background: var(--tint); outline: none; }
+.onboard-card.current { border-color: var(--accent); }
+.onboard-card:disabled { opacity: .6; cursor: wait; }
+.onboard-icon { flex: none; width: 52px; height: 52px; border-radius: 14px; display: grid; place-items: center; background: var(--tint); color: var(--accent-h); }
+.onboard-text { display: flex; flex-direction: column; gap: 4px; }
+.onboard-text strong { font-size: 1.15rem; }
+.onboard-text span { color: var(--text2); line-height: 1.45; }
+.onboard-note { text-align: center; margin-top: 18px; }
+#createPanel > div:first-child > .section-title:first-child { margin-top: 0; }

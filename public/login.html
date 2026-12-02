@@ -169,7 +169,8 @@
       });
       // Tell the studio page which welcome message to show.
       try { sessionStorage.setItem('lamsa_signup', user.free_credits_capped ? 'none' : user.credits > 0 ? 'free' : ''); } catch (e) {}
-      go(user);
+      // New accounts choose business or personal first.
+      location.replace('welcome.html');
     } catch (err) {
       showMsg(err.message || window.i18n.t('err_network'));
       if (turnstileId !== null) window.turnstile.reset(turnstileId);

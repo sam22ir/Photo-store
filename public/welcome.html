@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Welcome - Lamsa Studio</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;700&family=Noto+Kufi+Arabic:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body class="auth-wait">
+
+<header class="site-header">
+  <div class="wrap nav">
+    <a class="logo" href="index.html"><span class="logo-mark" aria-hidden="true"></span><span>Lamsa Studio</span></a>
+    <div class="nav-right">
+      <select id="langSel" class="lang" aria-label="Language">
+        <option value="en">English</option>
+        <option value="fr">Français</option>
+        <option value="ar">العربية</option>
+      </select>
+    </div>
+  </div>
+</header>
+
+<main class="wrap onboard">
+  <h1 id="obTitle" data-i18n="ob_title">What brings you to Lamsa?</h1>
+  <p class="onboard-sub" data-i18n="ob_sub">Pick one. We will set up the right studio for you.</p>
+
+  <div class="onboard-choices" role="group" aria-labelledby="obTitle">
+    <button type="button" class="onboard-card" data-type="business">
+      <span class="onboard-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="28" height="28"><path d="M4 9l1.5-5h13L20 9M4 9v11h16V9M4 9h16M9 20v-6h6v6" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
+      </span>
+      <span class="onboard-text">
+        <strong data-i18n="ob_business">For my business</strong>
+        <span data-i18n="ob_business_d">Turn phone photos of your products into professional pictures, ads and posts.</span>
+      </span>
+    </button>
+    <button type="button" class="onboard-card" data-type="personal">
+      <span class="onboard-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="28" height="28"><path d="M12 3l1.8 4.2L18 9l-4.2 1.8L12 15l-1.8-4.2L6 9l4.2-1.8zM19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+      </span>
+      <span class="onboard-text">
+        <strong data-i18n="ob_personal">Just for me</strong>
+        <span data-i18n="ob_personal_d">Describe anything and get a picture: art, portraits, posters, edits of your own photos.</span>
+      </span>
+    </button>
+  </div>
+
+  <div id="msg" class="alert" role="alert" hidden></div>
+  <p class="hint onboard-note" data-i18n="ob_later">You can switch any time from the menu.</p>
+</main>
+
+<script src="assets/i18n.js"></script>
+<script src="assets/app.js"></script>
+<script>
+  const msg = document.getElementById('msg');
+  const cards = document.querySelectorAll('.onboard-card');
+
+  async function choose(type) {
+    hideAlert(msg);
+    cards.forEach((c) => { c.disabled = true; });
+    try {
+      await api('/api/account-type', { method: 'POST', body: { type } });
+      location.replace('app.html');
+    } catch (err) {
+      showAlert(msg, err.message);
+      cards.forEach((c) => { c.disabled = false; });
+    }
+  }
+
+  cards.forEach((c) => c.addEventListener('click', () => choose(c.dataset.type)));
+
+  (async () => {
+    const user = await requireUser();
+    if (!user) return;
+    document.body.classList.remove('auth-wait');
+    // Coming back from the menu to switch: show the current choice.
+    cards.forEach((c) => c.classList.toggle('current', c.dataset.type === user.account_type));
+  })();
+</script>
+</body>
+</html>

@@ -79,3 +79,6 @@ CREATE TABLE IF NOT EXISTS signup_ips (
 );
 CREATE INDEX IF NOT EXISTS idx_signup_ips ON signup_ips(ip, created_at);
 CREATE INDEX IF NOT EXISTS idx_generations_status ON generations(status, created_at);
+
+-- Migration 2026-12-02: onboarding choice ('business' or 'personal'). Empty until the customer chooses.
+ALTER TABLE users ADD COLUMN account_type TEXT;
