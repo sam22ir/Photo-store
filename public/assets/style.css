@@ -627,7 +627,9 @@ input[type="color"] { width: 52px; height: 44px; border: 1px solid var(--border)
 /* Bottom bar: solid, so nothing shows through behind the cost and button */
 .create-bar { background: #fff; }
 /* Not ready yet: the button stays tappable and full colour; the bar says what is missing. */
-.create-bar #cost.cost-need { color: var(--accent-h); font-weight: 600; white-space: normal; line-height: 1.35; max-width: 46%; }
+.create-bar #cost.cost-need { color: var(--accent-h); font-weight: 600; white-space: normal; line-height: 1.3; font-size: 0.85rem; flex: 1 1 0; min-width: 0; }
+.create-bar .btn { white-space: nowrap; }
+.create-bar #cost.cost-need + .btn { flex: 0 0 auto; padding-inline: 22px; }
 .prompt-need { margin: 8px 0 0; color: var(--accent-h); background: var(--tint); border-radius: var(--r-sm); padding: 8px 12px; font-size: 0.92rem; font-weight: 600; }
 .prompt-box.nudge { border-color: var(--accent); box-shadow: 0 0 0 3px var(--tint); }
 @media (prefers-reduced-motion: no-preference) {
@@ -743,3 +745,34 @@ input[type="color"] { width: 52px; height: 44px; border: 1px solid var(--border)
 .legal [data-doc] { display: none; }
 .legal [data-doc].on { display: block; }
 .legal-contact a { display: inline-flex; min-height: 44px; align-items: center; margin-inline-end: 18px; }
+
+/* ---------- Create screen: one compact layout for both studios ---------- */
+/* Size and versions are one row of chips under the description (the big size tiles and
+   the versions picker in More options are gone). */
+#createPanel .quick-opts { display: flex !important; }
+.quick-opts { margin: 12px 0 4px; }
+.qp-size span { white-space: nowrap; }
+
+/* Business studio: the photo step is a light panel with the two buttons side by side. */
+#createPanel:not(.mode-free) .upload-box { border: 0; background: var(--alt); padding: 14px; gap: 10px; }
+#createPanel:not(.mode-free) .upload-btns { grid-template-columns: 1fr 1fr; }
+#createPanel:not(.mode-free) .upload-btns .btn { min-height: 50px; font-size: 0.95rem; padding: 8px 10px; }
+.upload-hint.no-photo { font-size: 0.85rem; }
+#promptSection .step-h { margin-top: 22px; }
+
+@media (max-width: 600px) {
+  /* No card around the whole form: full width, one box deep. */
+  .studio { gap: 14px; }
+  .studio-title { display: none; }
+  .studio-tabs { margin-top: 12px; }
+  #createPanel.card { border: 0; border-radius: 0; padding: 0; background: transparent; box-shadow: none; }
+  .section-title { font-size: 1.02rem; margin: 20px 0 10px; }
+  #createPanel > div:first-child > .section-title:first-child { margin-top: 4px; }
+  /* Ideas scroll edge to edge */
+  .idea-row { margin-inline: -20px; padding-inline: 20px 28px; scroll-padding-inline: 20px; }
+  .prompt-main .prompt-box { min-height: 96px; }
+  .quick-opts { gap: 8px; }
+  .more > summary { padding: 12px 14px; }
+}
+#createPanel .quick-opts { display: grid !important; grid-template-columns: auto 1fr; align-items: center; gap: 10px 12px; }
+.qo-label { font-size: 0.88rem; font-weight: 600; color: var(--text2); white-space: nowrap; }

@@ -85,7 +85,7 @@
         </button>
         <button type="button" class="btn btn-ghost" id="galBtn">
           <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="16" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3 16l5-5 4 4 3-3 6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
-          <span data-i18n="up_gallery">Choose from gallery</span>
+          <span data-i18n="up_gallery">From gallery</span>
         </button>
       </div>
       <p class="hint upload-hint" id="multiHint" data-i18n="up_multi_hint" hidden>You can choose several photos. Each one gets its own picture with the same settings.</p>
@@ -114,13 +114,15 @@
       <p class="prompt-need" id="promptNeed" role="status" hidden></p>
       <p class="hint prompt-hint" id="promptHint" data-i18n="prompt_hint2">Any language is fine. Leave it empty for a clean studio photo. Your product always stays the same.</p>
     </div>
-    <div class="quick-opts personal-only" id="quickOpts">
-      <div class="qp-group" role="group" aria-label="Size">
+    <div class="quick-opts" id="quickOpts">
+      <span class="qo-label" id="qoSize" data-i18n="qo_size">Size</span>
+      <div class="qp-group" role="group" aria-labelledby="qoSize">
         <button type="button" class="qp qp-size" data-size="square" aria-pressed="true"><svg viewBox="0 0 30 30" width="16" height="16" aria-hidden="true"><rect x="5" y="5" width="20" height="20" rx="2" fill="none" stroke="currentColor" stroke-width="2.4"/></svg><span data-i18n="size_square">Square</span></button>
         <button type="button" class="qp qp-size" data-size="tall" aria-pressed="false"><svg viewBox="0 0 30 30" width="16" height="16" aria-hidden="true"><rect x="8" y="3" width="14" height="24" rx="2" fill="none" stroke="currentColor" stroke-width="2.4"/></svg><span data-i18n="size_tall">Tall</span></button>
         <button type="button" class="qp qp-size" data-size="wide" aria-pressed="false"><svg viewBox="0 0 30 30" width="16" height="16" aria-hidden="true"><rect x="3" y="8" width="24" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="2.4"/></svg><span data-i18n="size_wide">Wide</span></button>
       </div>
-      <div class="qp-group" role="group" aria-label="Versions" id="quickCount">
+      <span class="qo-label" id="qoCount" data-i18n="qo_count">Versions</span>
+      <div class="qp-group" role="group" aria-labelledby="qoCount" id="quickCount">
         <button type="button" class="qp qp-count" dir="ltr" data-count="1" aria-pressed="true">×1</button>
         <button type="button" class="qp qp-count" dir="ltr" data-count="2" aria-pressed="false">×2</button>
         <button type="button" class="qp qp-count" dir="ltr" data-count="3" aria-pressed="false">×3</button>
@@ -137,8 +139,8 @@
       <div class="more-body" id="advBody"></div>
     </details>
 
-    <h2 class="section-title step-h product-only"><span data-i18n="size_title3">3. Size</span></h2>
-    <div class="sizes product-only" id="sizes">
+    <h2 class="section-title step-h size-h" hidden><span data-i18n="size_title3">3. Size</span></h2>
+    <div class="sizes" id="sizes" hidden>
       <button type="button" class="size-opt" data-size="square" aria-pressed="true">
         <svg class="shape" viewBox="0 0 30 30" aria-hidden="true" focusable="false"><rect x="4" y="4" width="22" height="22" rx="2" fill="none" stroke="currentColor" stroke-width="2"/></svg>
         <span data-i18n="size_square">Square</span><small data-i18n="size_square_d">Instagram post (1:1)</small>
@@ -159,7 +161,7 @@
         <span class="hint more-sum" id="moreSum"></span>
       </summary>
       <div class="more-body">
-        <div class="field">
+        <div class="field versions-field" hidden>
           <span class="field-label" id="versionsLabel" data-i18n="versions_label">How many versions?</span>
           <div class="seg" role="group" aria-labelledby="versionsLabel" id="versions">
             <button type="button" class="seg-opt" data-count="1" aria-pressed="true">1</button>
