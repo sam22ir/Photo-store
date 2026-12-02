@@ -168,17 +168,23 @@ a { color: inherit; }
 /* ---------- How ---------- */
 .how { padding: 70px 0 90px; }
 .steps { list-style: none; padding: 0; margin: 40px 0 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
-.steps li { background: var(--ink-2); border: 1px solid var(--line); border-radius: 22px; padding: 24px; display: flex; flex-direction: column; gap: 8px; overflow: hidden; }
+.steps > li { background: var(--ink-2); border: 1px solid var(--line); border-radius: 22px; padding: 24px; display: flex; flex-direction: column; gap: 8px; overflow: hidden; }
 .num { font-family: ui-monospace, 'SF Mono', Menlo, monospace; color: var(--sand); font-size: 0.85rem; }
 .steps h3 { margin: 6px 0 0; font-size: 1.2rem; font-weight: 600; }
 .steps p { margin: 0; color: var(--text-2); font-size: 0.95rem; }
-.s-art { margin-top: 18px; height: 140px; border-radius: 14px; background: var(--ink-3); border: 1px solid var(--line); position: relative; overflow: hidden; }
-.s-art-1 i { position: absolute; left: 50%; top: 50%; width: 52px; height: 84px; transform: translate(-50%, -45%) rotate(-6deg); border-radius: 10px; background: #5A6B64; box-shadow: 60px 20px 0 -18px #3A3631, -64px 26px 0 -22px #403A34; }
-.s-art-2 { display: flex; flex-direction: column; justify-content: center; gap: 10px; padding: 0 18px; }
-.s-art-2 span { height: 10px; border-radius: 6px; background: rgba(255, 255, 255, 0.14); }
-.s-art-2 span:nth-child(1) { width: 85%; } .s-art-2 span:nth-child(2) { width: 65%; } .s-art-2 span:nth-child(3) { width: 40%; background: var(--sand); opacity: .7; }
-.s-art-3 i { position: absolute; top: 16px; bottom: 16px; width: 38%; border-radius: 10px; }
-.s-art-3 i:first-child { left: 9%; background: #F1EFEA; } .s-art-3 i:last-child { right: 9%; background: radial-gradient(circle at 50% 40%, #2A2622, #0E0D0C); border: 1px solid var(--line-2); }
+.s-art { margin-top: 18px; height: 150px; border-radius: 14px; background: var(--ink-3); border: 1px solid var(--line); position: relative; overflow: hidden; }
+.s-art-1 { display: flex; flex-direction: column; justify-content: center; gap: 10px; padding: 0 18px; }
+.s-pick { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: 12px; border: 1px solid var(--line-2); color: var(--text-2); font-size: 0.9rem; }
+.s-pick::before { content: ""; width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--line-2); flex: none; }
+.s-pick.on { color: var(--text); border-color: var(--sand); }
+.s-pick.on::before { border-color: var(--sand); background: radial-gradient(circle, var(--sand) 0 40%, transparent 45%); }
+.s-art-2 { display: flex; align-items: flex-end; gap: 10px; padding: 16px; }
+.s-prompt { margin: 0; flex: 1; align-self: stretch; color: var(--text); font-size: 0.92rem; line-height: 1.45; }
+.s-send { flex: none; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: var(--text); color: var(--ink); }
+.s-art-3 { display: flex; align-items: center; gap: 14px; padding: 12px; }
+.s-art-3 img { height: 100%; width: auto; aspect-ratio: 2 / 3; object-fit: cover; border-radius: 10px; display: block; }
+.s-share { display: flex; flex-direction: column; gap: 8px; font-size: 0.85rem; color: var(--text-2); }
+.s-share span { padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line-2); }
 
 /* ---------- Why panel ---------- */
 .why { padding: 30px 0 100px; }
@@ -218,7 +224,9 @@ a { color: inherit; }
 .pack h3 { margin: 0; font-weight: 600; font-size: 1.1rem; color: var(--text-2); }
 .price { font-family: var(--serif); font-size: 3rem; margin: 6px 0 0; line-height: 1.1; }
 .price small { font-family: var(--sans); font-size: 1rem; color: var(--text-2); }
-.pk-c { margin: 0 0 18px; color: var(--text-2); }
+.pk-c { margin: 0; color: var(--text-2); }
+.pk-free { display: inline-block; margin-inline-start: 6px; font-size: 0.8rem; font-weight: 600; color: #1C1712; background: var(--sand); padding: 2px 8px; border-radius: 999px; }
+.pk-each { margin: 0 0 18px; font-size: 0.9rem; color: var(--text-2); opacity: .8; }
 .pack .btn { margin-top: auto; }
 .pack-hot { background: linear-gradient(180deg, #232222, #161617); border-color: rgba(220, 201, 184, 0.45); }
 .hot { position: absolute; top: 18px; inset-inline-end: 18px; font-size: 0.75rem; font-weight: 600; color: #1C1712; background: var(--sand); padding: 4px 10px; border-radius: 999px; }
@@ -248,7 +256,16 @@ a { color: inherit; }
 
 /* ---------- Footer ---------- */
 .foot { border-top: 1px solid var(--line); }
-.foot-in { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding: 28px 20px; }
+.foot-in { display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: 28px; padding: 40px 20px 44px; }
+.foot-brand { display: flex; flex-direction: column; gap: 14px; }
+.foot-col { display: flex; flex-direction: column; gap: 2px; }
+.foot-col[hidden] { display: none; }
+.foot .foot-h { color: var(--text); font-weight: 600; font-size: 0.9rem; margin: 0 0 6px; }
+.foot-link { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; color: var(--text-2); text-decoration: none; font-size: 0.95rem; transition: color .15s; }
+.foot-link:hover { color: var(--text); }
+.foot-link[hidden] { display: none; }
+.foot-val { direction: ltr; unicode-bidi: isolate; }
+@media (max-width: 700px) { .foot-in { grid-template-columns: 1fr 1fr; } .foot-brand { grid-column: 1 / -1; } }
 .foot p { margin: 0; color: var(--text-3); font-size: 0.9rem; }
 
 /* ---------- Before / after slider (shared with the studio) ---------- */
@@ -313,7 +330,18 @@ a { color: inherit; }
   .platforms-in { justify-content: center; text-align: center; }
   .platforms ul { justify-content: center; gap: 10px 24px; }
   .hero .bushes { height: 160px; }
-  .statement { padding: 80px 0 60px; }
+  .statement { padding: 72px 0 56px; }
+  /* Shorter page on phones */
+  .tiles, .mock-chips { display: none; }
+  .mock { padding-bottom: 72px; }
+  .ex-grid { columns: 2; column-gap: 10px; margin-top: 28px; }
+  .ex-grid figure { margin-bottom: 10px; border-radius: 14px; }
+  .ex-grid figcaption { padding: 8px 10px 10px; font-size: 0.75rem; line-height: 1.35; }
+  .steps { gap: 10px; margin-top: 28px; }
+  .steps li { padding: 18px; }
+  .s-art { height: 128px; margin-top: 12px; }
+  .studio-card .checks { display: none; }
+  .studios, .examples, .how, .why, .pricing, .faq { padding-top: 40px; padding-bottom: 48px; }
 }
 
 /* Top bar on narrow phones: never wrap, keep it to logo + language + one button */

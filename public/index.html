@@ -216,7 +216,7 @@
       <dl class="facts">
         <div><dt data-i18n="lp_f1_v">~1 min</dt><dd data-i18n="lp_f1_l">For each picture</dd></div>
         <div><dt data-i18n="lp_f2_v">3</dt><dd data-i18n="lp_f2_l">Free pictures to start</dd></div>
-        <div><dt data-i18n="lp_f3_v">20 DZD</dt><dd data-i18n="lp_f3_l">Per picture, in the Pro pack</dd></div>
+        <div><dt data-i18n="lp_f3_v">15 DZD</dt><dd data-i18n="lp_f3_l">Per picture, in the Pro pack</dd></div>
       </dl>
     </div>
   </section>
@@ -231,19 +231,28 @@
           <span class="num">01</span>
           <h3 data-i18n="l2_s1_t">Choose your studio</h3>
           <p data-i18n="l2_s1_d">Business for product photos, or personal for anything else.</p>
-          <div class="s-art s-art-1" aria-hidden="true"><i></i></div>
+          <div class="s-art s-art-1" aria-hidden="true">
+            <span class="s-pick"><span data-i18n="l2_biz_title">For your business</span></span>
+            <span class="s-pick on"><span data-i18n="l2_me_title">Just for you</span></span>
+          </div>
         </li>
         <li>
           <span class="num">02</span>
           <h3 data-i18n="l2_s2_t">Describe it, or add a photo</h3>
           <p data-i18n="l2_s2_d">Write in Arabic, French, English or any language, or tap a ready idea.</p>
-          <div class="s-art s-art-2" aria-hidden="true"><span></span><span></span><span></span></div>
+          <div class="s-art s-art-2" aria-hidden="true">
+            <p class="s-prompt" data-i18n="l2_ex_3">A bold poster for a summer jazz night with a big JAZZ NIGHT title</p>
+            <span class="s-send"><svg viewBox="0 0 24 24" width="16" height="16"><path d="M12 19V5M6 11l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+          </div>
         </li>
         <li>
           <span class="num">03</span>
           <h3 data-i18n="l2_s3_t">Share it anywhere</h3>
           <p data-i18n="l2_s3_d">Pick the best version and share it to WhatsApp, Instagram or TikTok in one tap.</p>
-          <div class="s-art s-art-3" aria-hidden="true"><i></i><i></i></div>
+          <div class="s-art s-art-3" aria-hidden="true">
+            <img src="assets/showcase/p-poster.webp" alt="" loading="lazy" width="360" height="540">
+            <div class="s-share"><span>WhatsApp</span><span>Instagram</span><span>TikTok</span></div>
+          </div>
         </li>
       </ol>
     </div>
@@ -289,19 +298,22 @@
           <h3>Starter</h3>
           <p class="price">200 <small>DZD</small></p>
           <p class="pk-c">10 <span data-i18n="pk_credits">credits</span></p>
+          <p class="pk-each">20 <span data-i18n="pk_each">DZD a picture</span></p>
           <a class="btn btn-glass" href="buy.html?pack=starter" data-i18n="pk_choose">Choose this pack</a>
         </div>
         <div class="pack pack-hot">
           <span class="hot" data-i18n="most_popular">Most popular</span>
           <h3>Shop</h3>
           <p class="price">600 <small>DZD</small></p>
-          <p class="pk-c">30 <span data-i18n="pk_credits">credits</span></p>
+          <p class="pk-c">35 <span data-i18n="pk_credits">credits</span> <span class="pk-free">+5 <span data-i18n="pk_free">free</span></span></p>
+          <p class="pk-each">~17 <span data-i18n="pk_each">DZD a picture</span></p>
           <a class="btn btn-light" href="buy.html?pack=shop" data-i18n="pk_choose">Choose this pack</a>
         </div>
         <div class="pack">
           <h3>Pro</h3>
           <p class="price">2,000 <small>DZD</small></p>
-          <p class="pk-c">100 <span data-i18n="pk_credits">credits</span></p>
+          <p class="pk-c">130 <span data-i18n="pk_credits">credits</span> <span class="pk-free">+30 <span data-i18n="pk_free">free</span></span></p>
+          <p class="pk-each">~15 <span data-i18n="pk_each">DZD a picture</span></p>
           <a class="btn btn-glass" href="buy.html?pack=pro" data-i18n="pk_choose">Choose this pack</a>
         </div>
       </div>
@@ -341,12 +353,31 @@
 
 <footer class="foot">
   <div class="wrap foot-in">
-    <a class="logo" href="#top"><span class="logo-mark" aria-hidden="true"></span><span class="logo-word">Lamsa Studio</span></a>
-    <p data-i18n="footer_text">© 2026 Lamsa Studio · Tebessa, Algeria</p>
+    <div class="foot-brand">
+      <a class="logo" href="#top"><span class="logo-mark" aria-hidden="true"></span><span class="logo-word">Lamsa Studio</span></a>
+      <p data-i18n="footer_text">© 2026 Lamsa Studio · Tebessa, Algeria</p>
+    </div>
+    <div class="foot-col" data-contact-group>
+      <p class="foot-h" data-i18n="ft_contact">Contact us</p>
+      <a class="foot-link" data-contact="whatsapp" href="#" target="_blank" rel="noopener" hidden>
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 3a9 9 0 0 0-7.8 13.5L3 21l4.6-1.2A9 9 0 1 0 12 3z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M8.8 8.4c.2-.5.5-.5.8-.5h.5c.2 0 .4.1.5.4l.7 1.6c.1.2 0 .5-.1.6l-.5.6c-.1.2-.1.4 0 .5.6 1 1.4 1.8 2.4 2.3.2.1.4.1.5 0l.6-.7c.2-.2.4-.2.6-.1l1.6.8c.2.1.3.3.3.5 0 .9-.7 1.7-1.6 1.8-1 .1-2.6-.3-4.3-1.9-1.9-1.8-2.4-3.6-2.1-4.5z" fill="currentColor"/></svg>
+        <span>WhatsApp</span> <span class="foot-val" data-contact-value></span>
+      </a>
+      <a class="foot-link" data-contact="email" href="#" hidden>
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M4 7l8 6 8-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+        <span class="foot-val" data-contact-value></span>
+      </a>
+    </div>
+    <div class="foot-col">
+      <p class="foot-h" data-i18n="ft_legal">Legal</p>
+      <a class="foot-link" href="terms.html" data-i18n="ft_terms">Terms of use</a>
+      <a class="foot-link" href="privacy.html" data-i18n="ft_privacy">Privacy policy</a>
+    </div>
   </div>
 </footer>
 
 <script src="assets/i18n.js"></script>
+<script src="assets/contact.js"></script>
 <script src="assets/templates.js"></script>
 <script src="assets/compare.js"></script>
 <script>
