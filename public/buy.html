@@ -9,19 +9,18 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;700&family=Noto+Kufi+Arabic:wght@400;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="assets/style.css">
 </head>
-<body>
+<body class="auth-wait">
 
 <header class="site-header">
   <div class="wrap nav">
     <a class="logo" href="app.html"><span class="logo-mark" aria-hidden="true"></span><span>Lamsa Studio</span></a>
     <div class="nav-right">
-      <a class="btn btn-ghost btn-sm" href="app.html" data-i18n="nav_dash">Dashboard</a>
+      <a class="btn btn-ghost btn-sm" href="app.html" data-i18n="my_studio">My studio</a>
       <select id="langSel" class="lang" aria-label="Language">
         <option value="en">English</option>
         <option value="fr">Français</option>
         <option value="ar">العربية</option>
       </select>
-      <a class="btn btn-ghost btn-sm" href="index.html" data-logout data-i18n="logout">Log out</a>
     </div>
   </div>
 </header>
@@ -42,7 +41,7 @@
 
     <h2 class="section-title" data-i18n="step_pay_online">2. Pay online</h2>
     <div class="pay-box">
-      <p style="margin:0 0 6px"><span data-i18n="pay_amount">Amount to pay</span>: <strong id="amount">-</strong></p>
+      <p style="margin:0 0 6px"><span data-i18n="pay_total">Total</span>: <strong id="amount">-</strong></p>
       <p class="hint" style="margin:0" data-i18n="pay_online_info">Pay securely with your EDAHABIA (Algérie Poste) card or a CIB bank card. Your credits are added automatically right after payment.</p>
     </div>
 
@@ -85,7 +84,8 @@
 
   function renderPacks() {
     $('packs').innerHTML = packs.map((p) => `
-      <label class="option">
+      <label class="option${p.id === 'shop' ? ' option-popular' : ''}">
+        ${p.id === 'shop' ? `<span class="pack-badge">${esc(t('most_popular'))}</span>` : ''}
         <input type="radio" name="pack" value="${esc(p.id)}" ${p.id === selectedPack ? 'checked' : ''}>
         <strong>${esc(p.credits)} ${esc(t('pk_credits'))}</strong>
         <span>${esc(p.dzd.toLocaleString('en-US'))} DZD</span>
@@ -163,6 +163,7 @@
   (async () => {
     const user = await requireUser();
     if (!user) return;
+    document.body.classList.remove('auth-wait');
     const params = new URLSearchParams(location.search);
     if (params.get('pack')) selectedPack = params.get('pack');
     try {
