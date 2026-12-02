@@ -111,6 +111,7 @@
         <button type="button" class="btn btn-ghost btn-sm" id="undoBtn" data-i18n="undo" hidden>Undo</button>
         <span class="hint prompt-count" id="promptCount" dir="ltr" hidden>0 / 1000</span>
       </div>
+      <p class="prompt-need" id="promptNeed" role="status" hidden></p>
       <p class="hint prompt-hint" id="promptHint" data-i18n="prompt_hint2">Any language is fine. Leave it empty for a clean studio photo. Your product always stays the same.</p>
     </div>
     <div class="quick-opts personal-only" id="quickOpts">
@@ -385,13 +386,45 @@
     $('advSum').textContent = files.length ? fill('adv_sum_imgs', { n: files.length }) : t('adv_sum');
   }
 
+  // Ready to make a picture? Personal: a short description. Business: a photo, or a description.
+  function isReady() {
+    const text = $('promptText').value.trim().length;
+    return mode === 'free' ? text >= 3 : files.length > 0 || text >= 5;
+  }
+
   function updateSteps() {
     updateAdvSum();
-    const text = $('promptText').value.trim().length;
-    const ready = mode === 'free' ? text >= 3 : files.length > 0 || text >= 5;
+    const ready = isReady();
     $('genBtn').classList.toggle('is-idle', !ready);
     $('noPhotoHint').hidden = files.length > 0;
     $('multiHint').hidden = files.length < 2 || mode === 'free';
+    // Without a photo an empty box is not allowed, so do not say "leave it empty".
+    if (mode !== 'free') {
+      const key = files.length ? 'prompt_hint2' : 'prompt_hint_nophoto';
+      $('promptHint').dataset.i18n = key;
+      $('promptHint').textContent = t(key);
+    }
+    if (ready) clearNudge();
+    renderCost();
+  }
+
+  // Tapping "Create" before it is ready: take the customer to the box and say what is missing,
+  // right there, instead of a red message somewhere else on the page.
+  function nudgePrompt(msg) {
+    const box = $('promptText');
+    const need = $('promptNeed');
+    need.textContent = msg;
+    need.hidden = false;
+    box.classList.remove('nudge');
+    void box.offsetWidth;
+    box.classList.add('nudge');
+    box.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    setTimeout(() => box.focus({ preventScroll: true }), 350);
+  }
+  function clearNudge() {
+    if (!$('promptNeed')) return;
+    $('promptNeed').hidden = true;
+    $('promptText').classList.remove('nudge');
   }
 
   // ---------- Tabs: Create / My pictures ----------
@@ -461,8 +494,15 @@
   }
 
   function renderCost() {
+    const cost = $('cost');
+    if (!isReady()) {
+      cost.textContent = t(mode === 'free' ? 'need_prompt' : 'need_photo_or_prompt');
+      cost.classList.add('cost-need');
+      return;
+    }
+    cost.classList.remove('cost-need');
     const total = totalCost();
-    $('cost').textContent = fill(total === 1 ? 'cost_one' : 'cost_many', { n: total });
+    cost.textContent = fill(total === 1 ? 'cost_one' : 'cost_many', { n: total });
   }
 
   // ---------- Gallery ----------
@@ -1111,7 +1151,7 @@
   // ---------- Generate ----------
   // One request: the prompt plus every reference image together.
   async function generateFreeMode(promptValue) {
-    if (promptValue.length < 3) { showError(t('err_free_prompt')); return; }
+    if (promptValue.length < 3) { nudgePrompt(t('err_free_prompt')); return; }
     if (files.length > FREE_MAX) { showError(fill('too_many_files', { n: FREE_MAX })); return; }
     if (credits < totalCost()) { showError(t('not_enough')); return; }
     const btn = $('genBtn');
@@ -1150,8 +1190,8 @@
     const promptValue = $('promptText').value.trim();
     if (mode === 'free') return generateFreeMode(promptValue);
     const textOnly = files.length === 0;
-    if (textOnly && promptValue.length < 5) { showError(t('err_photo_or_prompt')); return; }
-    if (promptValue.length > 0 && promptValue.length < 5) { showError(t('err_short_prompt')); return; }
+    if (textOnly && promptValue.length < 5) { nudgePrompt(t('err_photo_or_prompt')); return; }
+    if (promptValue.length > 0 && promptValue.length < 5) { nudgePrompt(t('err_short_prompt')); return; }
     if (credits < totalCost()) { showError(t('not_enough')); return; }
 
     const btn = $('genBtn');
@@ -1243,6 +1283,12 @@
     setTimeout(() => $('logoDrop').focus(), 400);
   });
   $('genBtn').addEventListener('click', generateAll);
+  const fitTabs = () => {
+    const h = document.querySelector('.site-header').getBoundingClientRect().height;
+    document.documentElement.style.setProperty('--hdr', Math.round(h) + 'px');
+  };
+  fitTabs();
+  window.addEventListener('resize', fitTabs);
   $('tabCreate').addEventListener('click', () => showTab('create'));
   $('tabPictures').addEventListener('click', () => showTab('pictures'));
   $('firstBtn').addEventListener('click', () => showTab('create', true));
