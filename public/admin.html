@@ -190,7 +190,7 @@
     const rows = await api('/api/admin/pictures');
     $('pictures').innerHTML = rows.length ? rows.map((g) => `
       <figure class="card admin-pic">
-        <a href="${esc(g.output_url)}" target="_blank" rel="noopener"><img src="${esc(g.output_url)}" alt="" loading="lazy"></a>
+        <a href="${esc(g.output_url)}" target="_blank" rel="noopener"><img src="${esc(g.preview_url || g.output_url)}" alt="" loading="lazy"></a>
         <figcaption>
           <strong>${esc(g.email)}</strong>
           <span class="hint">${esc(g.style)}${g.kind && g.kind !== 'new' ? ' · ' + esc(g.kind) : ''} · ${esc(ago(g.created_at))}</span>

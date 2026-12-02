@@ -337,8 +337,81 @@ async function logError(env, kind, status, detail) {
   }
 }
 
+// ---------- Private links for the image service ----------
+// Some image services (codex-relay with gpt-image-2) only take pictures as https:// links. We give them a
+// link that works for 10 minutes and only for that one file, signed with a key derived from IMAGE_API_KEY.
+const LINK_MINUTES = 10;
+let ORIGIN = '';  // set from each request; the site's own address
+
+async function signedLink(env, key) {
+  const exp = Date.now() + LINK_MINUTES * 60 * 1000;
+  const sig = await hmacHex('lamsa-link:' + env.IMAGE_API_KEY, `${key}.${exp}`);
+  return `${env.PUBLIC_URL || ORIGIN}/pub/${key}?e=${exp}&s=${sig}`;
+}
+
+// Serves a file to whoever holds a valid, unexpired signed link (the image service).
+async function servePublicLink(env, key, url) {
+  const exp = Number(url.searchParams.get('e'));
+  const sig = String(url.searchParams.get('s') || '');
+  if (!env.IMAGE_API_KEY || !exp || exp < Date.now() || exp > Date.now() + 2 * LINK_MINUTES * 60 * 1000) fail(404, 'Not found.');
+  if (!safeEqual(sig, await hmacHex('lamsa-link:' + env.IMAGE_API_KEY, `${key}.${exp}`))) fail(404, 'Not found.');
+  const object = await env.BUCKET.get(key);
+  if (!object) fail(404, 'Not found.');
+  return new Response(object.body, {
+    headers: {
+      'Content-Type': (object.httpMetadata && object.httpMetadata.contentType) || 'image/png',
+      'Cache-Control': 'private, no-store',
+      'X-Content-Type-Options': 'nosniff',
+    },
+  });
+}
+
+// Request shapes for sending pictures as links; the first one the service accepts is remembered.
+const LINK_SHAPES = [
+  (urls) => ({ images: urls.map((u) => ({ image_url: u })) }),
+  (urls) => ({ image: urls.length === 1 ? urls[0] : urls }),
+  (urls) => ({ image_url: urls.length === 1 ? urls[0] : urls }),
+];
+let linkShape = 0;
+
+async function callImageApiWithLinks(env, images, prompt, sizeValue, n) {
+  const urls = [];
+  for (const img of images) {
+    if (!img.key) fail(500, 'Something went wrong. Please try again.');
+    urls.push(await signedLink(env, img.key));
+  }
+  let lastStatus = 0;
+  const tried = [];
+  for (let i = 0; i < LINK_SHAPES.length; i++) {
+    const shape = (linkShape + i) % LINK_SHAPES.length;
+    let res;
+    try {
+      res = await fetch(`${env.IMAGE_API_BASE}/images/edits`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${env.IMAGE_API_KEY}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model: env.IMAGE_MODEL, prompt, size: sizeValue, n, ...LINK_SHAPES[shape](urls) }),
+      });
+    } catch (err) {
+      await logError(env, 'image_edit', 0, 'Could not reach the image service: ' + (err && err.message));
+      fail(502, 'The image service could not be reached. You were not charged.');
+    }
+    if (res.ok) {
+      linkShape = shape;
+      return readImages(res, env, 'image_edit');
+    }
+    lastStatus = res.status;
+    tried.push(`shape ${shape}: ${(await res.text()).slice(0, 300)}`);
+    // Only a "bad request" can mean the shape is wrong; anything else will not be fixed by another shape.
+    if (res.status !== 400) break;
+  }
+  // Logged only when every shape failed, so the log is not filled while the right one is found.
+  await logError(env, 'image_edit', lastStatus, `${tried.join(' || ')} | links model=${env.IMAGE_MODEL} images=${images.length} size=${sizeValue} n=${n}`);
+  fail(502, `The image service returned an error (${lastStatus}). You were not charged. Please try again.`);
+}
+
 // Sends one or more images and a prompt to the image service. Returns a list of PNG byte arrays.
 async function callImageApi(env, images, prompt, sizeValue, n) {
+  if (env.IMAGE_INPUT === 'url') return callImageApiWithLinks(env, images, prompt, sizeValue, n);
   const body = new FormData();
   body.append('model', env.IMAGE_MODEL);
   const field = images.length > 1 ? 'image[]' : 'image';
@@ -434,6 +507,7 @@ async function readObject(env, key) {
   const obj = await env.BUCKET.get(key);
   if (!obj) fail(404, 'The original photo is no longer available.');
   return {
+    key,
     bytes: new Uint8Array(await obj.arrayBuffer()),
     type: (obj.httpMetadata && obj.httpMetadata.contentType) || 'image/png',
     name: key.split('/').pop() + '.png',
@@ -512,6 +586,8 @@ function itemFromRow(r) {
     input_key: r.input_key || null,
     input_url: r.input_key ? `/files/${r.input_key}` : null,
     output_url: `/files/${r.output_key}`,
+    input_preview_url: r.input_key ? `/files/p/${r.input_key}` : null,
+    preview_url: `/files/p/${r.output_key}`,
   };
 }
 
@@ -601,7 +677,7 @@ async function generate(request, env) {
   let used = 0;
   let items;
   try {
-    const original = { bytes: new Uint8Array(await file.arrayBuffer()), type: file.type, name: file.name || 'product.png' };
+    const original = { key: inputKey, bytes: new Uint8Array(await file.arrayBuffer()), type: file.type, name: file.name || 'product.png' };
     await env.BUCKET.put(inputKey, original.bytes, { httpMetadata: { contentType: file.type } });
 
     // Optional clean cutout first. If it fails, quietly use the original photo (and its credit is refunded below).
@@ -611,7 +687,7 @@ async function generate(request, env) {
         const [cut] = await callImageApi(env, [original], CUTOUT_PROMPT, '1024x1024', 1);
         sourceKey = `inputs/${batchId}-cut`;
         await env.BUCKET.put(sourceKey, cut, { httpMetadata: { contentType: 'image/png' } });
-        source = { bytes: cut, type: 'image/png', name: 'product.png' };
+        source = { key: sourceKey, bytes: cut, type: 'image/png', name: 'product.png' };
         used += CUTOUT_COST;
       } catch (err) {
         sourceKey = inputKey;
@@ -654,6 +730,7 @@ async function loadLogo(env, key) {
   const obj = await env.BUCKET.get(key);
   if (!obj) return null;
   return {
+    key,
     bytes: new Uint8Array(await obj.arrayBuffer()),
     type: (obj.httpMetadata && obj.httpMetadata.contentType) || 'image/png',
     name: 'logo.png',
@@ -754,7 +831,7 @@ async function generateFree(env, user, form) {
       const key = `inputs/${batchId}-${i}`;
       await env.BUCKET.put(key, bytes, { httpMetadata: { contentType: files[i].type } });
       keys.push(key);
-      images.push({ bytes, type: files[i].type, name: files[i].name || `ref-${i}.png` });
+      images.push({ key, bytes, type: files[i].type, name: files[i].name || `ref-${i}.png` });
     }
     const outputs = (images.length
       ? await callImageApi(env, images, prompt, SIZES[sizeName], count)
@@ -1008,7 +1085,66 @@ async function saveBrand(request, env) {
 
 // ---------- Private files ----------
 
+// Small JPEG copy (up to 1024 px wide) of a picture, for showing in the app. Made once by
+// Cloudflare Images the first time it is asked for, then kept in R2. Download still gives the original.
+async function servePreview(request, env, key) {
+  await checkFileAccess(request, env, key);
+  const previewKey = `previews/${key}.jpg`;
+  const headers = {
+    'Content-Type': 'image/jpeg',
+    'Cache-Control': 'private, max-age=31536000, immutable',
+    'X-Content-Type-Options': 'nosniff',
+  };
+  const saved = await env.BUCKET.get(previewKey);
+  if (saved) {
+    return new Response(saved.body, { headers: { ...headers, 'Content-Type': (saved.httpMetadata && saved.httpMetadata.contentType) || 'image/jpeg' } });
+  }
+
+  const original = await env.BUCKET.get(key);
+  if (!original) fail(404, 'Not found.');
+  if (env.IMAGES) {
+    try {
+      const out = await env.IMAGES.input(original.body)
+        .transform({ width: 1024, fit: 'scale-down' })
+        .output({ format: 'image/jpeg', quality: 82 });
+      const bytes = await out.response().arrayBuffer();
+      if (bytes.byteLength < original.size) {
+        await env.BUCKET.put(previewKey, bytes, { httpMetadata: { contentType: 'image/jpeg' } });
+        return new Response(bytes, { headers });
+      }
+      // Simple graphics can be smaller as PNG; then the "preview" is just the original.
+      const copy = await (await env.BUCKET.get(key)).arrayBuffer();
+      const type = (original.httpMetadata && original.httpMetadata.contentType) || 'image/png';
+      await env.BUCKET.put(previewKey, copy, { httpMetadata: { contentType: type } });
+      return new Response(copy, { headers: { ...headers, 'Content-Type': type } });
+    } catch (err) {
+      await logError(env, 'preview', 0, `Preview of ${key} failed: ${err && err.message}`);
+    }
+  }
+  // No preview possible (binding missing or monthly free limit reached): send the original.
+  const again = await env.BUCKET.get(key);
+  return new Response(again.body, {
+    headers: { ...headers, 'Content-Type': (again.httpMetadata && again.httpMetadata.contentType) || 'image/png', 'Cache-Control': 'private, no-store' },
+  });
+}
+
 async function serveFile(request, env, key) {
+  await checkFileAccess(request, env, key);
+  const object = await env.BUCKET.get(key);
+  if (!object) fail(404, 'Not found.');
+
+  return new Response(object.body, {
+    headers: {
+      'Content-Type': (object.httpMetadata && object.httpMetadata.contentType) || 'application/octet-stream',
+      // File names are unique and never reused, so the phone may keep them. 'private' keeps them out of shared caches.
+      'Cache-Control': 'private, max-age=31536000, immutable',
+      'X-Content-Type-Options': 'nosniff',
+    },
+  });
+}
+
+// The signed-in customer may see their own pictures, receipts and logo; the admin may see all.
+async function checkFileAccess(request, env, key) {
   const user = await requireUser(request, env);
 
   let allowed = !!user.is_admin;
@@ -1027,18 +1163,6 @@ async function serveFile(request, env, key) {
     allowed = !!(generation || receipt || logo);
   }
   if (!allowed) fail(404, 'Not found.');
-
-  const object = await env.BUCKET.get(key);
-  if (!object) fail(404, 'Not found.');
-
-  return new Response(object.body, {
-    headers: {
-      'Content-Type': (object.httpMetadata && object.httpMetadata.contentType) || 'application/octet-stream',
-      // File names are unique and never reused, so the phone may keep them. 'private' keeps them out of shared caches.
-      'Cache-Control': 'private, max-age=31536000, immutable',
-      'X-Content-Type-Options': 'nosniff',
-    },
-  });
 }
 
 // ---------- Payments ----------
@@ -1296,7 +1420,7 @@ async function adminPictures(request, env) {
        FROM generations g JOIN users u ON u.id = g.user_id
       WHERE g.status = 'done' ORDER BY g.created_at DESC LIMIT 40`
   ).all();
-  return json(rows.results.map(({ output_key, ...r }) => ({ ...r, output_url: `/files/${output_key}` })));
+  return json(rows.results.map(({ output_key, ...r }) => ({ ...r, output_url: `/files/${output_key}`, preview_url: `/files/p/${output_key}` })));
 }
 
 async function adminErrors(request, env) {
@@ -1408,6 +1532,19 @@ async function handle(request, env) {
   const { pathname } = url;
 
   try {
+    ORIGIN = url.origin;
+    if (pathname.startsWith('/pub/')) {
+      if (request.method !== 'GET' && request.method !== 'HEAD') fail(405, 'Method not allowed.');
+      const key = decodeURIComponent(pathname.slice('/pub/'.length));
+      if (!KEY_PATTERN.test(key)) fail(404, 'Not found.');
+      return await servePublicLink(env, key, url);
+    }
+    if (pathname.startsWith('/files/p/')) {
+      if (request.method !== 'GET') fail(405, 'Method not allowed.');
+      const key = decodeURIComponent(pathname.slice('/files/p/'.length));
+      if (!KEY_PATTERN.test(key) || !/^(inputs|outputs)\//.test(key)) fail(404, 'Not found.');
+      return withRenewedCookie(request, await servePreview(request, env, key));
+    }
     if (pathname.startsWith('/files/')) {
       if (request.method !== 'GET') fail(405, 'Method not allowed.');
       const key = decodeURIComponent(pathname.slice('/files/'.length));
