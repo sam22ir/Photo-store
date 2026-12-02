@@ -3,8 +3,8 @@
 //   whatsapp: the number with the country code and digits only, e.g. "213555123456"
 //   email:    the address customers write to
 window.LAMSA_CONTACT = {
-  whatsapp: '',
-  email: '',
+  whatsapp: '213559935601',
+  email: 'samirsaadi610@gmail.com',
 };
 
 (function () {
