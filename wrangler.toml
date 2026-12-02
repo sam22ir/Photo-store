@@ -20,13 +20,23 @@ bucket_name = "lamsa-images"
 [ai]
 binding = "AI"
 
+# Daily cleanup of old sessions, signup records and unfinished retries.
+[triggers]
+crons = ["17 3 * * *"]
+
 [vars]
 IMAGE_MODEL = "gpt-image-2"
 IMAGE_API_BASE = "https://codex-relay.codes/v1"
 ADMIN_EMAIL = "samirsaadi610@gmail.com"
 FREE_CREDITS = "3"
+# Free credits go to at most this many new accounts per IP address per 24 hours.
+FREE_SIGNUPS_PER_IP = "3"
+# Turnstile site key (public). The signup security check turns on when this AND the
+# TURNSTILE_SECRET_KEY secret are set. Uncomment and paste your key:
+# TURNSTILE_SITE_KEY = "0x4AAAA..."
 CHARGILY_API_BASE = "https://pay.chargily.net/api/v2"
 
 # Secret (not stored in this file). Add it in the Cloudflare dashboard or with:
 #   npx wrangler secret put IMAGE_API_KEY
 # Also add the secret CHARGILY_SECRET_KEY (your Chargily live secret key). Never put it in this file.
+# Optional: add the secret TURNSTILE_SECRET_KEY to turn on the signup security check.

@@ -71,3 +71,11 @@ CREATE INDEX IF NOT EXISTS idx_presets_user ON presets(user_id);
 -- Migration 2026-11-18: Chargily online payments
 ALTER TABLE payments ADD COLUMN checkout_id TEXT;
 CREATE INDEX IF NOT EXISTS idx_payments_checkout ON payments(checkout_id);
+
+-- Migration 2026-12-02: free credits are limited per IP address (fixes fake-signup abuse)
+CREATE TABLE IF NOT EXISTS signup_ips (
+  ip TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_signup_ips ON signup_ips(ip, created_at);
+CREATE INDEX IF NOT EXISTS idx_generations_status ON generations(status, created_at);

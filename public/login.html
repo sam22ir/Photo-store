@@ -65,6 +65,7 @@
         <input id="signPass" name="password" type="password" class="input" minlength="8" autocomplete="new-password" required>
         <span class="hint" data-i18n="f_password_hint">At least 8 characters</span>
       </div>
+      <div id="turnstileBox" class="field" hidden></div>
       <button class="btn btn-primary btn-block" type="submit" data-i18n="btn_signup">Create account</button>
     </form>
   </div>
@@ -125,9 +126,29 @@
     }
   });
 
+  // Security check on signup (Cloudflare Turnstile). Loaded only when the server has it turned on.
+  let turnstileId = null;
+  api('/api/config').then((cfg) => {
+    if (!cfg || !cfg.turnstile_site_key) return;
+    const box = document.getElementById('turnstileBox');
+    box.hidden = false;
+    window.onTurnstileLoad = () => {
+      turnstileId = window.turnstile.render(box, {
+        sitekey: cfg.turnstile_site_key,
+        language: window.i18n.lang,
+        size: 'flexible',
+      });
+    };
+    const s = document.createElement('script');
+    s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?onload=onTurnstileLoad&render=explicit';
+    s.async = true;
+    document.head.appendChild(s);
+  }).catch(() => {});
+
   signupForm.addEventListener('submit', async (e) => {
     e.preventDefault();
     const fd = new FormData(signupForm);
+    const turnstile = turnstileId !== null ? window.turnstile.getResponse(turnstileId) : undefined;
     try {
       const user = await api('/api/signup', {
         method: 'POST',
@@ -136,11 +157,13 @@
           email: fd.get('email'),
           phone: fd.get('phone'),
           password: fd.get('password'),
+          turnstile,
         },
       });
       go(user);
     } catch (err) {
       showMsg(err.message || window.i18n.t('err_network'));
+      if (turnstileId !== null) window.turnstile.reset(turnstileId);
     }
   });
 </script>

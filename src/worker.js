@@ -25,7 +25,6 @@ const MAX_BYTES = 8 * 1024 * 1024;
 const SESSION_MS = 365 * 24 * 3600 * 1000; // stay signed in for a year
 const RENEW_AFTER_MS = 24 * 3600 * 1000; // push the expiry forward at most once a day
 const renewals = new WeakMap();
-const METHODS = ['baridimob', 'ccp'];
 const CHARGILY_LIVE = 'https://pay.chargily.net/api/v2';
 const STATUSES = ['pending', 'approved', 'rejected'];
 const KEY_PATTERN = /^(inputs|outputs|receipts|logos)\/[A-Za-z0-9-]+(\.[a-z]+)?$/;
@@ -147,6 +146,43 @@ const cleanEmail = (value) => String(value || '').trim().toLowerCase();
 
 // ---------- Auth ----------
 
+const FREE_CREDIT_WINDOW_MS = 24 * 3600 * 1000;
+
+// Cloudflare Turnstile ("I am human" check) on signup. Off until both TURNSTILE_SITE_KEY (var)
+// and TURNSTILE_SECRET_KEY (secret) are set.
+async function checkTurnstile(env, token, ip) {
+  if (!env.TURNSTILE_SECRET_KEY || !env.TURNSTILE_SITE_KEY) return;
+  if (!token) fail(400, 'Please complete the security check.');
+  const form = new FormData();
+  form.append('secret', env.TURNSTILE_SECRET_KEY);
+  form.append('response', String(token));
+  if (ip) form.append('remoteip', ip);
+  let data = null;
+  try {
+    const res = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', { method: 'POST', body: form });
+    data = await res.json();
+  } catch {
+    fail(502, 'The security check could not be verified. Please try again.');
+  }
+  if (!data || !data.success) fail(400, 'The security check failed. Please try again.');
+}
+
+// Records a free-credit claim for this IP, but only while it has fewer than FREE_SIGNUPS_PER_IP
+// claims in the last 24 hours. One statement, so parallel signups cannot slip past the limit.
+async function claimFreeCredits(env, ip) {
+  const limit = parseInt(env.FREE_SIGNUPS_PER_IP || '3', 10);
+  if (!ip || limit <= 0) return false;
+  const now = Date.now();
+  const row = await env.DB.prepare(
+    `INSERT INTO signup_ips (ip, created_at)
+     SELECT ?, ? WHERE (SELECT COUNT(*) FROM signup_ips WHERE ip = ? AND created_at > ?) < ?
+     RETURNING ip`
+  )
+    .bind(ip, now, ip, now - FREE_CREDIT_WINDOW_MS, limit)
+    .first();
+  return !!row;
+}
+
 async function signup(request, env) {
   const body = await readJson(request);
   const name = String(body.name || '').trim().slice(0, 100);
@@ -158,20 +194,28 @@ async function signup(request, env) {
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) fail(400, 'Please enter a valid email.');
   if (password.length < 8) fail(400, 'Password must be at least 8 characters.');
 
+  const ip = request.headers.get('CF-Connecting-IP') || '';
+  await checkTurnstile(env, body.turnstile, ip);
+
   const exists = await env.DB.prepare('SELECT id FROM users WHERE email = ?').bind(email).first();
   if (exists) fail(409, 'An account with this email already exists.');
 
   const salt = randomHex(16);
   const passHash = await hashPassword(password, salt);
   const isAdmin = email === cleanEmail(env.ADMIN_EMAIL) ? 1 : 0;
-  const credits = parseInt(env.FREE_CREDITS || '0', 10);
 
+  // The account starts with 0 credits. Free credits are added below only if this IP has not
+  // already claimed too many today.
   const row = await env.DB.prepare(
     `INSERT INTO users (email, name, phone, pass_hash, salt, credits, is_admin, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`
+     VALUES (?, ?, ?, ?, ?, 0, ?, ?) RETURNING id`
   )
-    .bind(email, name, phone, passHash, salt, credits, isAdmin, Date.now())
+    .bind(email, name, phone, passHash, salt, isAdmin, Date.now())
     .first();
+  const credits = (await claimFreeCredits(env, ip)) ? parseInt(env.FREE_CREDITS || '0', 10) : 0;
+  if (credits > 0) {
+    await env.DB.prepare('UPDATE users SET credits = ? WHERE id = ?').bind(credits, row.id).run();
+  }
 
   const token = await createSession(env, row.id);
   return json(
@@ -226,6 +270,7 @@ const PROMPT_MODES = ['template', 'custom'];
 const MAX_VERSIONS = 4;
 const FREE_RETRIES = 5;
 const FREE_RETRY_WINDOW_MS = 12 * 3600 * 1000;
+const CUTOUT_COST = 1;
 
 const KEEP_PRODUCT =
   'Turn this phone photo into a professional product photo. Keep the product itself identical: ' +
@@ -353,15 +398,49 @@ async function readObject(env, key) {
   };
 }
 
-// Charges `amount` credits. Returns the new balance, or fails without charging.
-async function charge(env, userId, amount) {
+const NOT_ENOUGH = 'You do not have enough credits. Buy a pack to continue.';
+
+// Charges `amount` credits in one step, or fails without charging. Every paid action calls this
+// BEFORE the slow image call, so parallel requests cannot spend the same credit twice.
+async function charge(env, userId, amount, message = NOT_ENOUGH) {
   const row = await env.DB.prepare(
     'UPDATE users SET credits = credits - ? WHERE id = ? AND credits >= ? RETURNING credits'
   )
     .bind(amount, userId, amount)
     .first();
-  if (!row) fail(402, 'You do not have enough credits. Buy a pack to continue.');
+  if (!row) fail(402, message);
   return row.credits;
+}
+
+// Gives credits back after a failed or partly failed attempt.
+async function refund(env, userId, amount) {
+  if (amount > 0) {
+    await env.DB.prepare('UPDATE users SET credits = credits + ? WHERE id = ?').bind(amount, userId).run();
+  }
+}
+
+async function getCredits(env, userId) {
+  const row = await env.DB.prepare('SELECT credits FROM users WHERE id = ?').bind(userId).first();
+  return row ? row.credits : 0;
+}
+
+// Holds one free retry by inserting a 'pending' row, but only while fewer than FREE_RETRIES are
+// used in the window. It is one statement, so parallel requests cannot share a free retry.
+// Returns the reserved row id, or null when no free retry is left.
+async function reserveFreeRetry(env, userId, gen) {
+  const id = crypto.randomUUID();
+  const now = Date.now();
+  const row = await env.DB.prepare(
+    `INSERT INTO generations (id, user_id, batch_id, parent_id, kind, free_retry, style, size, status, created_at)
+     SELECT ?, ?, ?, ?, 'retry', 1, ?, ?, 'pending', ?
+      WHERE (SELECT COUNT(*) FROM generations
+              WHERE user_id = ? AND free_retry = 1 AND created_at > ?) < ?
+     RETURNING id`
+  )
+    .bind(id, userId, gen.batch_id || gen.id, gen.id, gen.style, gen.size, now,
+      userId, now - FREE_RETRY_WINDOW_MS, FREE_RETRIES)
+    .first();
+  return row ? id : null;
 }
 
 async function freeRetriesLeft(env, userId) {
@@ -418,6 +497,19 @@ async function saveOutputs(env, user, outputs, meta) {
       status: 'done',
       created_at: now + i,
     };
+    if (i === 0 && meta.reservedId) {
+      // Fill in the free-retry row that reserveFreeRetry() already holds.
+      row.id = meta.reservedId;
+      await env.DB.prepare(
+        `UPDATE generations SET input_key = ?, source_key = ?, logo_key = ?, output_key = ?, prompt = ?,
+           status = 'done', created_at = ? WHERE id = ? AND user_id = ?`
+      )
+        .bind(row.input_key, row.source_key, row.logo_key, row.output_key, row.prompt, row.created_at,
+          row.id, row.user_id)
+        .run();
+      items.push(itemFromRow(row));
+      continue;
+    }
     await env.DB.prepare(
       `INSERT INTO generations (id, user_id, batch_id, parent_id, kind, free_retry, style, size,
          input_key, source_key, logo_key, output_key, prompt, status, created_at)
@@ -455,62 +547,63 @@ async function generate(request, env) {
   }
   if (PROMPT_MODES.includes(style) && userPrompt.length < 5) fail(400, 'Please describe the picture you want.');
   if (!Object.prototype.hasOwnProperty.call(SIZES, sizeName)) fail(400, 'Please choose a valid size.');
-  if (user.credits < count) fail(402, 'You do not have enough credits. Buy a pack to continue.');
+
+  // The cutout is a separate image call, so it costs 1 extra credit.
+  const cost = count + (useCutout ? CUTOUT_COST : 0);
+  await charge(env, user.id, cost);
 
   const batchId = crypto.randomUUID();
   const inputKey = `inputs/${batchId}`;
-  const original = { bytes: new Uint8Array(await file.arrayBuffer()), type: file.type, name: file.name || 'product.png' };
-  await env.BUCKET.put(inputKey, original.bytes, { httpMetadata: { contentType: file.type } });
-
-  // Optional clean cutout first. If it fails, quietly use the original photo.
-  let source = original;
   let sourceKey = inputKey;
-  if (useCutout) {
-    try {
-      const [cut] = await callImageApi(env, [original], CUTOUT_PROMPT, '1024x1024', 1);
-      sourceKey = `inputs/${batchId}-cut`;
-      await env.BUCKET.put(sourceKey, cut, { httpMetadata: { contentType: 'image/png' } });
-      source = { bytes: cut, type: 'image/png', name: 'product.png' };
-    } catch (err) {
-      console.error('Cutout failed, using original', err && err.message);
-    }
-  }
+  let used = 0;
+  let items;
+  try {
+    const original = { bytes: new Uint8Array(await file.arrayBuffer()), type: file.type, name: file.name || 'product.png' };
+    await env.BUCKET.put(inputKey, original.bytes, { httpMetadata: { contentType: file.type } });
 
-  const images = [source];
-  let prompt = buildPrompt(style, text, userPrompt);
-  let logoKey = null;
-  if (useBrand) {
-    const kit = await getBrandKit(env, user.id);
-    if (kit && kit.logo_key) {
-      const logo = await env.BUCKET.get(kit.logo_key);
-      if (logo) {
-        images.push({
-          bytes: new Uint8Array(await logo.arrayBuffer()),
-          type: (logo.httpMetadata && logo.httpMetadata.contentType) || 'image/png',
-          name: 'logo.png',
-        });
-        logoKey = kit.logo_key;
+    // Optional clean cutout first. If it fails, quietly use the original photo (and its credit is refunded below).
+    let source = original;
+    if (useCutout) {
+      try {
+        const [cut] = await callImageApi(env, [original], CUTOUT_PROMPT, '1024x1024', 1);
+        sourceKey = `inputs/${batchId}-cut`;
+        await env.BUCKET.put(sourceKey, cut, { httpMetadata: { contentType: 'image/png' } });
+        source = { bytes: cut, type: 'image/png', name: 'product.png' };
+        used += CUTOUT_COST;
+      } catch (err) {
+        sourceKey = inputKey;
+        console.error('Cutout failed, using original', err && err.message);
       }
     }
-    prompt += brandPrompt(kit, !!logoKey);
-  }
 
-  let outputs;
-  try {
-    outputs = await callImageApi(env, images, prompt, SIZES[sizeName], count);
+    const images = [source];
+    let prompt = buildPrompt(style, text, userPrompt);
+    let logoKey = null;
+    if (useBrand) {
+      const kit = await getBrandKit(env, user.id);
+      const logo = await loadLogo(env, kit && kit.logo_key);
+      if (logo) {
+        images.push(logo);
+        logoKey = kit.logo_key;
+      }
+      prompt += brandPrompt(kit, !!logoKey);
+    }
+
+    const outputs = (await callImageApi(env, images, prompt, SIZES[sizeName], count)).slice(0, count);
+    items = await saveOutputs(env, user, outputs, {
+      batchId, kind: 'new', style, size: sizeName, inputKey, sourceKey, logoKey, prompt,
+    });
+    used += outputs.length;
   } catch (err) {
+    await refund(env, user.id, cost);
     await env.BUCKET.delete(inputKey);
     if (sourceKey !== inputKey) await env.BUCKET.delete(sourceKey);
     throw err;
   }
-  outputs = outputs.slice(0, count);
+  // The service may return fewer versions than asked for, or the cutout may have failed.
+  await refund(env, user.id, cost - used);
 
-  const credits = await charge(env, user.id, outputs.length);
-  const items = await saveOutputs(env, user, outputs, {
-    batchId, kind: 'new', style, size: sizeName, inputKey, sourceKey, logoKey, prompt,
-  });
-
-  return json({ items, credits, free_retries_left: await freeRetriesLeft(env, user.id) }, 201);
+  return json({ items, credits: await getCredits(env, user.id), free_retries_left: await freeRetriesLeft(env, user.id) }, 201);
 }
 
 async function loadLogo(env, key) {
@@ -528,66 +621,89 @@ async function generateFromText(env, user, form, sizeName, count, useBrand) {
   const userPrompt = String(form.get('prompt') || '').trim().slice(0, 1000);
   if (userPrompt.length < 5) fail(400, 'Upload a product photo, or describe the picture you want.');
   if (!Object.prototype.hasOwnProperty.call(SIZES, sizeName)) fail(400, 'Please choose a valid size.');
-  if (user.credits < count) fail(402, 'You do not have enough credits. Buy a pack to continue.');
 
-  let prompt = buildTextPrompt(userPrompt);
-  let logo = null;
-  let logoKey = null;
-  if (useBrand) {
-    const kit = await getBrandKit(env, user.id);
-    logo = await loadLogo(env, kit && kit.logo_key);
-    if (logo) logoKey = kit.logo_key;
-    prompt += brandPrompt(kit, false);
+  await charge(env, user.id, count);
+  let items;
+  try {
+    let prompt = buildTextPrompt(userPrompt);
+    let logo = null;
+    let logoKey = null;
+    if (useBrand) {
+      const kit = await getBrandKit(env, user.id);
+      logo = await loadLogo(env, kit && kit.logo_key);
+      if (logo) logoKey = kit.logo_key;
+      prompt += brandPrompt(kit, false);
+    }
+
+    const outputs = (await runTextGeneration(env, prompt, logo, SIZES[sizeName], count)).slice(0, count);
+    items = await saveOutputs(env, user, outputs, {
+      batchId: crypto.randomUUID(), kind: 'new', style: 'text', size: sizeName,
+      inputKey: null, sourceKey: null, logoKey, prompt,
+    });
+  } catch (err) {
+    await refund(env, user.id, count);
+    throw err;
   }
-
-  const outputs = (await runTextGeneration(env, prompt, logo, SIZES[sizeName], count)).slice(0, count);
-  const credits = await charge(env, user.id, outputs.length);
-  const items = await saveOutputs(env, user, outputs, {
-    batchId: crypto.randomUUID(), kind: 'new', style: 'text', size: sizeName,
-    inputKey: null, sourceKey: null, logoKey, prompt,
-  });
-  return json({ items, credits, free_retries_left: await freeRetriesLeft(env, user.id) }, 201);
+  await refund(env, user.id, count - items.length);
+  return json({ items, credits: await getCredits(env, user.id), free_retries_left: await freeRetriesLeft(env, user.id) }, 201);
 }
 
 async function loadOwnGeneration(env, userId, id) {
-  const row = await env.DB.prepare('SELECT * FROM generations WHERE id = ? AND user_id = ?').bind(id, userId).first();
+  const row = await env.DB.prepare("SELECT * FROM generations WHERE id = ? AND user_id = ? AND status = 'done'")
+    .bind(id, userId)
+    .first();
   if (!row) fail(404, 'Picture not found.');
   return row;
 }
 
-// Same photo, same settings, new attempt. Free up to FREE_RETRIES times every 12 hours.
+// Same photo, same settings, new attempt. Free up to FREE_RETRIES times every 12 hours, then 1 credit.
 async function retryGeneration(request, env, id) {
   const user = await requireUser(request, env);
   const gen = await loadOwnGeneration(env, user.id, id);
-  const freeLeft = await freeRetriesLeft(env, user.id);
-  const isFree = freeLeft > 0;
-  if (!isFree && user.credits < 1) fail(402, 'No free retries left and no credits. Buy a pack to continue.');
 
-  let outputs;
-  const sizeValue = SIZES[gen.size] || SIZES.square;
-  if (!gen.source_key && !gen.input_key) {
-    outputs = await runTextGeneration(env, gen.prompt, await loadLogo(env, gen.logo_key), sizeValue, 1);
-  } else {
-    const images = [await readObject(env, gen.source_key || gen.input_key)];
-    const logo = await loadLogo(env, gen.logo_key);
-    if (logo) images.push(logo);
-    outputs = await callImageApi(env, images, gen.prompt, sizeValue, 1);
+  // Reserve a free retry, or take 1 credit, BEFORE calling the image service.
+  const reservedId = await reserveFreeRetry(env, user.id, gen);
+  const isFree = !!reservedId;
+  if (!isFree) await charge(env, user.id, 1, 'No free retries left and no credits. Buy a pack to continue.');
+
+  let items;
+  try {
+    let outputs;
+    const sizeValue = SIZES[gen.size] || SIZES.square;
+    if (!gen.source_key && !gen.input_key) {
+      outputs = await runTextGeneration(env, gen.prompt, await loadLogo(env, gen.logo_key), sizeValue, 1);
+    } else {
+      const images = [await readObject(env, gen.source_key || gen.input_key)];
+      const logo = await loadLogo(env, gen.logo_key);
+      if (logo) images.push(logo);
+      outputs = await callImageApi(env, images, gen.prompt, sizeValue, 1);
+    }
+
+    items = await saveOutputs(env, user, outputs.slice(0, 1), {
+      reservedId,
+      batchId: gen.batch_id || gen.id,
+      parentId: gen.id,
+      kind: 'retry',
+      freeRetry: isFree,
+      style: gen.style,
+      size: gen.size,
+      inputKey: gen.input_key,
+      sourceKey: gen.source_key || gen.input_key,
+      logoKey: gen.logo_key,
+      prompt: gen.prompt,
+    });
+  } catch (err) {
+    // Give the free retry or the credit back.
+    if (isFree) await env.DB.prepare('DELETE FROM generations WHERE id = ? AND status = ?').bind(reservedId, 'pending').run();
+    else await refund(env, user.id, 1);
+    throw err;
   }
-
-  const credits = isFree ? user.credits : await charge(env, user.id, 1);
-  const items = await saveOutputs(env, user, outputs.slice(0, 1), {
-    batchId: gen.batch_id || gen.id,
-    parentId: gen.id,
-    kind: 'retry',
-    freeRetry: isFree,
-    style: gen.style,
-    size: gen.size,
-    inputKey: gen.input_key,
-    sourceKey: gen.source_key || gen.input_key,
-    logoKey: gen.logo_key,
-    prompt: gen.prompt,
-  });
-  return json({ items, credits, free_retries_left: await freeRetriesLeft(env, user.id), free: isFree }, 201);
+  return json({
+    items,
+    credits: await getCredits(env, user.id),
+    free_retries_left: await freeRetriesLeft(env, user.id),
+    free: isFree,
+  }, 201);
 }
 
 // "Change this": edit a finished picture with a short instruction. Costs 1 credit.
@@ -596,7 +712,6 @@ async function editGeneration(request, env, id) {
   const body = await readJson(request);
   const instruction = String(body.instruction || '').trim().slice(0, 500);
   if (instruction.length < 3) fail(400, 'Please write what you want to change.');
-  if (user.credits < 1) fail(402, 'You do not have enough credits. Buy a pack to continue.');
 
   const gen = await loadOwnGeneration(env, user.id, id);
   const prompt =
@@ -604,27 +719,33 @@ async function editGeneration(request, env, id) {
     '. Keep the product itself identical (same shape, colors, labels and details) and keep everything else ' +
     'as it is unless the change asks otherwise. If the change asks for text, write it exactly as given.';
 
-  const outputs = await callImageApi(env, [await readObject(env, gen.output_key)], prompt, SIZES[gen.size] || SIZES.square, 1);
-  const credits = await charge(env, user.id, 1);
-  const items = await saveOutputs(env, user, outputs.slice(0, 1), {
-    batchId: gen.batch_id || gen.id,
-    parentId: gen.id,
-    kind: 'edit',
-    style: gen.style,
-    size: gen.size,
-    inputKey: gen.output_key,
-    sourceKey: gen.output_key,
-    logoKey: null,
-    prompt,
-  });
-  return json({ items, credits, free_retries_left: await freeRetriesLeft(env, user.id) }, 201);
+  await charge(env, user.id, 1);
+  let items;
+  try {
+    const outputs = await callImageApi(env, [await readObject(env, gen.output_key)], prompt, SIZES[gen.size] || SIZES.square, 1);
+    items = await saveOutputs(env, user, outputs.slice(0, 1), {
+      batchId: gen.batch_id || gen.id,
+      parentId: gen.id,
+      kind: 'edit',
+      style: gen.style,
+      size: gen.size,
+      inputKey: gen.output_key,
+      sourceKey: gen.output_key,
+      logoKey: null,
+      prompt,
+    });
+  } catch (err) {
+    await refund(env, user.id, 1);
+    throw err;
+  }
+  return json({ items, credits: await getCredits(env, user.id), free_retries_left: await freeRetriesLeft(env, user.id) }, 201);
 }
 
 async function listGenerations(request, env) {
   const user = await requireUser(request, env);
   const rows = await env.DB.prepare(
     `SELECT id, batch_id, kind, style, size, input_key, output_key, status, created_at
-       FROM generations WHERE user_id = ? ORDER BY created_at DESC LIMIT 60`
+       FROM generations WHERE user_id = ? AND status = 'done' ORDER BY created_at DESC LIMIT 60`
   )
     .bind(user.id)
     .all();
@@ -782,38 +903,6 @@ async function serveFile(request, env, key) {
 }
 
 // ---------- Payments ----------
-
-async function createPayment(request, env) {
-  const user = await requireUser(request, env);
-  const form = await request.formData();
-  const pack = PACKS.find((p) => p.id === String(form.get('pack') || ''));
-  const method = String(form.get('method') || '');
-  const receipt = form.get('receipt');
-
-  if (!pack) fail(400, 'Please choose a credit pack.');
-  if (!METHODS.includes(method)) fail(400, 'Please choose BaridiMob or CCP.');
-  if (!(receipt instanceof File)) fail(400, 'Please upload your receipt.');
-  if (!IMAGE_TYPES.includes(receipt.type)) fail(400, 'The receipt must be a JPG, PNG or WebP image.');
-  if (receipt.size > MAX_BYTES) fail(413, 'The receipt must be 8 MB or smaller.');
-
-  const id = crypto.randomUUID();
-  const receiptKey = `receipts/${id}`;
-  await env.BUCKET.put(receiptKey, await receipt.arrayBuffer(), {
-    httpMetadata: { contentType: receipt.type },
-  });
-
-  await env.DB.prepare(
-    `INSERT INTO payments (id, user_id, pack, amount_dzd, credits, method, receipt_key, status, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?)`
-  )
-    .bind(id, user.id, pack.id, pack.dzd, pack.credits, method, receiptKey, Date.now())
-    .run();
-
-  return json(
-    { id, pack: pack.id, amount_dzd: pack.dzd, credits: pack.credits, method, status: 'pending' },
-    201
-  );
-}
 
 // ---------- Chargily Pay (EDAHABIA / CIB) ----------
 
@@ -1021,6 +1110,12 @@ const routes = [
   { method: 'POST', path: /^\/api\/logout$/, handler: (req, env) => logout(req, env) },
   { method: 'GET', path: /^\/api\/me$/, handler: (req, env) => me(req, env) },
   { method: 'GET', path: /^\/api\/packs$/, handler: async () => json(PACKS) },
+  {
+    method: 'GET',
+    path: /^\/api\/config$/,
+    handler: async (req, env) =>
+      json({ turnstile_site_key: env.TURNSTILE_SECRET_KEY && env.TURNSTILE_SITE_KEY ? env.TURNSTILE_SITE_KEY : null }),
+  },
   { method: 'POST', path: /^\/api\/generate$/, handler: (req, env) => generate(req, env) },
   { method: 'GET', path: /^\/api\/generations$/, handler: (req, env) => listGenerations(req, env) },
   {
@@ -1043,7 +1138,6 @@ const routes = [
   },
   { method: 'GET', path: /^\/api\/brand$/, handler: (req, env) => getBrand(req, env) },
   { method: 'POST', path: /^\/api\/brand$/, handler: (req, env) => saveBrand(req, env) },
-  { method: 'POST', path: /^\/api\/payments$/, handler: (req, env) => createPayment(req, env) },
   { method: 'POST', path: /^\/api\/checkout$/, handler: (req, env, url) => createCheckout(req, env, url) },
   { method: 'POST', path: /^\/api\/chargily\/webhook$/, handler: (req, env) => chargilyWebhook(req, env) },
   {
@@ -1066,34 +1160,57 @@ const routes = [
   { method: 'GET', path: /^\/api\/admin\/stats$/, handler: (req, env) => adminStats(req, env) },
 ];
 
+// Daily cleanup (see [triggers] in wrangler.toml).
+async function cleanup(env) {
+  const now = Date.now();
+  await env.DB.batch([
+    env.DB.prepare('DELETE FROM sessions WHERE expires_at < ?').bind(now),
+    env.DB.prepare('DELETE FROM signup_ips WHERE created_at < ?').bind(now - 2 * FREE_CREDIT_WINDOW_MS),
+    // Free-retry holds left behind if a request was cut off. Deleting one gives the retry back.
+    env.DB.prepare("DELETE FROM generations WHERE status = 'pending' AND created_at < ?").bind(now - 3600 * 1000),
+  ]);
+}
+
 export default {
-  async fetch(request, env) {
-    const url = new URL(request.url);
-    const { pathname } = url;
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(cleanup(env));
+  },
 
-    try {
-      if (pathname.startsWith('/files/')) {
-        if (request.method !== 'GET') fail(405, 'Method not allowed.');
-        const key = decodeURIComponent(pathname.slice('/files/'.length));
-        if (!KEY_PATTERN.test(key)) fail(404, 'Not found.');
-        return withRenewedCookie(request, await serveFile(request, env, key));
-      }
-
-      if (!pathname.startsWith('/api/')) fail(404, 'Not found.');
-
-      const pathMatches = routes.filter((r) => r.path.test(pathname));
-      if (pathMatches.length === 0) fail(404, 'Not found.');
-
-      const route = pathMatches.find((r) => r.method === request.method);
-      if (!route) fail(405, 'Method not allowed.');
-
-      const match = pathname.match(route.path);
-      const response = await route.handler(request, env, url, match);
-      return withRenewedCookie(request, response);
-    } catch (err) {
-      if (err instanceof HttpError) return json({ error: err.message }, err.status);
-      console.error(err);
-      return json({ error: 'Something went wrong. Please try again.' }, 500);
-    }
+  async fetch(request, env, ctx) {
+    // Keep working for a short while if the customer closes the app mid-generation, so the
+    // picture they paid for still lands in their history.
+    const work = handle(request, env);
+    if (ctx && ctx.waitUntil) ctx.waitUntil(work.catch(() => {}));
+    return work;
   },
 };
+
+async function handle(request, env) {
+  const url = new URL(request.url);
+  const { pathname } = url;
+
+  try {
+    if (pathname.startsWith('/files/')) {
+      if (request.method !== 'GET') fail(405, 'Method not allowed.');
+      const key = decodeURIComponent(pathname.slice('/files/'.length));
+      if (!KEY_PATTERN.test(key)) fail(404, 'Not found.');
+      return withRenewedCookie(request, await serveFile(request, env, key));
+    }
+
+    if (!pathname.startsWith('/api/')) fail(404, 'Not found.');
+
+    const pathMatches = routes.filter((r) => r.path.test(pathname));
+    if (pathMatches.length === 0) fail(404, 'Not found.');
+
+    const route = pathMatches.find((r) => r.method === request.method);
+    if (!route) fail(405, 'Method not allowed.');
+
+    const match = pathname.match(route.path);
+    const response = await route.handler(request, env, url, match);
+    return withRenewedCookie(request, response);
+  } catch (err) {
+    if (err instanceof HttpError) return json({ error: err.message }, err.status);
+    console.error(err);
+    return json({ error: 'Something went wrong. Please try again.' }, 500);
+  }
+}
