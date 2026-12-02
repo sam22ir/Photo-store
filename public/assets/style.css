@@ -619,3 +619,74 @@ input[type="color"] { width: 52px; height: 44px; border: 1px solid var(--border)
 }
 .pic-failed .pic-status { cursor: pointer; color: var(--accent-h); }
 .pic-failed .pic-status::before { content: "\21BB"; font-size: 1.6rem; animation: none; border: 0; width: auto; height: auto; }
+
+/* ---------- Personal studio: prompt first, everything on one screen ---------- */
+/* Bottom bar: solid, so nothing shows through behind the cost and button */
+.create-bar { background: #fff; }
+#genBtn.is-idle { opacity: .5; }
+#genBtn.is-idle:hover { opacity: .6; }
+
+/* Prompt box with the Improve button inside */
+.prompt-wrap { position: relative; }
+.prompt-box { resize: none; }
+.prompt-wrap .prompt-box { padding-bottom: 52px; }
+.improve-in {
+  position: absolute; inset-inline-end: 10px; bottom: 10px; display: inline-flex; align-items: center; gap: 6px;
+  min-height: 36px; padding: 0 12px; border: 1px solid var(--border); border-radius: 999px; background: #fff;
+  color: var(--accent-h); font: inherit; font-size: 0.85rem; font-weight: 600; cursor: pointer;
+}
+.improve-in:hover { border-color: var(--accent); background: var(--tint); }
+.improve-in:disabled { opacity: .6; cursor: wait; }
+.prompt-tools:not(:has(:not([hidden]))) { display: none; }
+#promptCount[hidden] { display: none; }
+
+/* Idea row: swipeable, no scrollbar, fades out at the end */
+.idea-row { scrollbar-width: none; -webkit-mask-image: linear-gradient(to left, transparent 0, #000 36px); mask-image: linear-gradient(to left, transparent 0, #000 36px); padding-inline-end: 28px; }
+[dir="rtl"] .idea-row { -webkit-mask-image: linear-gradient(to right, transparent 0, #000 36px); mask-image: linear-gradient(to right, transparent 0, #000 36px); }
+.idea-row::-webkit-scrollbar { display: none; }
+
+/* Idea cards with real pictures */
+.idea-cards { gap: 10px; }
+.idea-card {
+  flex: none; width: 96px; scroll-snap-align: start; display: flex; flex-direction: column; gap: 6px; padding: 0;
+  border: 0; background: none; font: inherit; color: var(--text); cursor: pointer; text-align: center;
+}
+.idea-thumb { display: block; width: 96px; height: 96px; border-radius: 16px; overflow: hidden; background: var(--alt); border: 2px solid transparent; }
+.idea-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.idea-thumb-icon { display: grid; place-items: center; background: var(--tint); color: var(--accent-h); }
+.idea-name { font-size: 0.82rem; font-weight: 600; line-height: 1.2; }
+.idea-card[aria-pressed="true"] .idea-thumb, .idea-card:hover .idea-thumb { border-color: var(--accent); }
+
+/* Size and versions as small pills */
+.personal-only { display: none !important; }
+.mode-free .personal-only { display: flex !important; }
+.quick-opts { flex-wrap: wrap; justify-content: space-between; gap: 8px; margin: 2px 0 16px; }
+.qp-group { display: inline-flex; gap: 6px; flex-wrap: wrap; }
+.qp {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 12px; border: 1px solid var(--border);
+  border-radius: 999px; background: #fff; color: var(--text); font: inherit; font-size: 0.85rem; font-weight: 600; cursor: pointer;
+}
+.qp svg { color: var(--accent); }
+.qp[aria-pressed="true"] { border-color: var(--accent); background: var(--tint); color: var(--accent-h); }
+.qp-count { min-width: 44px; justify-content: center; padding: 0 10px; }
+
+/* Order inside the personal card: prompt, options, ideas, then optional images */
+#promptSection { display: flex; flex-direction: column; }
+.mode-free #promptSection > .step-h { display: none; }
+.mode-free #promptSection .prompt-main { order: 1; }
+.mode-free #promptSection .quick-opts { order: 2; }
+.mode-free #promptSection .ideas { order: 3; }
+.mode-free .prompt-main .prompt-box { min-height: 150px; font-size: 1.05rem; }
+.mode-free .prompt-hint { display: none; }
+
+/* Optional images: compact, and not competing with Generate */
+.mode-free #upSection .section-title { font-size: 1rem; margin-top: 18px; }
+.mode-free .upload-box { border-style: solid; padding: 12px; gap: 8px; }
+.mode-free .upload-btns { grid-template-columns: 1fr 1fr; }
+.mode-free .upload-btns .btn { min-height: 44px; font-size: 0.9rem; }
+.mode-free #camBtn { background: #fff; color: var(--text); border: 1px solid var(--border); }
+
+/* Personal header and title: just the credits, less space before the prompt */
+.studio-personal #freeRetries { display: none; }
+.studio-personal .studio-title { font-size: 1.3rem; margin-top: 16px; }
+.studio-personal .studio-tabs .tab { min-height: 40px; }

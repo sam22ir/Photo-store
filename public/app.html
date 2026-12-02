@@ -84,21 +84,36 @@
       <div class="idea-row" id="templates" role="group" aria-labelledby="ideasLabel"></div>
     </div>
     <div class="field prompt-main">
+      <div class="prompt-wrap">
       <textarea id="promptText" class="input prompt-box" rows="4" maxlength="1000" data-i18n-ph="prompt_ph2" placeholder="e.g. My perfume on a beach at sunset, with sand and small shells around it"></textarea>
-      <div class="row-btns prompt-tools">
-        <button type="button" class="btn btn-ghost btn-sm" id="improveBtn">
-          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path d="M12 3l1.8 4.2L18 9l-4.2 1.8L12 15l-1.8-4.2L6 9l4.2-1.8zM19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
-          <span data-i18n="improve_btn">Improve my description</span>
+        <button type="button" class="improve-in" id="improveBtn">
+          <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><path d="M12 3l1.8 4.2L18 9l-4.2 1.8L12 15l-1.8-4.2L6 9l4.2-1.8zM19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+          <span data-i18n="improve_short">Improve</span>
         </button>
+      </div>
+      <div class="row-btns prompt-tools">
         <button type="button" class="btn btn-ghost btn-sm" id="undoBtn" data-i18n="undo" hidden>Undo</button>
-        <span class="hint prompt-count" id="promptCount">0 / 1000</span>
+        <span class="hint prompt-count" id="promptCount" dir="ltr" hidden>0 / 1000</span>
       </div>
       <p class="hint prompt-hint" id="promptHint" data-i18n="prompt_hint2">Any language is fine. Leave it empty for a clean studio photo. Your product always stays the same.</p>
     </div>
+    <div class="quick-opts personal-only" id="quickOpts">
+      <div class="qp-group" role="group" aria-label="Size">
+        <button type="button" class="qp qp-size" data-size="square" aria-pressed="true"><svg viewBox="0 0 30 30" width="16" height="16" aria-hidden="true"><rect x="5" y="5" width="20" height="20" rx="2" fill="none" stroke="currentColor" stroke-width="2.4"/></svg><span data-i18n="size_square">Square</span></button>
+        <button type="button" class="qp qp-size" data-size="tall" aria-pressed="false"><svg viewBox="0 0 30 30" width="16" height="16" aria-hidden="true"><rect x="8" y="3" width="14" height="24" rx="2" fill="none" stroke="currentColor" stroke-width="2.4"/></svg><span data-i18n="size_tall">Tall</span></button>
+        <button type="button" class="qp qp-size" data-size="wide" aria-pressed="false"><svg viewBox="0 0 30 30" width="16" height="16" aria-hidden="true"><rect x="3" y="8" width="24" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="2.4"/></svg><span data-i18n="size_wide">Wide</span></button>
+      </div>
+      <div class="qp-group" role="group" aria-label="Versions" id="quickCount">
+        <button type="button" class="qp qp-count" dir="ltr" data-count="1" aria-pressed="true">×1</button>
+        <button type="button" class="qp qp-count" dir="ltr" data-count="2" aria-pressed="false">×2</button>
+        <button type="button" class="qp qp-count" dir="ltr" data-count="3" aria-pressed="false">×3</button>
+        <button type="button" class="qp qp-count" dir="ltr" data-count="4" aria-pressed="false">×4</button>
+      </div>
+    </div>
     </div>
 
-    <h2 class="section-title step-h"><span data-i18n="size_title3">3. Size</span></h2>
-    <div class="sizes" id="sizes">
+    <h2 class="section-title step-h product-only"><span data-i18n="size_title3">3. Size</span></h2>
+    <div class="sizes product-only" id="sizes">
       <button type="button" class="size-opt" data-size="square" aria-pressed="true">
         <svg class="shape" viewBox="0 0 30 30" aria-hidden="true" focusable="false"><rect x="4" y="4" width="22" height="22" rx="2" fill="none" stroke="currentColor" stroke-width="2"/></svg>
         <span data-i18n="size_square">Square</span><small data-i18n="size_square_d">Instagram post (1:1)</small>
@@ -113,7 +128,7 @@
       </button>
     </div>
 
-    <details class="more" id="moreOpts">
+    <details class="more product-only" id="moreOpts">
       <summary>
         <span class="more-title" data-i18n="more_title">More options</span>
         <span class="hint more-sum" id="moreSum"></span>
@@ -335,6 +350,9 @@
 
   // Upload hints: "no photo?" when empty, "each photo gets its own picture" when there are several.
   function updateSteps() {
+    const text = $('promptText').value.trim().length;
+    const ready = mode === 'free' ? text >= 3 : files.length > 0 || text >= 5;
+    $('genBtn').classList.toggle('is-idle', !ready);
     $('noPhotoHint').hidden = files.length > 0;
     $('multiHint').hidden = files.length < 2 || mode === 'free';
   }
@@ -609,14 +627,54 @@
 
   // ---------- Modes, styles, templates, sizes, versions ----------
   function updateCount() {
-    $('promptCount').textContent = $('promptText').value.length + ' / 1000';
+    const len = $('promptText').value.length;
+    $('promptCount').textContent = len + ' / 1000';
+    $('promptCount').hidden = len < 800;
     updateSteps();
     if (templateId && $('promptText').value.trim() === '') { templateId = ''; templateText = ''; renderTemplates(); }
+  }
+
+  // Personal studio ideas show a real picture made with Lamsa.
+  const IDEA_IMG = {
+    f_portrait: 'p-portrait', f_anime: 'p-anime', f_poster: 'p-poster', f_logo: 'i-logo', f_watercolor: 'p-watercolor',
+    f_3d: 'p-icon', f_fantasy: 'p-fantasy', f_sticker: 'i-sticker', f_pixel: 'i-pixel',
+  };
+  function ideaCard(tp, lang) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'idea-card';
+    b.setAttribute('aria-pressed', String(tp.id === templateId));
+    const thumb = document.createElement('span');
+    thumb.className = 'idea-thumb';
+    thumb.setAttribute('aria-hidden', 'true');
+    if (IDEA_IMG[tp.id]) {
+      const img = document.createElement('img');
+      img.src = `assets/ideas/${IDEA_IMG[tp.id]}.webp`;
+      img.alt = '';
+      img.loading = 'lazy';
+      img.width = 96; img.height = 96;
+      thumb.append(img);
+    } else {
+      thumb.classList.add('idea-thumb-icon');
+      thumb.innerHTML = '<svg viewBox="0 0 24 24" width="30" height="30"><path d="M4 8h3l2-3h6l2 3h3v11H4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="12" cy="13" r="3.2" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>';
+    }
+    const name = document.createElement('span');
+    name.className = 'idea-name';
+    name.textContent = tp.name[lang] || tp.name.en;
+    b.append(thumb, name);
+    b.addEventListener('click', () => pickTemplate(tp));
+    return b;
   }
 
   function renderTemplates() {
     const lang = window.i18n.lang;
     const list = mode === 'free' ? window.LAMSA_FREE_IDEAS : window.LAMSA_TEMPLATES;
+    if (mode === 'free') {
+      $('templates').classList.add('idea-cards');
+      $('templates').replaceChildren(...(list || []).map((tp) => ideaCard(tp, lang)));
+      return;
+    }
+    $('templates').classList.remove('idea-cards');
     $('templates').replaceChildren(...(list || []).map((tp) => {
       const b = document.createElement('button');
       b.type = 'button';
@@ -651,12 +709,12 @@
 
   function setSize(next) {
     size = next;
-    document.querySelectorAll('.size-opt').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.size === next)));
+    document.querySelectorAll('.size-opt, .qp-size').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.size === next)));
   }
 
   function setCount(next) {
     count = next;
-    document.querySelectorAll('#versions .seg-opt').forEach((b) => b.setAttribute('aria-pressed', String(Number(b.dataset.count) === next)));
+    document.querySelectorAll('#versions .seg-opt, .qp-count').forEach((b) => b.setAttribute('aria-pressed', String(Number(b.dataset.count) === next)));
     renderCost();
     updateMoreSum();
   }
@@ -717,7 +775,7 @@
       showAlert(alertEl, err.message);
     } finally {
       btn.disabled = false;
-      label.textContent = t('improve_btn');
+      label.textContent = t('improve_short');
     }
   }
 
@@ -1103,7 +1161,8 @@
 
   // ---------- Events ----------
   document.querySelectorAll('.size-opt').forEach((b) => b.addEventListener('click', () => setSize(b.dataset.size)));
-  document.querySelectorAll('#versions .seg-opt').forEach((b) => b.addEventListener('click', () => setCount(Number(b.dataset.count))));
+  document.querySelectorAll('#versions .seg-opt, .qp-count').forEach((b) => b.addEventListener('click', () => setCount(Number(b.dataset.count))));
+  document.querySelectorAll('.qp-size').forEach((b) => b.addEventListener('click', () => setSize(b.dataset.size)));
   $('promptText').addEventListener('input', updateCount);
   $('improveBtn').addEventListener('click', improve);
   $('undoBtn').addEventListener('click', () => {
