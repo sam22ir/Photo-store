@@ -67,7 +67,7 @@
     cards.forEach((c) => { c.disabled = true; });
     try {
       await api('/api/account-type', { method: 'POST', body: { type } });
-      location.replace('app.html');
+      location.replace(safeNext('app.html'));
     } catch (err) {
       showAlert(msg, err.message);
       cards.forEach((c) => { c.disabled = false; });

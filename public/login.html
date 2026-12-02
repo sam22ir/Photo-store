@@ -92,8 +92,7 @@
   }
 
   function nextPage() {
-    const next = params.get('next');
-    return next && /^[a-z-]+\.html$/.test(next) ? next : 'app.html';
+    return safeNext('app.html');
   }
 
   function go() {
@@ -173,7 +172,8 @@
       // Tell the studio page which welcome message to show.
       try { sessionStorage.setItem('lamsa_signup', user.free_credits_capped ? 'none' : user.credits > 0 ? 'free' : ''); } catch (e) {}
       // New accounts choose business or personal first.
-      location.replace('welcome.html');
+      const next = safeNext('');
+      location.replace('welcome.html' + (next ? '?next=' + encodeURIComponent(next) : ''));
     } catch (err) {
       showMsg(err.message || window.i18n.t('err_network'));
       if (turnstileId !== null) window.turnstile.reset(turnstileId);
