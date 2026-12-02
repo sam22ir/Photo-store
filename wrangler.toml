@@ -34,6 +34,10 @@ IMAGE_API_BASE = "https://codex-relay.codes/v1"
 # "url": send pictures to the image service as private https links (codex-relay needs this for gpt-image-2).
 # Remove it to send the picture files themselves (OpenAI and most services).
 IMAGE_INPUT = "url"
+# Second image service (Codex Everywhere). It is used first once its key is added in Cloudflare as the
+# secret IMAGE_API_KEY_2; the service above then becomes the automatic backup. Without that key nothing changes.
+IMAGE_API_BASE_2 = "https://codex-everywhere.com/v1"
+IMAGE_MODEL_2 = "gpt-image-2"
 ADMIN_EMAIL = "samirsaadi610@gmail.com"
 FREE_CREDITS = "3"
 # Free credits go to at most this many new accounts per IP address per 24 hours.

@@ -327,7 +327,7 @@ function brandPrompt(kit, hasLogo) {
 async function logError(env, kind, status, detail) {
   try {
     let text = String(detail || '');
-    if (env.IMAGE_API_KEY) text = text.split(env.IMAGE_API_KEY).join('[key]');
+    for (const k of [env.IMAGE_API_KEY, env.IMAGE_API_KEY_2]) if (k) text = text.split(k).join('[key]');
     text = text.replace(/\b(sk|pk|key|test|live)[-_][A-Za-z0-9_-]{10,}/gi, '[key]').slice(0, 800);
     await env.DB.prepare('INSERT INTO app_errors (created_at, kind, status, detail) VALUES (?, ?, ?, ?)')
       .bind(Date.now(), kind, status || 0, text)
@@ -341,11 +341,12 @@ async function logError(env, kind, status, detail) {
 // Some image services (codex-relay with gpt-image-2) only take pictures as https:// links. We give them a
 // link that works for 10 minutes and only for that one file, signed with a key derived from IMAGE_API_KEY.
 const LINK_MINUTES = 10;
+const linkSecret = (env) => 'lamsa-link:' + (env.IMAGE_API_KEY || env.IMAGE_API_KEY_2 || '');
 let ORIGIN = '';  // set from each request; the site's own address
 
 async function signedLink(env, key) {
   const exp = Date.now() + LINK_MINUTES * 60 * 1000;
-  const sig = await hmacHex('lamsa-link:' + env.IMAGE_API_KEY, `${key}.${exp}`);
+  const sig = await hmacHex(linkSecret(env), `${key}.${exp}`);
   return `${env.PUBLIC_URL || ORIGIN}/pub/${key}?e=${exp}&s=${sig}`;
 }
 
@@ -353,8 +354,8 @@ async function signedLink(env, key) {
 async function servePublicLink(env, key, url) {
   const exp = Number(url.searchParams.get('e'));
   const sig = String(url.searchParams.get('s') || '');
-  if (!env.IMAGE_API_KEY || !exp || exp < Date.now() || exp > Date.now() + 2 * LINK_MINUTES * 60 * 1000) fail(404, 'Not found.');
-  if (!safeEqual(sig, await hmacHex('lamsa-link:' + env.IMAGE_API_KEY, `${key}.${exp}`))) fail(404, 'Not found.');
+  if (!(env.IMAGE_API_KEY || env.IMAGE_API_KEY_2) || !exp || exp < Date.now() || exp > Date.now() + 2 * LINK_MINUTES * 60 * 1000) fail(404, 'Not found.');
+  if (!safeEqual(sig, await hmacHex(linkSecret(env), `${key}.${exp}`))) fail(404, 'Not found.');
   const object = await env.BUCKET.get(key);
   if (!object) fail(404, 'Not found.');
   return new Response(object.body, {
@@ -366,85 +367,108 @@ async function servePublicLink(env, key, url) {
   });
 }
 
-// Request shapes for sending pictures as links; the first one the service accepts is remembered.
-const LINK_SHAPES = [
-  (urls) => ({ images: urls.map((u) => ({ image_url: u })) }),
-  (urls) => ({ image: urls.length === 1 ? urls[0] : urls }),
-  (urls) => ({ image_url: urls.length === 1 ? urls[0] : urls }),
-];
-let linkShape = 0;
+// ---------- Image services ----------
+// The main service (IMAGE_API_BASE / IMAGE_API_KEY / IMAGE_MODEL) and an optional second one
+// (IMAGE_API_BASE_2 / IMAGE_API_KEY_2 / IMAGE_MODEL_2). When the second one has its key, it is tried first and
+// the main one becomes the backup: if the first fails for any reason (error, no balance left, down), the
+// picture is made by the other one, and the customer never sees the failure.
+function imageServices(env) {
+  const list = [];
+  if (env.IMAGE_API_KEY_2 && env.IMAGE_API_BASE_2) {
+    list.push({ base: env.IMAGE_API_BASE_2, key: env.IMAGE_API_KEY_2, model: env.IMAGE_MODEL_2 || env.IMAGE_MODEL, input: env.IMAGE_INPUT_2 || 'auto' });
+  }
+  if (env.IMAGE_API_KEY) {
+    list.push({ base: env.IMAGE_API_BASE, key: env.IMAGE_API_KEY, model: env.IMAGE_MODEL, input: env.IMAGE_INPUT || 'file' });
+  }
+  if (list.length === 0) fail(500, 'The image service is not set up.');
+  for (const svc of list) svc.name = svc.base.replace(/^https?:\/\//, '').split('/')[0];
+  return list;
+}
 
-async function callImageApiWithLinks(env, images, prompt, sizeValue, n) {
-  const urls = [];
-  for (const img of images) {
-    if (!img.key) fail(500, 'Something went wrong. Please try again.');
-    urls.push(await signedLink(env, img.key));
-  }
-  let lastStatus = 0;
-  const tried = [];
-  for (let i = 0; i < LINK_SHAPES.length; i++) {
-    const shape = (linkShape + i) % LINK_SHAPES.length;
-    let res;
+async function withImageServices(env, run) {
+  let lastError;
+  for (const svc of imageServices(env)) {
     try {
-      res = await fetch(`${env.IMAGE_API_BASE}/images/edits`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${env.IMAGE_API_KEY}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ model: env.IMAGE_MODEL, prompt, size: sizeValue, n, ...LINK_SHAPES[shape](urls) }),
-      });
+      return await run(svc);
     } catch (err) {
-      await logError(env, 'image_edit', 0, 'Could not reach the image service: ' + (err && err.message));
-      fail(502, 'The image service could not be reached. You were not charged.');
+      if (!(err instanceof HttpError)) throw err;
+      lastError = err;  // already logged; try the next service
     }
-    if (res.ok) {
-      linkShape = shape;
-      return readImages(res, env, 'image_edit');
-    }
-    lastStatus = res.status;
-    tried.push(`shape ${shape}: ${(await res.text()).slice(0, 300)}`);
-    // Only a "bad request" can mean the shape is wrong; anything else will not be fixed by another shape.
-    if (res.status !== 400) break;
   }
-  // Logged only when every shape failed, so the log is not filled while the right one is found.
-  await logError(env, 'image_edit', lastStatus, `${tried.join(' || ')} | links model=${env.IMAGE_MODEL} images=${images.length} size=${sizeValue} n=${n}`);
-  fail(502, `The image service returned an error (${lastStatus}). You were not charged. Please try again.`);
+  throw lastError;
+}
+
+// Ways to send pictures for an edit: as files (multipart), or as private links in one of three request
+// formats. "auto" tries them in order; the first one a service accepts is remembered for that service.
+const SEND_WAYS = [
+  { label: 'file' },
+  { label: 'links 0', links: (urls) => ({ images: urls.map((u) => ({ image_url: u })) }) },
+  { label: 'links 1', links: (urls) => ({ image: urls.length === 1 ? urls[0] : urls }) },
+  { label: 'links 2', links: (urls) => ({ image_url: urls.length === 1 ? urls[0] : urls }) },
+];
+const workingWay = {};  // service address -> index in SEND_WAYS
+
+function waysFor(svc) {
+  const allowed = svc.input === 'url' ? [1, 2, 3] : svc.input === 'file' ? [0] : [0, 1, 2, 3];
+  const first = workingWay[svc.base];
+  return allowed.includes(first) ? [first, ...allowed.filter((w) => w !== first)] : allowed;
 }
 
 // Sends one or more images and a prompt to the image service. Returns a list of PNG byte arrays.
 async function callImageApi(env, images, prompt, sizeValue, n) {
-  if (env.IMAGE_INPUT === 'url') return callImageApiWithLinks(env, images, prompt, sizeValue, n);
-  const body = new FormData();
-  body.append('model', env.IMAGE_MODEL);
-  const field = images.length > 1 ? 'image[]' : 'image';
-  for (const img of images) {
-    body.append(field, new Blob([img.bytes], { type: img.type }), img.name);
-  }
-  body.append('prompt', prompt);
-  body.append('size', sizeValue);
-  body.append('n', String(n));
-
-  let res;
-  try {
-    res = await fetch(`${env.IMAGE_API_BASE}/images/edits`, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${env.IMAGE_API_KEY}` },
-      body,
-    });
-  } catch (err) {
-    await logError(env, 'image_edit', 0, 'Could not reach the image service: ' + (err && err.message));
-    fail(502, 'The image service could not be reached. You were not charged.');
-  }
-  if (!res.ok) {
-    const text = await res.text();
-    console.error('Image API error', res.status, text.slice(0, 300));
-    await logError(env, 'image_edit', res.status,
-      `${text.slice(0, 600)} | model=${env.IMAGE_MODEL} images=${images.length} field=${field} size=${sizeValue} n=${n}`);
-    fail(502, `The image service returned an error (${res.status}). You were not charged. Please try again.`);
-  }
-
-  return readImages(res, env, 'image_edit');
+  return withImageServices(env, (svc) => editWithService(env, svc, images, prompt, sizeValue, n));
 }
 
-async function readImages(res, env, kind) {
+async function editWithService(env, svc, images, prompt, sizeValue, n) {
+  let urls = null;
+  let lastStatus = 0;
+  const tried = [];
+  for (const w of waysFor(svc)) {
+    const way = SEND_WAYS[w];
+    const init = { method: 'POST', headers: { Authorization: `Bearer ${svc.key}` } };
+    if (way.links) {
+      if (!urls) {
+        urls = [];
+        for (const img of images) {
+          if (!img.key) fail(500, 'Something went wrong. Please try again.');
+          urls.push(await signedLink(env, img.key));
+        }
+      }
+      init.headers['Content-Type'] = 'application/json';
+      init.body = JSON.stringify({ model: svc.model, prompt, size: sizeValue, n, ...way.links(urls) });
+    } else {
+      const body = new FormData();
+      body.append('model', svc.model);
+      const field = images.length > 1 ? 'image[]' : 'image';
+      for (const img of images) body.append(field, new Blob([img.bytes], { type: img.type }), img.name);
+      body.append('prompt', prompt);
+      body.append('size', sizeValue);
+      body.append('n', String(n));
+      init.body = body;
+    }
+    let res;
+    try {
+      res = await fetch(`${svc.base}/images/edits`, init);
+    } catch (err) {
+      await logError(env, 'image_edit', 0, `Could not reach ${svc.name}: ${err && err.message}`);
+      fail(502, 'The image service could not be reached. You were not charged.');
+    }
+    if (res.ok) {
+      workingWay[svc.base] = w;
+      return readImages(res, env, 'image_edit', svc);
+    }
+    lastStatus = res.status;
+    tried.push(`${way.label}: ${(await res.text()).slice(0, 250)}`);
+    // Only a "bad request" can mean the way of sending is wrong; anything else will not be fixed by another way.
+    if (res.status !== 400) break;
+  }
+  // Logged only when every way failed, so the log is not filled while the right one is found.
+  await logError(env, 'image_edit', lastStatus,
+    `${svc.name}: ${tried.join(' || ')} | model=${svc.model} images=${images.length} size=${sizeValue} n=${n}`);
+  fail(502, `The image service returned an error (${lastStatus}). You were not charged. Please try again.`);
+}
+
+async function readImages(res, env, kind, svc) {
   const data = await res.json().catch(() => null);
   const out = [];
   for (const item of (data && data.data) || []) {
@@ -456,7 +480,7 @@ async function readImages(res, env, kind) {
     }
   }
   if (out.length === 0) {
-    await logError(env, kind, res.status, 'Answer had no picture. Keys: ' + Object.keys(data || {}).join(','));
+    await logError(env, kind, res.status, `${svc.name}: answer had no picture. Keys: ` + Object.keys(data || {}).join(','));
     fail(502, 'The image service returned no picture. You were not charged.');
   }
   return out;
@@ -464,24 +488,25 @@ async function readImages(res, env, kind) {
 
 // Creates pictures from words only (no photo).
 async function callTextImageApi(env, prompt, sizeValue, n) {
-  let res;
-  try {
-    res = await fetch(`${env.IMAGE_API_BASE}/images/generations`, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${env.IMAGE_API_KEY}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model: env.IMAGE_MODEL, prompt, size: sizeValue, n }),
-    });
-  } catch (err) {
-    await logError(env, 'image_text', 0, 'Could not reach the image service: ' + (err && err.message));
-    fail(502, 'The image service could not be reached. You were not charged.');
-  }
-  if (!res.ok) {
-    const text = await res.text();
-    console.error('Image API error', res.status, text.slice(0, 300));
-    await logError(env, 'image_text', res.status, `${text.slice(0, 600)} | model=${env.IMAGE_MODEL} size=${sizeValue} n=${n}`);
-    fail(502, `The image service returned an error (${res.status}). You were not charged. Please try again.`);
-  }
-  return readImages(res, env, 'image_text');
+  return withImageServices(env, async (svc) => {
+    let res;
+    try {
+      res = await fetch(`${svc.base}/images/generations`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${svc.key}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model: svc.model, prompt, size: sizeValue, n }),
+      });
+    } catch (err) {
+      await logError(env, 'image_text', 0, `Could not reach ${svc.name}: ${err && err.message}`);
+      fail(502, 'The image service could not be reached. You were not charged.');
+    }
+    if (!res.ok) {
+      const text = await res.text();
+      await logError(env, 'image_text', res.status, `${svc.name}: ${text.slice(0, 600)} | model=${svc.model} size=${sizeValue} n=${n}`);
+      fail(502, `The image service returned an error (${res.status}). You were not charged. Please try again.`);
+    }
+    return readImages(res, env, 'image_text', svc);
+  });
 }
 
 function buildTextPrompt(userPrompt) {
@@ -1345,15 +1370,16 @@ async function adminReview(request, env, paymentId, action) {
 
 async function adminModels(request, env) {
   await requireAdmin(request, env);
-  if (!env.IMAGE_API_KEY) fail(500, 'IMAGE_API_KEY is not set.');
-  const res = await fetch(`${env.IMAGE_API_BASE}/models`, {
-    headers: { Authorization: `Bearer ${env.IMAGE_API_KEY}` },
-  });
-  const text = await res.text();
-  let data;
-  try { data = JSON.parse(text); } catch { data = { raw: text.slice(0, 2000) }; }
-  const ids = Array.isArray(data?.data) ? data.data.map((m) => m.id) : null;
-  return json({ status: res.status, current: env.IMAGE_MODEL, ids, data: ids ? undefined : data });
+  const out = [];
+  for (const svc of imageServices(env)) {
+    const res = await fetch(`${svc.base}/models`, { headers: { Authorization: `Bearer ${svc.key}` } });
+    const text = await res.text();
+    let data;
+    try { data = JSON.parse(text); } catch { data = { raw: text.slice(0, 2000) }; }
+    const ids = Array.isArray(data?.data) ? data.data.map((m) => m.id) : null;
+    out.push({ service: svc.name, status: res.status, current: svc.model, ids, data: ids ? undefined : data });
+  }
+  return json(out);
 }
 
 async function adminStats(request, env) {
