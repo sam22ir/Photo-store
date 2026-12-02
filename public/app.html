@@ -120,7 +120,7 @@
         </div>
 
         <label class="check">
-          <input type="checkbox" id="cutout" checked>
+          <input type="checkbox" id="cutout">
           <span><strong data-i18n="cutout_label">Clean product cutout first (recommended)</strong>
           <small class="hint" data-i18n="cutout_hint">Removes the messy background first so your product stays sharp and true.</small></span>
         </label>
@@ -279,8 +279,14 @@
     $('moreSum').textContent = parts.join(' · ');
   }
 
+  // Each photo uses 1 credit per version, plus 1 for the cutout (text-only pictures have no cutout).
+  function totalCost() {
+    const perPhoto = count + ($('cutout').checked && files.length > 0 ? 1 : 0);
+    return perPhoto * Math.max(1, files.length);
+  }
+
   function renderCost() {
-    const total = count * Math.max(1, files.length);
+    const total = totalCost();
     $('cost').textContent = fill(total === 1 ? 'cost_one' : 'cost_many', { n: total });
   }
 
@@ -563,7 +569,7 @@
     templateId = st.templateId || '';
     templateText = '';
     $('promptText').value = st.prompt || '';
-    $('cutout').checked = st.cutout !== false;
+    $('cutout').checked = st.cutout === true;
     $('useBrand').checked = !!st.brand && !$('useBrand').disabled;
     updateCount();
     renderTemplates();
@@ -843,7 +849,7 @@
     const textOnly = files.length === 0;
     if (textOnly && promptValue.length < 5) { showAlert(alertEl, t('err_photo_or_prompt')); $('promptText').focus(); return; }
     if (promptValue.length > 0 && promptValue.length < 5) { showAlert(alertEl, t('err_short_prompt')); $('promptText').focus(); return; }
-    if (credits < count * Math.max(1, files.length)) { showAlert(alertEl, t('not_enough')); return; }
+    if (credits < totalCost()) { showAlert(alertEl, t('not_enough')); return; }
 
     const btn = $('genBtn');
     setBusy(true);
@@ -934,7 +940,7 @@
   $('camFile').addEventListener('change', (e) => { addFiles(e.target.files); e.target.value = ''; });
   $('camBtn').addEventListener('click', () => $('camFile').click());
   $('galBtn').addEventListener('click', () => $('file').click());
-  $('cutout').addEventListener('change', updateMoreSum);
+  $('cutout').addEventListener('change', () => { updateMoreSum(); renderCost(); });
   $('useBrand').addEventListener('change', updateMoreSum);
   document.addEventListener('click', (e) => {
     if ($('menu').open && !$('menu').contains(e.target)) $('menu').open = false;
