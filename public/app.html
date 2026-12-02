@@ -41,7 +41,7 @@
 </header>
 
 <main class="wrap studio">
-  <h1 class="studio-title" data-i18n="dash_title">Make a product picture</h1>
+  <h1 class="studio-title" id="studioTitle" data-i18n="dash_title">Make a product picture</h1>
   <div id="notice" class="alert" role="status" hidden></div>
 
   <div class="tabs studio-tabs" role="tablist">
@@ -52,7 +52,11 @@
   </div>
 
   <section class="card" id="createPanel" role="tabpanel" aria-labelledby="tabCreate">
-    <h2 class="section-title step-h" style="margin-top:0"><span data-i18n="upload_title3">1. Your product photo</span><span class="badge badge-muted" data-i18n="opt_tag">Optional</span></h2>
+    <div class="seg mode-switch" role="group" aria-label="Mode" id="modeSwitch">
+      <button type="button" class="seg-opt" data-mode="product" aria-pressed="true" data-i18n="mode_product">Product photo</button>
+      <button type="button" class="seg-opt" data-mode="free" aria-pressed="false" data-i18n="mode_free">Create anything</button>
+    </div>
+    <h2 class="section-title step-h" style="margin-top:0"><span id="upTitle" data-i18n="upload_title3">1. Your product photo</span><span class="badge badge-muted" data-i18n="opt_tag">Optional</span></h2>
     <div class="upload-box" id="drop">
       <input type="file" id="file" accept="image/jpeg,image/png,image/webp" multiple hidden>
       <input type="file" id="camFile" accept="image/*" capture="environment" hidden>
@@ -71,7 +75,7 @@
       <p class="hint upload-hint no-photo" id="noPhotoHint" data-i18n="up_hint3">No photo? Skip this and just describe the picture below.</p>
     </div>
 
-    <h2 class="section-title step-h"><label for="promptText" data-i18n="describe_title3">2. Describe the picture</label></h2>
+    <h2 class="section-title step-h"><label for="promptText" id="descTitle" data-i18n="describe_title3">2. Describe the picture</label></h2>
     <div class="ideas">
       <span class="field-label" id="ideasLabel" data-i18n="ideas_title">Need an idea? Tap one</span>
       <div class="idea-row" id="templates" role="group" aria-labelledby="ideasLabel"></div>
@@ -86,7 +90,7 @@
         <button type="button" class="btn btn-ghost btn-sm" id="undoBtn" data-i18n="undo" hidden>Undo</button>
         <span class="hint prompt-count" id="promptCount">0 / 1000</span>
       </div>
-      <p class="hint prompt-hint" data-i18n="prompt_hint2">Any language is fine. Leave it empty for a clean studio photo. Your product always stays the same.</p>
+      <p class="hint prompt-hint" id="promptHint" data-i18n="prompt_hint2">Any language is fine. Leave it empty for a clean studio photo. Your product always stays the same.</p>
     </div>
 
     <h2 class="section-title step-h"><span data-i18n="size_title3">3. Size</span></h2>
@@ -122,20 +126,20 @@
           <span class="hint" data-i18n="versions_hint">Pick the best one. Each version uses 1 credit.</span>
         </div>
 
-        <label class="check">
+        <label class="check product-only">
           <input type="checkbox" id="cutout">
           <span><strong data-i18n="cutout_label">Clean product cutout first (recommended)</strong>
           <small class="hint" data-i18n="cutout_hint">Removes the messy background first so your product stays sharp and true.</small></span>
         </label>
 
-        <label class="check">
+        <label class="check product-only">
           <input type="checkbox" id="useBrand">
           <span><strong data-i18n="brand_use">Add my brand (logo and colors)</strong>
           <small class="hint" id="brandHint" data-i18n="brand_none">Set up your brand kit below first.</small></span>
         </label>
-        <button type="button" class="link-btn" id="openBrand" data-i18n="brand_open">Set up my brand</button>
+        <button type="button" class="link-btn product-only" id="openBrand" data-i18n="brand_open">Set up my brand</button>
 
-        <details class="brand-card" id="brandCard">
+        <details class="brand-card product-only" id="brandCard">
           <summary>
             <span class="brand-sum">
               <span class="field-label" data-i18n="brand_title">My brand kit</span>
@@ -234,6 +238,11 @@
   const fill = (k, vars) => Object.keys(vars).reduce((s, v) => s.replace('{' + v + '}', vars[v]), t(k));
   const alertEl = $('alert');
   const picAlert = $('picAlert');
+  // Errors on the Create tab: show the message and bring it on screen.
+  function showError(msg) {
+    showAlert(alertEl, msg);
+    alertEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
   const SIZES = { square: '1 / 1', tall: '2 / 3', wide: '3 / 2' };
   const TYPES = ['image/jpeg', 'image/png', 'image/webp'];
   const MAX = 8 * 1024 * 1024;
@@ -243,7 +252,52 @@
     marble: ['#ECEAE6', '#FFFFFF'], hand: ['#C9A98A', '#FFF7EE'], flatlay: ['#F6D9E3', '#FFFFFF'],
     nature: ['#5E8C5A', '#F2F7EF'], food: ['#8A5A3B', '#F7E9D7'], ramadan: ['#2B2350', '#E8B94A'],
     eid: ['#0F5C46', '#E2C46B'], sale: ['#E63946', '#FFFFFF'], tech: ['#101828', '#4FA3FF'], model: ['#D7C2B0', '#3D434B'],
+    f_portrait: ['#3A3F4B', '#E8C9A8'], f_anime: ['#FF7EB3', '#7AD7F0'], f_poster: ['#111111', '#FFD23F'],
+    f_logo: ['#FFFFFF', '#3D5AFE'], f_watercolor: ['#CFE7F5', '#F7B2BD'], f_3d: ['#E9E4FF', '#8C6CFF'],
+    f_fantasy: ['#2E1F5E', '#F2A65A'], f_sticker: ['#FFE066', '#FFFFFF'], f_edit: ['#D9DEE5', '#4C6EF5'],
+    f_pixel: ['#1B1F3B', '#5CE1E6'],
   };
+  const FREE_MAX = 4;
+
+  // ---------- Mode: product photo / create anything ----------
+  let mode = 'product';
+  try { mode = localStorage.getItem('lamsa_mode') === 'free' ? 'free' : 'product'; } catch (e) {}
+  const urlMode = new URLSearchParams(location.search).get('mode');
+  if (urlMode === 'free' || urlMode === 'product') mode = urlMode;
+
+  // Text that changes with the mode: [element id, product key, free key, attribute].
+  const MODE_TEXT = [
+    ['studioTitle', 'dash_title', 'free_title'],
+    ['upTitle', 'upload_title3', 'free_ref_title'],
+    ['noPhotoHint', 'up_hint3', 'free_ref_hint'],
+    ['descTitle', 'describe_title3', 'free_describe'],
+    ['promptHint', 'prompt_hint2', 'free_hint'],
+    ['promptText', 'prompt_ph2', 'free_ph', 'ph'],
+  ];
+  function setMode(next, keepPrompt) {
+    if (next !== 'free' && next !== 'product') return;
+    const changed = next !== mode;
+    mode = next;
+    try { localStorage.setItem('lamsa_mode', mode); } catch (e) {}
+    const free = mode === 'free';
+    $('createPanel').classList.toggle('mode-free', free);
+    document.querySelectorAll('#modeSwitch .seg-opt').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === mode)));
+    MODE_TEXT.forEach(([id, pk, fk, attr]) => {
+      const el = $(id);
+      const key = free ? fk : pk;
+      if (attr === 'ph') { el.dataset.i18nPh = key; el.placeholder = t(key); } else { el.dataset.i18n = key; el.textContent = t(key); }
+    });
+    // A template picked in the other mode does not fit here.
+    if (changed && !keepPrompt && templateId && $('promptText').value.trim() === templateText.trim()) {
+      $('promptText').value = '';
+      templateId = ''; templateText = '';
+      updateCount();
+    }
+    renderTemplates();
+    updateSteps();
+    renderCost();
+    updateMoreSum();
+  }
 
   let credits = 0;
   let freeLeft = 0;
@@ -276,7 +330,7 @@
   // Upload hints: "no photo?" when empty, "each photo gets its own picture" when there are several.
   function updateSteps() {
     $('noPhotoHint').hidden = files.length > 0;
-    $('multiHint').hidden = files.length < 2;
+    $('multiHint').hidden = files.length < 2 || mode === 'free';
   }
 
   // ---------- Tabs: Create / My pictures ----------
@@ -328,6 +382,7 @@
 
   function updateMoreSum() {
     const parts = [count === 1 ? t('sum_one_version') : fill('sum_versions', { n: count })];
+    if (mode === 'free') { $('moreSum').textContent = parts[0]; return; }
     parts.push($('cutout').checked ? t('sum_cutout_on') : t('sum_cutout_off'));
     parts.push($('useBrand').checked ? t('sum_brand_on') : t('sum_brand_off'));
     $('moreSum').textContent = parts.join(' · ');
@@ -335,6 +390,7 @@
 
   // Each photo uses 1 credit per version, plus 1 for the cutout (text-only pictures have no cutout).
   function totalCost() {
+    if (mode === 'free') return count; // all reference images go into one request
     const perPhoto = count + ($('cutout').checked && files.length > 0 ? 1 : 0);
     return perPhoto * Math.max(1, files.length);
   }
@@ -394,7 +450,7 @@
     article.className = 'gen';
 
     let compare;
-    if (g.input_url) {
+    if (g.input_url && g.style !== 'free') {
       compare = createCompare(g.input_url, g.output_url, {
         beforeLabel: t('cmp_before'),
         afterLabel: t('cmp_after'),
@@ -522,7 +578,8 @@
 
   function renderTemplates() {
     const lang = window.i18n.lang;
-    $('templates').replaceChildren(...(window.LAMSA_TEMPLATES || []).map((tp) => {
+    const list = mode === 'free' ? window.LAMSA_FREE_IDEAS : window.LAMSA_TEMPLATES;
+    $('templates').replaceChildren(...(list || []).map((tp) => {
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'idea';
@@ -561,7 +618,7 @@
 
   function setCount(next) {
     count = next;
-    document.querySelectorAll('.seg-opt').forEach((b) => b.setAttribute('aria-pressed', String(Number(b.dataset.count) === next)));
+    document.querySelectorAll('#versions .seg-opt').forEach((b) => b.setAttribute('aria-pressed', String(Number(b.dataset.count) === next)));
     renderCost();
     updateMoreSum();
   }
@@ -572,7 +629,8 @@
     for (const f of Array.from(list || [])) {
       if (!TYPES.includes(f.type)) { showAlert(alertEl, t('file_type')); continue; }
       if (f.size > MAX) { showAlert(alertEl, t('file_big')); continue; }
-      if (files.length >= MAX_FILES) { showAlert(alertEl, fill('too_many_files', { n: MAX_FILES })); break; }
+      const max = mode === 'free' ? FREE_MAX : MAX_FILES;
+      if (files.length >= max) { showAlert(alertEl, fill('too_many_files', { n: max })); break; }
       files.push({ file: f, url: URL.createObjectURL(f) });
     }
     renderThumbs();
@@ -612,7 +670,7 @@
     btn.disabled = true;
     label.textContent = t('improving');
     try {
-      const res = await api('/api/improve-prompt', { method: 'POST', body: { prompt: text } });
+      const res = await api('/api/improve-prompt', { method: 'POST', body: { prompt: text, mode } });
       undoText = $('promptText').value;
       $('promptText').value = res.prompt;
       updateCount();
@@ -628,7 +686,7 @@
   // ---------- Saved settings ----------
   function currentSettings() {
     return {
-      size, count, templateId,
+      mode, size, count, templateId,
       prompt: $('promptText').value,
       cutout: $('cutout').checked,
       brand: $('useBrand').checked,
@@ -636,6 +694,7 @@
   }
 
   function applySettings(st) {
+    setMode(st.mode === 'free' ? 'free' : 'product', true);
     templateId = st.templateId || '';
     templateText = '';
     $('promptText').value = st.prompt || '';
@@ -914,13 +973,50 @@
   }
 
   // ---------- Generate ----------
+  // One request: the prompt plus every reference image together.
+  async function generateFreeMode(promptValue) {
+    if (promptValue.length < 3) { showError(t('err_free_prompt')); return; }
+    if (files.length > FREE_MAX) { showError(fill('too_many_files', { n: FREE_MAX })); return; }
+    if (credits < totalCost()) { showError(t('not_enough')); return; }
+    const btn = $('genBtn');
+    setBusy(true);
+    btn.textContent = t('generating');
+    const fd = new FormData();
+    files.forEach((f) => fd.append('image', f.file));
+    fd.append('style', 'free');
+    fd.append('prompt', promptValue);
+    fd.append('size', size);
+    fd.append('count', String(count));
+    startProgress(false, 0, 1, files.length === 0);
+    let ok = false;
+    try {
+      const res = await api('/api/generate', { method: 'POST', form: fd });
+      setStep('save');
+      addResult(res);
+      ok = true;
+    } catch (err) {
+      showError(err.message);
+    }
+    stopProgress(true);
+    renderGallery();
+    if (!ok) { showTab('create'); alertEl.scrollIntoView({ block: 'center' }); }
+    else {
+      files.forEach((f) => URL.revokeObjectURL(f.url));
+      files = [];
+      renderThumbs();
+    }
+    setBusy(false);
+    btn.textContent = t('generate');
+  }
+
   async function generateAll() {
     hideAlert(alertEl);
     const promptValue = $('promptText').value.trim();
+    if (mode === 'free') return generateFreeMode(promptValue);
     const textOnly = files.length === 0;
-    if (textOnly && promptValue.length < 5) { showAlert(alertEl, t('err_photo_or_prompt')); $('promptText').focus(); return; }
-    if (promptValue.length > 0 && promptValue.length < 5) { showAlert(alertEl, t('err_short_prompt')); $('promptText').focus(); return; }
-    if (credits < totalCost()) { showAlert(alertEl, t('not_enough')); return; }
+    if (textOnly && promptValue.length < 5) { showError(t('err_photo_or_prompt')); return; }
+    if (promptValue.length > 0 && promptValue.length < 5) { showError(t('err_short_prompt')); return; }
+    if (credits < totalCost()) { showError(t('not_enough')); return; }
 
     const btn = $('genBtn');
     setBusy(true);
@@ -949,7 +1045,7 @@
         addResult(res);
         ok++;
       } catch (err) {
-        showAlert(alertEl, err.message);
+        showError(err.message);
         if (err.status === 402) break;
       }
     }
@@ -957,7 +1053,7 @@
     stopProgress(true);
     renderGallery();
     // Errors are shown on the Create tab, so go back there if nothing was made.
-    if (ok === 0) showTab('create', true);
+    if (ok === 0) { showTab('create'); alertEl.scrollIntoView({ block: 'center' }); }
     if (total > 1) showAlert(ok === 0 ? alertEl : $('notice'), fill('batch_done', { ok, n: total }), ok === total);
     if (ok === total && !textOnly) {
       files.forEach((f) => URL.revokeObjectURL(f.url));
@@ -970,7 +1066,7 @@
 
   // ---------- Events ----------
   document.querySelectorAll('.size-opt').forEach((b) => b.addEventListener('click', () => setSize(b.dataset.size)));
-  document.querySelectorAll('.seg-opt').forEach((b) => b.addEventListener('click', () => setCount(Number(b.dataset.count))));
+  document.querySelectorAll('#versions .seg-opt').forEach((b) => b.addEventListener('click', () => setCount(Number(b.dataset.count))));
   $('promptText').addEventListener('input', updateCount);
   $('improveBtn').addEventListener('click', improve);
   $('undoBtn').addEventListener('click', () => {
@@ -1010,6 +1106,7 @@
     setTimeout(() => $('logoDrop').focus(), 400);
   });
   $('genBtn').addEventListener('click', generateAll);
+  document.querySelectorAll('#modeSwitch .seg-opt').forEach((b) => b.addEventListener('click', () => setMode(b.dataset.mode)));
   $('tabCreate').addEventListener('click', () => showTab('create'));
   $('tabPictures').addEventListener('click', () => showTab('pictures'));
   $('firstBtn').addEventListener('click', () => showTab('create', true));
@@ -1032,6 +1129,7 @@
   drop.addEventListener('drop', (e) => addFiles(e.dataTransfer.files));
 
   document.addEventListener('i18n:change', () => {
+    setMode(mode, true);
     renderCredits();
     renderGallery();
     renderTemplates();
@@ -1061,7 +1159,7 @@
     credits = user.credits;
     freeLeft = user.free_retries_left || 0;
     if (user.is_admin) $('adminLink').hidden = false;
-    renderTemplates();
+    setMode(mode, true);
     setSize(size);
     setCount(count);
     renderCredits();

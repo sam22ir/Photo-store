@@ -569,3 +569,7 @@ input[type="color"] { width: 52px; height: 44px; border: 1px solid var(--border)
 .option .pack-badge { color: #fff; }
 .alert.info { background: #FDF3E3; color: #6B4A12; }
 .alert.info a { color: inherit; font-weight: 700; margin-inline-start: 4px; }
+/* Mode switch: product photo / create anything */
+.mode-switch { display: flex; width: 100%; margin-bottom: 18px; }
+.mode-switch .seg-opt { flex: 1; min-height: 44px; font-weight: 600; }
+.mode-free .product-only { display: none !important; }

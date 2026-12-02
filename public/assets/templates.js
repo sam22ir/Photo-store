@@ -128,3 +128,97 @@ window.LAMSA_TEMPLATES = [
     },
   },
 ];
+
+// Ideas for "Create anything" mode. General, for customers anywhere. [BRACKETS] are for the customer's words.
+window.LAMSA_FREE_IDEAS = [
+  {
+    id: 'f_portrait',
+    name: { en: 'Portrait', fr: 'Portrait', ar: 'بورتريه' },
+    prompt: {
+      en: 'A cinematic portrait of [a person], soft window light, shallow depth of field, realistic photo.',
+      fr: 'Un portrait cinématographique de [une personne], douce lumière de fenêtre, faible profondeur de champ, photo réaliste.',
+      ar: 'بورتريه سينمائي لـ[شخص]، ضوء نافذة ناعم، خلفية ضبابية، صورة واقعية.',
+    },
+  },
+  {
+    id: 'f_anime',
+    name: { en: 'Anime', fr: 'Anime', ar: 'أنمي' },
+    prompt: {
+      en: '[Your idea] as a colorful anime illustration, clean lines, vibrant colors, detailed background.',
+      fr: '[Votre idée] en illustration anime colorée, traits nets, couleurs vives, arrière-plan détaillé.',
+      ar: '[فكرتك] كرسم أنمي ملوّن، خطوط نظيفة، ألوان زاهية، خلفية مفصّلة.',
+    },
+  },
+  {
+    id: 'f_poster',
+    name: { en: 'Poster', fr: 'Affiche', ar: 'ملصق' },
+    prompt: {
+      en: 'A bold modern poster for [event], big readable title "[TITLE]", striking graphic design.',
+      fr: 'Une affiche moderne et percutante pour [événement], grand titre lisible « [TITRE] », design graphique marquant.',
+      ar: 'ملصق عصري جريء لـ[الحدث]، عنوان كبير واضح "[العنوان]"، تصميم جرافيكي لافت.',
+    },
+  },
+  {
+    id: 'f_logo',
+    name: { en: 'Logo', fr: 'Logo', ar: 'شعار' },
+    prompt: {
+      en: 'A simple modern flat logo for [brand], a clean icon with the text "[NAME]", plain white background.',
+      fr: 'Un logo plat simple et moderne pour [marque], une icône épurée avec le texte « [NOM] », fond blanc uni.',
+      ar: 'شعار بسيط وعصري لـ[العلامة]، أيقونة نظيفة مع النص "[الاسم]"، خلفية بيضاء.',
+    },
+  },
+  {
+    id: 'f_watercolor',
+    name: { en: 'Watercolor', fr: 'Aquarelle', ar: 'ألوان مائية' },
+    prompt: {
+      en: 'A soft watercolor painting of [subject], visible paper texture, gentle pastel colors.',
+      fr: 'Une aquarelle douce de [sujet], texture de papier visible, couleurs pastel délicates.',
+      ar: 'لوحة بالألوان المائية لـ[الموضوع]، ملمس ورق ظاهر، ألوان باستيل هادئة.',
+    },
+  },
+  {
+    id: 'f_3d',
+    name: { en: '3D icon', fr: 'Icône 3D', ar: 'أيقونة ثلاثية' },
+    prompt: {
+      en: 'A cute glossy 3D icon of [object], soft studio lighting, pastel background.',
+      fr: 'Une jolie icône 3D brillante de [objet], éclairage studio doux, fond pastel.',
+      ar: 'أيقونة ثلاثية الأبعاد لامعة ولطيفة لـ[الشيء]، إضاءة استوديو ناعمة، خلفية باستيل.',
+    },
+  },
+  {
+    id: 'f_fantasy',
+    name: { en: 'Fantasy', fr: 'Fantastique', ar: 'خيال' },
+    prompt: {
+      en: 'An epic fantasy landscape with [details], dramatic sky, golden hour light, highly detailed.',
+      fr: 'Un paysage fantastique épique avec [détails], ciel spectaculaire, lumière dorée, très détaillé.',
+      ar: 'منظر خيالي ملحمي فيه [التفاصيل]، سماء درامية، ضوء الغروب الذهبي، تفاصيل كثيرة.',
+    },
+  },
+  {
+    id: 'f_sticker',
+    name: { en: 'Sticker', fr: 'Sticker', ar: 'ملصق صغير' },
+    prompt: {
+      en: 'A die-cut sticker of [subject], thick white border, flat cartoon style.',
+      fr: 'Un sticker découpé de [sujet], épaisse bordure blanche, style cartoon plat.',
+      ar: 'ملصق مقصوص لـ[الموضوع]، حافة بيضاء سميكة، أسلوب كرتوني مسطّح.',
+    },
+  },
+  {
+    id: 'f_edit',
+    name: { en: 'Edit my photo', fr: 'Retoucher ma photo', ar: 'عدّل صورتي' },
+    prompt: {
+      en: 'Change the background of my photo to [new background], keep everything else the same.',
+      fr: "Remplacez le fond de ma photo par [nouveau fond], gardez tout le reste identique.",
+      ar: 'غيّر خلفية صورتي إلى [الخلفية الجديدة]، واترك كل شيء آخر كما هو.',
+    },
+  },
+  {
+    id: 'f_pixel',
+    name: { en: 'Pixel art', fr: 'Pixel art', ar: 'فن البكسل' },
+    prompt: {
+      en: '[Subject] as 16-bit pixel art, retro video game style.',
+      fr: '[Sujet] en pixel art 16 bits, style jeu vidéo rétro.',
+      ar: '[الموضوع] بأسلوب فن البكسل 16 بت، طابع ألعاب الفيديو القديمة.',
+    },
+  },
+];

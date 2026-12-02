@@ -531,6 +531,7 @@ async function generate(request, env) {
   const user = await requireUser(request, env);
 
   const form = await request.formData();
+  if (String(form.get('style') || '') === 'free') return generateFree(env, user, form);
   const file = form.get('image');
   const style = String(form.get('style') || '');
   const text = style === 'ad' ? String(form.get('text') || '').trim().slice(0, 300) : '';
@@ -650,6 +651,87 @@ async function generateFromText(env, user, form, sizeName, count, useBrand) {
   return json({ items, credits: await getCredits(env, user.id), free_retries_left: await freeRetriesLeft(env, user.id) }, 201);
 }
 
+// ---------- Create anything (free prompt, optional reference images) ----------
+
+const FREE_MAX_REFS = 4;
+// Llama Guard 3 categories that block a "Create anything" request: violent, non-violent and sex crimes,
+// child exploitation, defamation, weapons of mass harm, hate, self-harm and sexual content.
+const BLOCKED_CATEGORIES = ['S1', 'S2', 'S3', 'S4', 'S5', 'S9', 'S10', 'S11', 'S12'];
+
+// Fails with 400 if the text asks for something we do not make. If the check itself cannot run,
+// the request is refused too (a safety check that silently lets everything through is no check).
+async function checkSafe(env, text) {
+  if (!env.AI) fail(503, 'This feature is not available right now.');
+  let out;
+  try {
+    out = await env.AI.run('@cf/meta/llama-guard-3-8b', { messages: [{ role: 'user', content: text }] });
+  } catch (err) {
+    console.error('Safety check failed', err && err.message);
+    fail(503, 'We could not check this request right now. Please try again in a minute.');
+  }
+  const r = out && out.response;
+  let safe;
+  let categories = [];
+  if (r && typeof r === 'object') {
+    safe = r.safe !== false;
+    categories = (r.categories || []).map(String);
+  } else {
+    const txt = String(r || '').trim().toLowerCase();
+    safe = !txt.startsWith('unsafe');
+    categories = (txt.match(/s\d+/g) || []).map((c) => c.toUpperCase());
+  }
+  if (safe) return;
+  const blocked = categories.length === 0 || categories.some((c) => BLOCKED_CATEGORIES.includes(c));
+  if (blocked) {
+    console.log('Blocked prompt', categories.join(','));
+    fail(400, 'Sorry, we cannot make this picture. Please describe something else.');
+  }
+}
+
+async function generateFree(env, user, form) {
+  const prompt = String(form.get('prompt') || '').trim().slice(0, 1000);
+  const sizeName = String(form.get('size') || 'square');
+  const count = Math.min(MAX_VERSIONS, Math.max(1, parseInt(form.get('count') || '1', 10) || 1));
+  if (prompt.length < 3) fail(400, 'Please describe the picture you want.');
+  if (!Object.prototype.hasOwnProperty.call(SIZES, sizeName)) fail(400, 'Please choose a valid size.');
+  const files = form.getAll('image').filter((f) => f instanceof File && f.size > 0);
+  if (files.length > FREE_MAX_REFS) fail(400, `You can add up to ${FREE_MAX_REFS} reference images.`);
+  for (const f of files) {
+    if (!IMAGE_TYPES.includes(f.type)) fail(400, 'Use JPG, PNG or WebP images.');
+    if (f.size > MAX_BYTES) fail(413, 'Each image must be 8 MB or smaller.');
+  }
+
+  await checkSafe(env, prompt);
+  await charge(env, user.id, count);
+
+  const batchId = crypto.randomUUID();
+  const keys = [];
+  let items;
+  try {
+    const images = [];
+    for (let i = 0; i < files.length; i++) {
+      const bytes = new Uint8Array(await files[i].arrayBuffer());
+      const key = `inputs/${batchId}-${i}`;
+      await env.BUCKET.put(key, bytes, { httpMetadata: { contentType: files[i].type } });
+      keys.push(key);
+      images.push({ bytes, type: files[i].type, name: files[i].name || `ref-${i}.png` });
+    }
+    const outputs = (images.length
+      ? await callImageApi(env, images, prompt, SIZES[sizeName], count)
+      : await callTextImageApi(env, prompt, SIZES[sizeName], count)).slice(0, count);
+    items = await saveOutputs(env, user, outputs, {
+      batchId, kind: 'new', style: 'free', size: sizeName,
+      inputKey: keys[0] || null, sourceKey: keys.length ? keys.join(',') : null, logoKey: null, prompt,
+    });
+  } catch (err) {
+    await refund(env, user.id, count);
+    for (const key of keys) await env.BUCKET.delete(key);
+    throw err;
+  }
+  await refund(env, user.id, count - items.length);
+  return json({ items, credits: await getCredits(env, user.id), free_retries_left: await freeRetriesLeft(env, user.id) }, 201);
+}
+
 async function loadOwnGeneration(env, userId, id) {
   const row = await env.DB.prepare("SELECT * FROM generations WHERE id = ? AND user_id = ? AND status = 'done'")
     .bind(id, userId)
@@ -675,7 +757,10 @@ async function retryGeneration(request, env, id) {
     if (!gen.source_key && !gen.input_key) {
       outputs = await runTextGeneration(env, gen.prompt, await loadLogo(env, gen.logo_key), sizeValue, 1);
     } else {
-      const images = [await readObject(env, gen.source_key || gen.input_key)];
+      // "Create anything" pictures can have several reference images, stored comma-separated.
+      const keys = String(gen.source_key || gen.input_key).split(',');
+      const images = [];
+      for (const key of keys) images.push(await readObject(env, key));
       const logo = await loadLogo(env, gen.logo_key);
       if (logo) images.push(logo);
       outputs = await callImageApi(env, images, gen.prompt, sizeValue, 1);
@@ -716,10 +801,14 @@ async function editGeneration(request, env, id) {
   if (instruction.length < 3) fail(400, 'Please write what you want to change.');
 
   const gen = await loadOwnGeneration(env, user.id, id);
-  const prompt =
-    'Edit this product photo. Change only this: ' + instruction +
-    '. Keep the product itself identical (same shape, colors, labels and details) and keep everything else ' +
-    'as it is unless the change asks otherwise. If the change asks for text, write it exactly as given.';
+  const isFree = gen.style === 'free';
+  if (isFree) await checkSafe(env, instruction);
+  const prompt = isFree
+    ? 'Edit this image. Change only this: ' + instruction +
+      '. Keep everything else as it is unless the change asks otherwise. If the change asks for text, write it exactly as given.'
+    : 'Edit this product photo. Change only this: ' + instruction +
+      '. Keep the product itself identical (same shape, colors, labels and details) and keep everything else ' +
+      'as it is unless the change asks otherwise. If the change asks for text, write it exactly as given.';
 
   await charge(env, user.id, 1);
   let items;
@@ -763,13 +852,20 @@ async function improvePrompt(request, env) {
   if (input.length < 2) fail(400, 'Write a few words first.');
   if (!env.AI) fail(503, 'This feature is not available right now.');
 
+  const system = body.mode === 'free'
+    ? 'You improve short descriptions for an AI image generator. Rewrite the user text as one rich, concrete ' +
+      'image description (40 to 80 words): subject, style, setting, colors, light, mood and composition. Keep the ' +
+      "user's idea and any text they want written on the image exactly as given, in quotes. Answer in the same " +
+      'language as the user text. Reply with the description only, no title, no quotes around it, no notes.'
+    : null;
+
   let result;
   try {
     result = await env.AI.run('@cf/meta/llama-3.1-8b-instruct', {
       messages: [
         {
           role: 'system',
-          content:
+          content: system ||
             'You improve short descriptions for an AI product-photo generator. Rewrite the user text as one ' +
             'rich, concrete scene description (40 to 80 words): where the product is, background, surface, ' +
             'props, light, mood and camera angle. Keep any text the user wants written on the image exactly ' +
