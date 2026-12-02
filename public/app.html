@@ -112,6 +112,14 @@
     </div>
     </div>
 
+    <details class="more adv-more personal-only" id="advMore">
+      <summary>
+        <span class="more-title" data-i18n="adv_title">More options</span>
+        <span class="hint more-sum" id="advSum" data-i18n="adv_sum">Ideas and your own images</span>
+      </summary>
+      <div class="more-body" id="advBody"></div>
+    </details>
+
     <h2 class="section-title step-h product-only"><span data-i18n="size_title3">3. Size</span></h2>
     <div class="sizes product-only" id="sizes">
       <button type="button" class="size-opt" data-size="square" aria-pressed="true">
@@ -297,11 +305,18 @@
     mode = next;
     const free = mode === 'free';
     $('createPanel').classList.toggle('mode-free', free);
-    // Personal studio: the prompt comes first, images are an optional extra after it.
-    const first = free ? $('promptSection') : $('upSection');
-    const second = free ? $('upSection') : $('promptSection');
-    $('createPanel').insertBefore(first, $('createPanel').firstElementChild);
-    first.after(second);
+    // Personal studio: prompt first; ideas and optional images wait in "More options" (closed by default).
+    // Business studio: photo first, then ideas and the prompt.
+    const panel = $('createPanel');
+    const ideas = document.querySelector('.ideas');
+    if (free) {
+      panel.insertBefore($('promptSection'), panel.firstElementChild);
+      $('advBody').append(ideas, $('upSection'));
+    } else {
+      panel.insertBefore($('upSection'), panel.firstElementChild);
+      $('upSection').after($('promptSection'));
+      $('promptSection').insertBefore(ideas, document.querySelector('#promptSection .prompt-main'));
+    }
     document.body.classList.toggle('studio-personal', free);
     MODE_TEXT.forEach(([id, pk, fk, attr]) => {
       const el = $(id);
@@ -349,7 +364,13 @@
   }
 
   // Upload hints: "no photo?" when empty, "each photo gets its own picture" when there are several.
+  function updateAdvSum() {
+    if (!$('advSum')) return;
+    $('advSum').textContent = files.length ? fill('adv_sum_imgs', { n: files.length }) : t('adv_sum');
+  }
+
   function updateSteps() {
+    updateAdvSum();
     const text = $('promptText').value.trim().length;
     const ready = mode === 'free' ? text >= 3 : files.length > 0 || text >= 5;
     $('genBtn').classList.toggle('is-idle', !ready);

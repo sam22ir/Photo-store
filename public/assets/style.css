@@ -690,3 +690,8 @@ input[type="color"] { width: 52px; height: 44px; border: 1px solid var(--border)
 .studio-personal #freeRetries { display: none; }
 .studio-personal .studio-title { font-size: 1.3rem; margin-top: 16px; }
 .studio-personal .studio-tabs .tab { min-height: 40px; }
+/* Personal studio: ideas and images tucked into "More options" */
+.adv-more { margin-top: 4px; flex-direction: column; }
+.adv-more .ideas { margin: 0 0 6px; }
+.adv-more #upSection .section-title { margin-top: 14px; }
+.mode-free details.adv-more { display: block !important; }
