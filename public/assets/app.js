@@ -26,10 +26,20 @@ async function requireUser() {
   try {
     return await api('/api/me');
   } catch (e) {
-    const next = location.pathname.split('/').pop() || 'app.html';
+    // Come back to this page (and its options, e.g. ?pack=shop) after logging in.
+    const next = (location.pathname.split('/').pop() || 'app.html') + location.search;
     location.replace('login.html?next=' + encodeURIComponent(next));
     return null;
   }
+}
+
+// A page to return to after login or onboarding, from ?next=. Only our own pages, with or without
+// ".html" (Cloudflare serves /buy for /buy.html), plus simple options like ?pack=shop.
+function safeNext(fallback = 'app.html') {
+  const next = new URLSearchParams(location.search).get('next') || '';
+  const m = next.match(/^([a-z-]+)(?:\.html)?(\?[A-Za-z0-9=&_-]*)?$/);
+  if (!m || ['login', 'welcome', 'index'].includes(m[1])) return fallback;
+  return m[1] + '.html' + (m[2] || '');
 }
 
 async function logout() {

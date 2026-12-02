@@ -592,3 +592,30 @@ input[type="color"] { width: 52px; height: 44px; border: 1px solid var(--border)
 .onboard-text span { color: var(--text2); line-height: 1.45; }
 .onboard-note { text-align: center; margin-top: 18px; }
 #createPanel > div:first-child > .section-title:first-child { margin-top: 0; }
+
+/* Signed-in pages wait for the login check before showing (no flash for logged-out visitors).
+   Show a small loading mark meanwhile, and reveal the page after 3 s even if a script is slow
+   or blocked, so it is never left blank. */
+.auth-wait main, .auth-wait .create-bar, .auth-wait .nav-right { animation: auth-reveal 0s 3s forwards; }
+@keyframes auth-reveal { to { visibility: visible; } }
+.auth-wait::after {
+  content: ""; position: fixed; left: 50%; top: 45%; width: 34px; height: 34px; margin: -17px 0 0 -17px;
+  border-radius: 999px; border: 3px solid var(--tint); border-top-color: var(--accent);
+  animation: auth-spin .8s linear infinite, auth-hide 0s 3s forwards;
+}
+@keyframes auth-spin { to { transform: rotate(360deg); } }
+@keyframes auth-hide { to { visibility: hidden; } }
+@media (prefers-reduced-motion: reduce) { .auth-wait::after { animation: auth-hide 0s 3s forwards; } }
+/* Picture still downloading, or failed: overlay on the card's image */
+.pic-wait, .pic-failed { position: relative; }
+.pic-status {
+  position: absolute; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+  border: 0; background: #F1F3F2; color: var(--text2); font: inherit; font-weight: 600; z-index: 3;
+}
+.pic-wait .pic-status, .pic-failed .pic-status { display: flex; }
+.pic-wait .pic-status::before {
+  content: ""; width: 30px; height: 30px; border-radius: 999px; border: 3px solid var(--tint); border-top-color: var(--accent);
+  animation: auth-spin .8s linear infinite;
+}
+.pic-failed .pic-status { cursor: pointer; color: var(--accent-h); }
+.pic-failed .pic-status::before { content: "\21BB"; font-size: 1.6rem; animation: none; border: 0; width: auto; height: auto; }

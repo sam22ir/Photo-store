@@ -1007,7 +1007,8 @@ async function serveFile(request, env, key) {
   return new Response(object.body, {
     headers: {
       'Content-Type': (object.httpMetadata && object.httpMetadata.contentType) || 'application/octet-stream',
-      'Cache-Control': 'private, no-store',
+      // File names are unique and never reused, so the phone may keep them. 'private' keeps them out of shared caches.
+      'Cache-Control': 'private, max-age=31536000, immutable',
       'X-Content-Type-Options': 'nosniff',
     },
   });
