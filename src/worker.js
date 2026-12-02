@@ -1,10 +1,10 @@
 // Lamsa Studio - Cloudflare Worker (API and private file access). No dependencies.
 
 const PACKS = [
-  // 20 DZD per picture.
-  { id: 'starter', credits: 10, dzd: 200 },
-  { id: 'shop', credits: 30, dzd: 600 },
-  { id: 'pro', credits: 100, dzd: 2000 },
+  // 20 DZD per picture in Starter; bigger packs add free credits (Shop about 17, Pro about 15 DZD each).
+  { id: 'starter', credits: 10, dzd: 200, bonus: 0 },
+  { id: 'shop', credits: 35, dzd: 600, bonus: 5 },
+  { id: 'pro', credits: 130, dzd: 2000, bonus: 30 },
 ];
 
 const STYLES = {

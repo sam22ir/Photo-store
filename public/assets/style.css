@@ -721,3 +721,16 @@ input[type="color"] { width: 52px; height: 44px; border: 1px solid var(--border)
 .admin-pic figcaption { padding: 8px 10px 10px; display: flex; flex-direction: column; gap: 2px; font-size: 0.85rem; }
 .admin-pic figcaption strong { overflow-wrap: anywhere; font-size: 0.82rem; }
 .admin-prompt { color: var(--text2); font-size: 0.8rem; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+
+.pack-free { font-style: normal; font-family: Inter, 'IBM Plex Sans Arabic', sans-serif; font-size: 0.75rem; font-weight: 600; color: var(--accent); margin-inline-start: 4px; white-space: nowrap; }
+
+/* Terms and Privacy pages */
+.legal { max-width: 760px; padding-top: 40px; padding-bottom: 80px; }
+.legal h1 { font-size: 2rem; margin: 0 0 6px; }
+.legal .updated { font-size: 0.875rem; margin-bottom: 28px; }
+.legal h2 { font-size: 1.15rem; margin: 28px 0 8px; }
+.legal ul { padding-inline-start: 20px; color: var(--text2); }
+.legal li { margin-bottom: 6px; }
+.legal [data-doc] { display: none; }
+.legal [data-doc].on { display: block; }
+.legal-contact a { display: inline-flex; min-height: 44px; align-items: center; margin-inline-end: 18px; }
