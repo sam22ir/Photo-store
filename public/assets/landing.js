@@ -162,6 +162,7 @@
     const fromPointer = e.detail > 0 && e.clientX;
     const x = fromPointer ? ((e.clientX - r.left) / r.width) * 100 : 50;
     const y = fromPointer ? ((e.clientY - r.top) / r.height) * 100 : 50;
+    if (!stage.classList.contains('touched') && window.lamsaHit) window.lamsaHit('tap');
     stage.classList.add('touched');
     next(x, y);
     restartAuto();

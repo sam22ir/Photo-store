@@ -220,6 +220,7 @@ async function signup(request, env) {
   }
 
   const token = await createSession(env, row.id);
+  if (!isAdmin) await recordVisit(request, env, 'signup', '/signup', request.headers.get('Referer'));
   const claimed = await claimTry(request, env, row.id);
   return withTryCleared(request, json(
     { name, email, credits, is_admin: !!isAdmin, free_credits_capped: freeCredits > 0 && !gotFree, try_claimed: claimed },
@@ -1770,6 +1771,7 @@ async function createTry(request, env) {
     await env.BUCKET.delete([inputKey, outputKey]);
     throw err;
   }
+  await recordVisit(request, env, 'try', '/', request.headers.get('Referer'));
   return json({ id, preview_url: `/api/try/${id}/preview` }, 201, { 'Set-Cookie': tryCookie(id, TRY_KEEP_MS / 1000) });
 }
 
@@ -1841,6 +1843,92 @@ function withTryCleared(request, response) {
   return response;
 }
 
+// ---------- Visit counter (admin "Visits" tab) ----------
+// No cookies and no IP addresses are stored. Each visitor gets a code made from IP + browser + day + a secret,
+// so a person can be counted once a day but not followed from one day to the next.
+const VISIT_EVENTS = ['view', 'tap', 'try', 'signup'];
+const BOT_UA = /bot|crawl|spider|slurp|preview|facebookexternalhit|whatsapp\/|headless|lighthouse|curl|python|wget/i;
+const algeriaDay = (ts = Date.now()) => new Date(ts + 3600 * 1000).toISOString().slice(0, 10);
+
+function visitSource(ref, utm, ua, ownHost) {
+  if (/FBAN|FBAV|FB_IAB/i.test(ua)) return 'facebook';
+  if (/Instagram/i.test(ua)) return 'instagram';
+  if (/musical_ly|Bytedance|TikTok/i.test(ua)) return 'tiktok';
+  if (utm) return String(utm).toLowerCase().replace(/[^a-z0-9._-]/g, '').slice(0, 30) || 'direct';
+  let host = '';
+  try { host = new URL(ref).hostname.replace(/^www\.|^m\.|^l\.|^lm\./, ''); } catch { return 'direct'; }
+  if (!host || host === ownHost) return 'direct';
+  if (/facebook|fb\.com|fb\.me/.test(host)) return 'facebook';
+  if (/instagram/.test(host)) return 'instagram';
+  if (/tiktok/.test(host)) return 'tiktok';
+  if (/google\./.test(host)) return 'google';
+  if (/whatsapp|wa\.me/.test(host)) return 'whatsapp';
+  if (/bing\.|duckduckgo|yahoo/.test(host)) return 'search';
+  return host.slice(0, 40);
+}
+
+async function recordVisit(request, env, event, page, ref, utm) {
+  try {
+    const ua = request.headers.get('User-Agent') || '';
+    if (!ua || BOT_UA.test(ua) || !VISIT_EVENTS.includes(event)) return;
+    const ip = request.headers.get('CF-Connecting-IP') || '';
+    const day = algeriaDay();
+    const vid = (await hmacHex('lamsa-visit:' + (env.IMAGE_API_KEY || env.IMAGE_API_KEY_2 || 'x'), `${day}|${ip}|${ua}`)).slice(0, 16);
+    const own = new URL(request.url).hostname;
+    const cleanPage = String(page || '/').split(/[?#]/)[0].replace(/\.html$/, '').replace(/^\/index$/, '/').slice(0, 40) || '/';
+    await env.DB.prepare(
+      `INSERT OR IGNORE INTO visits (day, vid, page, event, src, country, device, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+    )
+      .bind(day, vid, cleanPage, event, visitSource(ref, utm, ua, own), (request.cf && request.cf.country) || '',
+        /Mobi|Android|iPhone|iPad/i.test(ua) ? 'phone' : 'computer', Date.now())
+      .run();
+  } catch (err) {
+    // Counting must never break the site.
+  }
+}
+
+async function hit(request, env) {
+  const body = await request.json().catch(() => ({}));
+  const user = await currentUser(request, env);
+  if (!(user && user.is_admin)) await recordVisit(request, env, String(body.e || 'view'), body.p, body.r, body.u);
+  return new Response(null, { status: 204 });
+}
+
+async function adminVisits(request, env, url) {
+  await requireAdmin(request, env);
+  const days = Math.min(90, Math.max(1, parseInt(url.searchParams.get('days') || '14', 10) || 14));
+  const from = algeriaDay(Date.now() - (days - 1) * DAY_MS);
+  const q = (sql) => env.DB.prepare(sql).bind(from).all().then((r) => r.results || []);
+  const [daily, sources, countries, devices, pages, totals] = await Promise.all([
+    q(`SELECT day, COUNT(DISTINCT vid) AS visitors,
+              SUM(event = 'view') AS views,
+              COUNT(DISTINCT CASE WHEN event = 'tap' THEN vid END) AS taps,
+              COUNT(DISTINCT CASE WHEN event = 'try' THEN vid END) AS tries,
+              COUNT(DISTINCT CASE WHEN event = 'signup' THEN vid END) AS signups
+         FROM visits WHERE day >= ? GROUP BY day`),
+    q(`SELECT src AS name, COUNT(DISTINCT day || vid) AS n FROM visits WHERE day >= ? AND event = 'view' GROUP BY src ORDER BY n DESC LIMIT 8`),
+    q(`SELECT country AS name, COUNT(DISTINCT day || vid) AS n FROM visits WHERE day >= ? AND event = 'view' GROUP BY country ORDER BY n DESC LIMIT 8`),
+    q(`SELECT device AS name, COUNT(DISTINCT day || vid) AS n FROM visits WHERE day >= ? AND event = 'view' GROUP BY device ORDER BY n DESC`),
+    q(`SELECT page AS name, COUNT(*) AS n FROM visits WHERE day >= ? AND event = 'view' GROUP BY page ORDER BY n DESC LIMIT 8`),
+    q(`SELECT COUNT(DISTINCT day || vid) AS visitors,
+              COUNT(DISTINCT CASE WHEN event = 'view' AND page = '/' THEN day || vid END) AS landing,
+              COUNT(DISTINCT CASE WHEN event = 'tap' THEN day || vid END) AS taps,
+              COUNT(DISTINCT CASE WHEN event = 'try' THEN day || vid END) AS tries,
+              COUNT(DISTINCT CASE WHEN event = 'signup' THEN day || vid END) AS signups
+         FROM visits WHERE day >= ?`),
+  ]);
+  // Every day in the range, including days with no visits.
+  const byDay = Object.fromEntries(daily.map((d) => [d.day, d]));
+  const list = [];
+  for (let i = days - 1; i >= 0; i--) {
+    const d = algeriaDay(Date.now() - i * DAY_MS);
+    list.push({ day: d, visitors: 0, views: 0, taps: 0, tries: 0, signups: 0, ...(byDay[d] || {}) });
+  }
+  const today = list[list.length - 1];
+  const since = await env.DB.prepare('SELECT MIN(day) AS d FROM visits').first();
+  return json({ days: list, today, totals: totals[0] || {}, sources, countries, devices, pages, counting_since: since && since.d });
+}
+
 // Live counter on the landing page: pictures customers made in the last 7 days (admin tests not counted).
 async function publicStats(request, env) {
   const row = await env.DB.prepare(
@@ -1860,6 +1948,8 @@ const routes = [
     handler: (req, env, url, match) => tryPreview(req, env, match[1]),
   },
   { method: 'GET', path: /^\/api\/public-stats$/, handler: (req, env) => publicStats(req, env) },
+  { method: 'POST', path: /^\/api\/hit$/, handler: (req, env) => hit(req, env) },
+  { method: 'GET', path: /^\/api\/admin\/visits$/, handler: (req, env, url) => adminVisits(req, env, url) },
   { method: 'POST', path: /^\/api\/signup$/, handler: (req, env) => signup(req, env) },
   { method: 'POST', path: /^\/api\/login$/, handler: (req, env) => login(req, env) },
   { method: 'POST', path: /^\/api\/logout$/, handler: (req, env) => logout(req, env) },
@@ -2001,6 +2091,7 @@ async function cleanup(env) {
     // Free-retry holds left behind if a request was cut off. Deleting one gives the retry back.
     env.DB.prepare("DELETE FROM generations WHERE status = 'pending' AND created_at < ?").bind(now - 3600 * 1000),
     env.DB.prepare('DELETE FROM app_errors WHERE created_at < ?').bind(now - 30 * 24 * 3600 * 1000),
+    env.DB.prepare('DELETE FROM visits WHERE created_at < ?').bind(now - 120 * 24 * 3600 * 1000),
   ]);
 }
 

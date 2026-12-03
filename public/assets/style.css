@@ -718,10 +718,10 @@ input[type="color"] { width: 52px; height: 44px; border: 1px solid var(--border)
 .admin-sub { margin: 26px 0 0; }
 .admin-note { margin: 4px 0 0; }
 
-/* Tabs: a bottom bar on phones (thumb reach, all five visible), pills under the title on wider screens */
+/* Tabs: a bottom bar on phones (thumb reach, all six visible), pills under the title on wider screens */
 .admin-tabs {
-  position: fixed; inset: auto 0 0 0; z-index: 20; display: grid; grid-template-columns: repeat(5, 1fr);
-  padding: 4px 4px calc(4px + env(safe-area-inset-bottom)); background: rgba(255,255,255,.97);
+  position: fixed; inset: auto 0 0 0; z-index: 20; display: grid; grid-template-columns: repeat(6, 1fr);
+  padding: 4px 2px calc(4px + env(safe-area-inset-bottom)); background: rgba(255,255,255,.97);
   border-top: 1px solid var(--border); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
 }
 .admin-tab {
@@ -731,7 +731,7 @@ input[type="color"] { width: 52px; height: 44px; border: 1px solid var(--border)
 }
 .tab-ico { width: 22px; height: 22px; }
 .admin-tab[aria-selected="true"] { color: var(--accent-h); }
-.admin-tab[aria-selected="true"] .tab-ico { background: var(--tint); border-radius: 999px; padding: 2px 12px; width: 48px; box-sizing: border-box; height: 26px; }
+.admin-tab[aria-selected="true"] .tab-ico { background: var(--tint); border-radius: 999px; padding: 2px 10px; width: 44px; box-sizing: border-box; height: 26px; }
 .admin-tab .tab-count { position: absolute; top: 2px; left: calc(50% + 8px); font-size: .65rem; padding: 0 6px; line-height: 1.5; }
 .tab-warn { background: #C4320A; }
 /* Overview */
@@ -994,3 +994,14 @@ body.sheet-open { overflow: hidden; }
 
 /* The brand name shows on phones only where the header has room (studio and landing). */
 @media (max-width: 560px) { body:not(.has-name) .site-header .logo span:last-child { display: none; } }
+
+/* Admin: Visits tab */
+.v-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
+@media (max-width: 720px) { .v-grid { grid-template-columns: 1fr; } }
+.v-bars { display: grid; gap: 10px; margin-top: 10px; }
+.v-row { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; align-items: baseline; font-size: .9rem; }
+.v-name { color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.v-num { font-weight: 600; color: var(--text); }
+.v-num small { font-weight: 400; color: var(--text2); }
+.v-row i { grid-column: 1 / -1; height: 8px; border-radius: 4px; background: var(--alt); overflow: hidden; }
+.v-row b { display: block; height: 100%; border-radius: 4px; background: #0E8A66; }

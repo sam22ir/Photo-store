@@ -41,6 +41,7 @@
   <div id="content" hidden>
     <nav class="admin-tabs" role="tablist" aria-label="Admin sections">
       <button type="button" class="admin-tab" role="tab" data-tab="overview" aria-selected="true"><svg class="tab-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 13h8V3H3zM13 21h8V11h-8zM13 3v6h8V3zM3 21h8v-6H3z"/></svg><span class="tab-label">Overview</span></button>
+      <button type="button" class="admin-tab" role="tab" data-tab="visits" aria-selected="false"><svg class="tab-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><span class="tab-label">Visits</span></button>
       <button type="button" class="admin-tab" role="tab" data-tab="users" aria-selected="false"><svg class="tab-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path d="M1 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1"/><path d="M16 4a4 4 0 0 1 0 8M23 21v-1a6 6 0 0 0-4-5.6"/></svg><span class="tab-label">Users</span></button>
       <button type="button" class="admin-tab" role="tab" data-tab="payments" aria-selected="false"><svg class="tab-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M6 15h4"/></svg><span class="tab-label">Payments</span> <span class="tab-count tab-warn" id="payCount" hidden></span></button>
       <button type="button" class="admin-tab" role="tab" data-tab="pictures" aria-selected="false"><svg class="tab-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-5-5L5 21"/></svg><span class="tab-label">Pictures</span></button>
@@ -91,6 +92,35 @@
     </section>
 
     <!-- ---------- Users ---------- -->
+    <section data-panel="visits" hidden>
+      <div class="admin-head">
+        <div class="a-chips" id="visitRange" role="radiogroup" aria-label="Period">
+          <button type="button" class="a-chip" role="radio" data-v="7" aria-checked="false">7 days</button>
+          <button type="button" class="a-chip" role="radio" data-v="14" aria-checked="true">14 days</button>
+          <button type="button" class="a-chip" role="radio" data-v="30" aria-checked="false">30 days</button>
+          <button type="button" class="a-chip" role="radio" data-v="90" aria-checked="false">90 days</button>
+        </div>
+      </div>
+      <div class="admin-stats" id="visitStats"></div>
+      <div class="card admin-card">
+        <h2 class="admin-h2">Visitors per day</h2>
+        <p class="chart-readout" id="visitReadout" aria-live="polite"></p>
+        <div class="chart" id="visitChart"></div>
+        <details class="chart-table"><summary>Show as a table</summary><div id="visitTable"></div></details>
+      </div>
+      <div class="card admin-card">
+        <h2 class="admin-h2">From visit to sign-up</h2>
+        <div id="visitFunnel" class="v-bars"></div>
+      </div>
+      <div class="v-grid">
+        <div class="card admin-card"><h2 class="admin-h2">Where they came from</h2><div id="visitSources" class="v-bars"></div></div>
+        <div class="card admin-card"><h2 class="admin-h2">Country</h2><div id="visitCountries" class="v-bars"></div></div>
+        <div class="card admin-card"><h2 class="admin-h2">Device</h2><div id="visitDevices" class="v-bars"></div></div>
+        <div class="card admin-card"><h2 class="admin-h2">Pages opened</h2><div id="visitPages" class="v-bars"></div></div>
+      </div>
+      <p class="hint" id="visitNote"></p>
+    </section>
+
     <section data-panel="users" hidden>
       <div class="admin-toolbar">
         <input id="userSearch" class="input" type="search" placeholder="Search email, name or phone" aria-label="Search users" autocomplete="off">
@@ -636,8 +666,89 @@
     try { await fn(); } catch (err) { fail(err); } finally { busy(btn, false, 'Loading…'); }
   }
 
+
+  // ---------- Visits ----------
+  let visits = null;
+  let visitDays = 14;
+  const regionName = (() => { try { const d = new Intl.DisplayNames(['en'], { type: 'region' }); return (c) => (c ? d.of(c) : 'Unknown'); } catch (e) { return (c) => c || 'Unknown'; } })();
+  const SRC_NAME = { direct: 'Direct or app', facebook: 'Facebook', instagram: 'Instagram', tiktok: 'TikTok', google: 'Google', whatsapp: 'WhatsApp', search: 'Other search' };
+  const PAGE_NAME = { '/': 'Landing page', '/login': 'Log in / sign up', '/app': 'Studio', '/buy': 'Buy credits', '/welcome': 'Welcome', '/classic': 'Old landing (backup)', '/terms': 'Terms', '/privacy': 'Privacy' };
+  const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0);
+  const vDay = (d, opts) => new Date(d + 'T12:00:00Z').toLocaleDateString('en-GB', { timeZone: 'UTC', ...opts });
+
+  function bars(el, rows, nameFn, total) {
+    if (!rows.length) { el.innerHTML = '<p class="hint">Nothing yet.</p>'; return; }
+    const max = Math.max(...rows.map((r) => r.n), 1);
+    el.innerHTML = rows.map((r) => `
+      <div class="v-row"><span class="v-name">${esc(nameFn(r.name))}</span><span class="v-num">${esc(num(r.n))}${total ? ` <small>${pct(r.n, total)}%</small>` : ''}</span>
+        <i><b style="width:${Math.max(2, (r.n / max) * 100)}%"></b></i></div>`).join('');
+  }
+
+  async function loadVisits() {
+    visits = await api('/api/admin/visits?days=' + visitDays);
+    const v = visits, t = v.totals || {};
+    const tiles = [
+      ['Visitors today', num(v.today.visitors), `${num(v.today.views)} page views`],
+      [`Visitors, ${visitDays} days`, num(t.visitors), `about ${((t.visitors || 0) / visitDays).toFixed(1)} a day`],
+      ['Tapped the picture', pct(t.taps, t.landing) + '%', `${num(t.taps)} of ${num(t.landing)} on the landing page`],
+      ['Signed up', num(t.signups), `${pct(t.signups, t.visitors)}% of visitors · ${num(t.tries)} free tries`],
+    ];
+    $('visitStats').innerHTML = tiles.map(([label, value, sub]) => `
+      <div class="card stat"><span class="stat-label">${esc(label)}</span><strong>${esc(value)}</strong><small>${esc(sub)}</small></div>`).join('');
+    renderVisitChart();
+    const steps = [['Opened the landing page', t.landing], ['Tapped the picture', t.taps], ['Made a free try', t.tries], ['Signed up', t.signups]];
+    bars($('visitFunnel'), steps.map(([name, n]) => ({ name, n: n || 0 })), (x) => x, t.landing || 0);
+    const views = v.devices.reduce((a, r) => a + r.n, 0);
+    bars($('visitSources'), v.sources, (s) => SRC_NAME[s] || s, views);
+    bars($('visitCountries'), v.countries, regionName, views);
+    bars($('visitDevices'), v.devices, (d) => (d === 'phone' ? 'Phone' : 'Computer'), views);
+    bars($('visitPages'), v.pages, (p) => PAGE_NAME[p] || p, 0);
+    $('visitNote').textContent = (v.counting_since ? `Counting since ${vDay(v.counting_since, { day: 'numeric', month: 'short', year: 'numeric' })}. ` : 'No visits counted yet. ')
+      + 'A visitor is one phone or computer on one day: someone who comes back on 3 days counts 3 times. Bots and your own admin visits are not counted. Days are Algeria time.';
+  }
+
+  function renderVisitChart() {
+    if (!visits) return;
+    const box = $('visitChart');
+    const days = visits.days;
+    const vals = days.map((d) => d.visitors);
+    const max = Math.max(1, ...vals);
+    const W = Math.max(280, box.clientWidth || 600), H = 160, top = 22, bottom = 26, plotH = H - top - bottom;
+    const slot = W / days.length, bw = Math.max(3, Math.min(30, slot - 4)), last = days.length - 1;
+    const peak = vals.indexOf(Math.max(...vals));
+    const every = Math.ceil(days.length / (W < 480 ? 7 : 14));
+    let svg = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Visitors per day">`;
+    svg += `<line x1="0" x2="${W}" y1="${top}" y2="${top}" class="grid"/><line x1="0" x2="${W}" y1="${top + plotH / 2}" y2="${top + plotH / 2}" class="grid"/>`;
+    days.forEach((d, i) => {
+      const val = vals[i], h = val ? Math.max(4, (val / max) * plotH) : 0;
+      const x = i * slot + (slot - bw) / 2, y = top + plotH - h, r = Math.min(4, bw / 2, h);
+      svg += `<g class="bar" tabindex="0" data-i="${i}"><rect class="hit" x="${i * slot}" y="0" width="${slot}" height="${H}"/>`;
+      if (h) svg += `<path d="M${x},${top + plotH} V${y + r} Q${x},${y} ${x + r},${y} H${x + bw - r} Q${x + bw},${y} ${x + bw},${y + r} V${top + plotH} Z"/>`;
+      if ((i === peak || i === last) && val) svg += `<text class="val" x="${x + bw / 2}" y="${y - 6}" text-anchor="middle">${esc(num(val))}</text>`;
+      if ((last - i) % every === 0) svg += i === last
+        ? `<text class="tick" x="${W - 2}" y="${H - 8}" text-anchor="end">Today</text>`
+        : `<text class="tick" x="${i * slot + slot / 2}" y="${H - 8}" text-anchor="middle">${esc(vDay(d.day, { day: 'numeric' }))}</text>`;
+      svg += '</g>';
+    });
+    svg += `<line x1="0" x2="${W}" y1="${top + plotH}" y2="${top + plotH}" class="base"/></svg>`;
+    box.innerHTML = svg;
+    const total = vals.reduce((a, b) => a + b, 0);
+    $('visitReadout').innerHTML = `<strong>${esc(num(total))} visitors</strong> <span class="hint">in ${visitDays} days · tap a day</span>`;
+    $('visitTable').innerHTML = `<table class="table"><thead><tr><th>Day</th><th>Visitors</th><th>Views</th><th>Taps</th><th>Tries</th><th>Sign-ups</th></tr></thead><tbody>${
+      days.map((d) => `<tr><td>${esc(vDay(d.day, { weekday: 'short', day: 'numeric', month: 'short' }))}</td><td>${num(d.visitors)}</td><td>${num(d.views)}</td><td>${num(d.taps)}</td><td>${num(d.tries)}</td><td>${num(d.signups)}</td></tr>`).reverse().join('')}</tbody></table>`;
+  }
+  function showVisitDay(g) {
+    $('visitChart').querySelectorAll('.bar.on').forEach((x) => x.classList.remove('on'));
+    g.classList.add('on');
+    const d = visits.days[Number(g.dataset.i)];
+    $('visitReadout').innerHTML = `<strong>${esc(num(d.visitors))} visitor${d.visitors === 1 ? '' : 's'}</strong> <span class="hint">${esc(vDay(d.day, { weekday: 'long', day: 'numeric', month: 'short' }))} · ${num(d.views)} views · ${num(d.taps)} taps · ${num(d.signups)} sign-ups</span>`;
+  }
+  ['pointerover', 'focusin', 'click'].forEach((ev) => $('visitChart').addEventListener(ev, (e) => { const g = e.target.closest('.bar'); if (g) showVisitDay(g); }));
+  chipGroup($('visitRange'), (v) => { visitDays = Number(v); loadVisits().catch(fail); });
+  window.addEventListener('resize', () => { if (currentTab === 'visits') renderVisitChart(); });
+
   const stale = { stats: false };
-  const LOADERS = { overview: loadStats, users: () => loadUsers(), payments: () => loadPayments(), pictures: () => loadPictures(), errors: () => loadErrors() };
+  const LOADERS = { overview: loadStats, visits: () => loadVisits(), users: () => loadUsers(), payments: () => loadPayments(), pictures: () => loadPictures(), errors: () => loadErrors() };
   async function showTab(name) {
     if (!LOADERS[name]) name = 'overview';
     currentTab = name;
