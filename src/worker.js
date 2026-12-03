@@ -903,7 +903,24 @@ async function deleteGeneration(request, env, id) {
   const user = await requireUser(request, env);
   const gen = await env.DB.prepare('SELECT * FROM generations WHERE id = ? AND user_id = ?').bind(id, user.id).first();
   if (!gen) fail(404, 'Picture not found.');
-  await env.DB.prepare('DELETE FROM generations WHERE id = ? AND user_id = ?').bind(id, user.id).run();
+  await removeGeneration(env, gen);
+  return json({ ok: true });
+}
+
+// Admin: delete any customer's picture (for example one that breaks the rules).
+async function adminDeletePicture(request, env, id) {
+  const admin = await requireAdmin(request, env);
+  const gen = await env.DB.prepare('SELECT * FROM generations WHERE id = ?').bind(id).first();
+  if (!gen) fail(404, 'Picture not found.');
+  await removeGeneration(env, gen);
+  await env.DB.prepare('INSERT INTO admin_actions (created_at, admin_id, action, target_user, detail) VALUES (?, ?, ?, ?, ?)')
+    .bind(Date.now(), admin.id, 'delete_picture', gen.user_id, `deleted picture ${gen.id}`).run();
+  return json({ ok: true });
+}
+
+async function removeGeneration(env, gen) {
+  const user = { id: gen.user_id };
+  await env.DB.prepare('DELETE FROM generations WHERE id = ?').bind(gen.id).run();
 
   // The picture is gone from the account at this point. Removing its files is best effort: a
   // failure is logged for the admin page and does not turn the delete into an error.
@@ -914,12 +931,11 @@ async function deleteGeneration(request, env, id) {
         `SELECT 1 FROM generations WHERE user_id = ?
            AND (input_key = ? OR output_key = ? OR instr(',' || IFNULL(source_key, '') || ',', ?) > 0) LIMIT 1`
       ).bind(user.id, key, key, `,${key},`).first();
-      if (!stillUsed) await env.BUCKET.delete(key);
+      if (!stillUsed) await env.BUCKET.delete([key, `previews/${key}.jpg`]);
     } catch (err) {
       await logError(env, 'delete_file', 0, `${key}: ${err && err.message ? err.message : err}`);
     }
   }
-  return json({ ok: true });
 }
 
 // Same photo, same settings, new attempt. Free up to FREE_RETRIES times every 12 hours, then 1 credit.
@@ -1569,11 +1585,48 @@ const routes = [
   },
   { method: 'GET', path: /^\/api\/admin\/payments-all$/, handler: (req, env) => adminPaymentsAll(req, env) },
   { method: 'GET', path: /^\/api\/admin\/pictures$/, handler: (req, env) => adminPictures(req, env) },
+  {
+    method: 'DELETE',
+    path: /^\/api\/admin\/pictures\/([A-Za-z0-9-]+)$/,
+    handler: (req, env, url, match) => adminDeletePicture(req, env, match[1]),
+  },
+  {
+    method: 'POST',
+    path: /^\/api\/admin\/sweep-files$/,
+    handler: async (req, env) => { await requireAdmin(req, env); return json({ removed: await sweepOrphanFiles(env) }); },
+  },
   { method: 'GET', path: /^\/api\/admin\/errors$/, handler: (req, env) => adminErrors(req, env) },
 ];
 
 // Daily cleanup (see [triggers] in wrangler.toml).
+// Uploaded photos and pictures that no picture row points to any more (for example after a
+// delete that stopped halfway) are removed, with their cached previews. Only files older than an
+// hour are touched, so a picture that is still being made is never affected.
+async function sweepOrphanFiles(env) {
+  const rows = await env.DB.prepare('SELECT input_key, output_key, source_key FROM generations').all();
+  const used = new Set();
+  for (const r of rows.results || []) {
+    for (const k of [r.input_key, r.output_key, ...String(r.source_key || '').split(',')]) if (k) used.add(k);
+  }
+  const cutoff = Date.now() - 3600 * 1000;
+  let removed = 0;
+  for (const prefix of ['inputs/', 'outputs/', 'previews/inputs/', 'previews/outputs/']) {
+    let cursor;
+    do {
+      const page = await env.BUCKET.list({ prefix, cursor, limit: 1000 });
+      const gone = page.objects
+        .filter((o) => o.uploaded.getTime() < cutoff)
+        .map((o) => o.key)
+        .filter((key) => !used.has(key.startsWith('previews/') ? key.slice(9).replace(/\.jpg$/, '') : key));
+      if (gone.length) { await env.BUCKET.delete(gone); removed += gone.length; }
+      cursor = page.truncated ? page.cursor : undefined;
+    } while (cursor);
+  }
+  return removed;
+}
+
 async function cleanup(env) {
+  try { await sweepOrphanFiles(env); } catch (err) { await logError(env, 'file_sweep', 0, String(err && err.message || err)); }
   const now = Date.now();
   await env.DB.batch([
     env.DB.prepare('DELETE FROM sessions WHERE expires_at < ?').bind(now),
