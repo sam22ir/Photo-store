@@ -175,7 +175,8 @@ html[lang="ar"] .lp-facts dt { font-family: 'IBM Plex Sans Arabic', Inter, sans-
   .nav { height: 64px; gap: 8px; }
   .nav-right { gap: 6px; }
   #navAuth { display: none; }
-  .lp-logo-word { display: none; }
+  .lp-logo-word { font-size: 1rem; }
+  .lp-ex figure:nth-child(n+5) { display: none; }
   .lang { padding: 0 6px; }
   .lp-hero { padding: 32px 0 20px; }
   .lp-hero .cta-row .btn { flex: 1 1 100%; }

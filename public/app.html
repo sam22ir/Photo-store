@@ -28,7 +28,7 @@
 <link rel="stylesheet" href="assets/fonts.css">
 <link rel="stylesheet" href="assets/style.css">
 </head>
-<body class="auth-wait">
+<body class="auth-wait has-name">
 
 <header class="site-header">
   <div class="wrap nav">
@@ -471,8 +471,8 @@
   }
 
   function updateMoreSum() {
-    const parts = [count === 1 ? t('sum_one_version') : fill('sum_versions', { n: count })];
-    if (mode === 'free') { $('moreSum').textContent = parts[0]; return; }
+    const parts = [];
+    if (mode === 'free') { $('moreSum').textContent = ''; return; }
     parts.push($('cutout').checked ? t('sum_cutout_on') : t('sum_cutout_off'));
     parts.push($('useBrand').checked ? t('sum_brand_on') : t('sum_brand_off'));
     $('moreSum').textContent = parts.join(' · ');
@@ -652,8 +652,12 @@
 
     const retry = document.createElement('button');
     retry.type = 'button';
-    retry.className = 'btn btn-ghost btn-sm';
-    retry.textContent = `${t('retry_btn')} (${freeLeft > 0 ? t('retry_free') : t('retry_paid')})`;
+    retry.className = 'btn btn-ghost btn-sm gen-retry';
+    const retryLabel = document.createElement('span');
+    retryLabel.textContent = t('retry_btn');
+    const retryCost = document.createElement('small');
+    retryCost.textContent = freeLeft > 0 ? t('retry_free') : t('retry_paid');
+    retry.append(retryLabel, retryCost);
     retry.disabled = busy;
     retry.addEventListener('click', () => doRetry(g));
 
@@ -672,7 +676,11 @@
     del.disabled = busy;
     del.addEventListener('click', () => doDelete(g));
 
-    actions.append(...primary, retry, change, del);
+    const tools = document.createElement('div');
+    tools.className = 'gen-tools';
+    tools.append(retry, change, del);
+    if (primary.length === 1) actions.classList.add('gen-actions-one');
+    actions.append(...primary, tools);
 
     const editBox = document.createElement('div');
     editBox.className = 'edit-box';
