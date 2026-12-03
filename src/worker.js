@@ -897,6 +897,25 @@ async function loadOwnGeneration(env, userId, id) {
   return row;
 }
 
+// Delete one of the customer's own pictures for good: the picture and, when no other picture of
+// theirs still uses it, the photo they uploaded for it. The brand logo is never deleted here.
+async function deleteGeneration(request, env, id) {
+  const user = await requireUser(request, env);
+  const gen = await env.DB.prepare('SELECT * FROM generations WHERE id = ? AND user_id = ?').bind(id, user.id).first();
+  if (!gen) fail(404, 'Picture not found.');
+  await env.DB.prepare('DELETE FROM generations WHERE id = ? AND user_id = ?').bind(id, user.id).run();
+
+  const keys = new Set([gen.output_key, gen.input_key, ...String(gen.source_key || '').split(',')].filter(Boolean));
+  for (const key of keys) {
+    const stillUsed = await env.DB.prepare(
+      `SELECT 1 FROM generations WHERE user_id = ?
+         AND (input_key = ? OR output_key = ? OR ',' || source_key || ',' LIKE ?) LIMIT 1`
+    ).bind(user.id, key, key, `%,${key},%`).first();
+    if (!stillUsed) await env.BUCKET.delete(key);
+  }
+  return json({ ok: true });
+}
+
 // Same photo, same settings, new attempt. Free up to FREE_RETRIES times every 12 hours, then 1 credit.
 async function retryGeneration(request, env, id) {
   const user = await requireUser(request, env);
@@ -1491,6 +1510,11 @@ const routes = [
   },
   { method: 'POST', path: /^\/api\/generate$/, handler: (req, env) => generate(req, env) },
   { method: 'GET', path: /^\/api\/generations$/, handler: (req, env) => listGenerations(req, env) },
+  {
+    method: 'DELETE',
+    path: /^\/api\/generations\/([A-Za-z0-9-]+)$/,
+    handler: (req, env, url, match) => deleteGeneration(req, env, match[1]),
+  },
   {
     method: 'POST',
     path: /^\/api\/generations\/([A-Za-z0-9-]+)\/retry$/,
