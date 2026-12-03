@@ -116,3 +116,19 @@ CREATE TABLE IF NOT EXISTS tries (
 );
 CREATE INDEX IF NOT EXISTS idx_tries_ip_time ON tries(ip, created_at);
 CREATE INDEX IF NOT EXISTS idx_tries_time ON tries(created_at);
+
+-- Migration 2026-12-03: anonymous visit counter. No cookies and no IP address: "vid" is a code made from the
+-- IP, browser and day with a secret, so the same person gets a new code every day and cannot be followed.
+-- One row per visitor, page and event per day. Rows older than 120 days are deleted by the daily cleanup.
+CREATE TABLE IF NOT EXISTS visits (
+  day TEXT NOT NULL,             -- YYYY-MM-DD, Algeria time
+  vid TEXT NOT NULL,
+  page TEXT NOT NULL,
+  event TEXT NOT NULL,           -- view, tap, try, signup
+  src TEXT,                      -- facebook, instagram, tiktok, google, whatsapp, direct or a site name
+  country TEXT,
+  device TEXT,                   -- phone or computer
+  created_at INTEGER NOT NULL,
+  UNIQUE (day, vid, page, event)
+);
+CREATE INDEX IF NOT EXISTS idx_visits_day ON visits(day);
