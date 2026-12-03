@@ -125,6 +125,8 @@ window.i18n.add({
     calc_with_photog: 'Avec un photographe', calc_with_lamsa: 'Avec Lamsa',
     calc_save: 'Vous économisez environ {p} %', calc_packs: 'Packs :', calc_pics: '{n} images',
     calc_fine: 'Le prix Lamsa utilise la combinaison de packs la moins chère. Les essais gratuits ne sont pas comptés.',
+    // Shorter button labels so they stay on one line on small phones.
+    l2_biz_cta: 'Pour mon commerce', final_btn: 'Commencer gratuitement',
   },
 
   ar: {
