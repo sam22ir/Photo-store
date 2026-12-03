@@ -62,7 +62,7 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 .nav { display: flex; align-items: center; justify-content: space-between; gap: 16px; height: 68px; }
 .logo { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--text); font-family: 'Space Grotesk', Inter, 'IBM Plex Sans Arabic', sans-serif; font-weight: 700; font-size: 1.1rem; }
 .logo-mark { width: 32px; height: 32px; border-radius: 9px; background: var(--accent); position: relative; flex: none; }
-.logo-mark::after { content: ""; position: absolute; left: 10px; top: 8px; width: 4px; height: 16px; background: #fff; border-radius: 2px; box-shadow: 4px 8px 0 -0px #fff; }
+.logo-mark::after { content: ""; position: absolute; inset: 0; background: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2032%2032%22%3E%3Ccircle%20cx%3D%2216%22%20cy%3D%2216%22%20r%3D%229.24%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%221.3%22%20stroke-opacity%3D%220.3%22/%3E%3Ccircle%20cx%3D%2216%22%20cy%3D%2216%22%20r%3D%225.69%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%221.3%22%20stroke-opacity%3D%220.6%22/%3E%3Ccircle%20cx%3D%2216%22%20cy%3D%2216%22%20r%3D%222.6%22%20fill%3D%22%23fff%22/%3E%3C/svg%3E") center / 100% 100% no-repeat; }
 .nav-links { display: flex; gap: 22px; }
 .nav-links a { color: var(--text2); text-decoration: none; font-weight: 500; }
 .nav-links a:hover { color: var(--accent); }
