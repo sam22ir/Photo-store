@@ -1,10 +1,10 @@
 // Lamsa Studio - Cloudflare Worker (API and private file access). No dependencies.
 
 const PACKS = [
-  // 20 DZD per picture in Starter; bigger packs add free credits (Shop about 17, Pro about 15 DZD each).
-  { id: 'starter', credits: 10, dzd: 200, bonus: 0 },
-  { id: 'shop', credits: 35, dzd: 600, bonus: 5 },
-  { id: 'pro', credits: 130, dzd: 2000, bonus: 30 },
+  // 35 DZD a picture in Starter, about 26 in Shop and about 23 in Pro.
+  { id: 'starter', credits: 10, dzd: 350 },
+  { id: 'shop', credits: 35, dzd: 900 },
+  { id: 'pro', credits: 120, dzd: 2800 },
 ];
 
 const STYLES = {
@@ -580,21 +580,38 @@ async function getCredits(env, userId) {
   return row ? row.credits : 0;
 }
 
+// Free retries are earned by buying: 1 for every FREE_RETRY_PER_CREDITS credits bought, and never
+// more than FREE_RETRIES in any 12 hours. Accounts that never bought get none. Admins are not limited.
+const FREE_RETRY_PER_CREDITS = 5;
+async function freeRetriesEarned(env, userId) {
+  const row = await env.DB.prepare(
+    `SELECT u.is_admin AS admin,
+            (SELECT COALESCE(SUM(credits), 0) FROM payments WHERE user_id = u.id AND status = 'approved') AS bought,
+            (SELECT COUNT(*) FROM generations WHERE user_id = u.id AND free_retry = 1) AS used
+       FROM users u WHERE u.id = ?`
+  ).bind(userId).first();
+  if (!row) return { earned: 0, used: 0 };
+  if (row.admin) return { earned: 1e9, used: row.used };
+  return { earned: Math.floor(row.bought / FREE_RETRY_PER_CREDITS), used: row.used };
+}
+
 // Holds one free retry by inserting a 'pending' row, but only while fewer than FREE_RETRIES are
-// used in the window. It is one statement, so parallel requests cannot share a free retry.
+// used in the window and the customer still has earned retries left. It is one statement, so parallel requests cannot share a free retry.
 // Returns the reserved row id, or null when no free retry is left.
 async function reserveFreeRetry(env, userId, gen) {
   const id = crypto.randomUUID();
   const now = Date.now();
+  const { earned } = await freeRetriesEarned(env, userId);
   const row = await env.DB.prepare(
     `INSERT INTO generations (id, user_id, batch_id, parent_id, kind, free_retry, style, size, status, created_at)
      SELECT ?, ?, ?, ?, 'retry', 1, ?, ?, 'pending', ?
       WHERE (SELECT COUNT(*) FROM generations
               WHERE user_id = ? AND free_retry = 1 AND created_at > ?) < ?
+        AND (SELECT COUNT(*) FROM generations WHERE user_id = ? AND free_retry = 1) < ?
      RETURNING id`
   )
     .bind(id, userId, gen.batch_id || gen.id, gen.id, gen.style, gen.size, now,
-      userId, now - FREE_RETRY_WINDOW_MS, FREE_RETRIES)
+      userId, now - FREE_RETRY_WINDOW_MS, FREE_RETRIES, userId, earned)
     .first();
   return row ? id : null;
 }
@@ -605,7 +622,9 @@ async function freeRetriesLeft(env, userId) {
   )
     .bind(userId, Date.now() - FREE_RETRY_WINDOW_MS)
     .first();
-  return Math.max(0, FREE_RETRIES - ((row && row.n) || 0));
+  const inWindow = Math.max(0, FREE_RETRIES - ((row && row.n) || 0));
+  const { earned, used } = await freeRetriesEarned(env, userId);
+  return Math.max(0, Math.min(inWindow, earned - used));
 }
 
 async function getBrandKit(env, userId) {
