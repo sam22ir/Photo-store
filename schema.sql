@@ -100,3 +100,19 @@ CREATE TABLE IF NOT EXISTS admin_actions (
   target_user INTEGER,
   detail TEXT
 );
+
+-- Migration 2026-12-03: "try before signing up" on the landing page. One row per free try; the picture is
+-- moved into the customer's pictures when they sign up or log in from the same browser.
+CREATE TABLE IF NOT EXISTS tries (
+  id TEXT PRIMARY KEY,
+  ip TEXT NOT NULL,
+  status TEXT NOT NULL,          -- 'pending' while the picture is made, then 'done'
+  scene TEXT,
+  input_key TEXT,
+  output_key TEXT,
+  prompt TEXT,
+  claimed_by INTEGER,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_tries_ip_time ON tries(ip, created_at);
+CREATE INDEX IF NOT EXISTS idx_tries_time ON tries(created_at);
