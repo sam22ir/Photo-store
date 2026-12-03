@@ -73,6 +73,9 @@
     <section data-panel="errors" hidden>
       <p class="hint">Problems from the image service and Chargily (kept 30 days).</p>
       <div id="errors" class="admin-list"></div>
+      <h2 class="section-title">Storage</h2>
+      <p class="hint">Remove uploaded photos and pictures that no picture uses any more (older than an hour). This also runs every night.</p>
+      <p><button type="button" class="btn btn-ghost btn-sm" id="sweepBtn">Clean up leftover files</button> <span class="hint" id="sweepOut"></span></p>
       <h2 class="section-title">Credit changes</h2>
       <div id="actions" class="admin-list"></div>
     </section>
@@ -195,6 +198,7 @@
           <strong>${esc(g.email)}</strong>
           <span class="hint">${esc(g.style)}${g.kind && g.kind !== 'new' ? ' · ' + esc(g.kind) : ''} · ${esc(ago(g.created_at))}</span>
           <span class="admin-prompt">${esc(g.prompt || '')}</span>
+          <button type="button" class="btn btn-ghost btn-sm admin-del" data-del="${esc(g.id)}">Delete</button>
         </figcaption>
       </figure>`).join('') : '<p class="hint">No pictures yet.</p>';
   }
@@ -215,6 +219,23 @@
         <div class="admin-row-main"><strong>${esc(a.email || '')}</strong><span class="hint">${esc(a.detail || '')} · ${esc(ago(a.created_at))}</span></div>
       </article>`).join('') : '<p class="hint">No credit changes yet.</p>';
   }
+
+  $('pictures').addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-del]');
+    if (!btn) return;
+    if (!confirm('Delete this picture for good, with the photo uploaded for it? The customer will no longer see it. This cannot be undone.')) return;
+    btn.disabled = true;
+    try { await api(`/api/admin/pictures/${btn.dataset.del}`, { method: 'DELETE' }); btn.closest('.admin-pic').remove(); }
+    catch (err) { alert(err.message); btn.disabled = false; }
+  });
+
+  $('sweepBtn').addEventListener('click', async (e) => {
+    const out = $('sweepOut');
+    e.target.disabled = true; out.textContent = 'Working…';
+    try { const r = await api('/api/admin/sweep-files', { method: 'POST' }); out.textContent = `Done: ${r.removed} files removed.`; }
+    catch (err) { out.textContent = err.message; }
+    finally { e.target.disabled = false; }
+  });
 
   const LOADERS = { users: loadUsers, payments: loadPayments, pictures: loadPictures, errors: loadErrors };
   async function showTab(name) {
