@@ -776,3 +776,21 @@ input[type="color"] { width: 52px; height: 44px; border: 1px solid var(--border)
 }
 #createPanel .quick-opts { display: grid !important; grid-template-columns: auto 1fr; align-items: center; gap: 10px 12px; }
 .qo-label { font-size: 0.88rem; font-weight: 600; color: var(--text2); white-space: nowrap; }
+
+/* ---------- Idea cards (both studios): a real example picture for every idea ---------- */
+.idea-cards { gap: 10px; padding-top: 2px; padding-bottom: 4px; }
+.idea-card { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 84px; flex: none; padding: 0; border: 0; background: none; cursor: pointer; color: var(--text2); font: inherit; }
+.idea-thumb { position: relative; width: 84px; height: 84px; border-radius: 16px; border: 0; box-shadow: inset 0 0 0 1px rgba(21,23,26,.08); transition: transform .15s ease, box-shadow .15s ease; }
+.idea-thumb img { border-radius: inherit; }
+.idea-card:hover .idea-thumb { transform: translateY(-2px); }
+.idea-card:active .idea-thumb { transform: scale(.97); }
+.idea-card[aria-pressed="true"] .idea-thumb { box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--accent); }
+.idea-card[aria-pressed="true"] .idea-name { color: var(--accent-h); }
+.idea-card:focus-visible { outline: none; }
+.idea-card:focus-visible .idea-thumb { box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--accent); }
+.idea-name { font-size: 0.8rem; font-weight: 600; line-height: 1.2; text-align: center; max-width: 84px; overflow-wrap: anywhere; }
+.idea-tick { position: absolute; top: 6px; inset-inline-end: 6px; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: #fff; box-shadow: 0 0 0 2px #fff; opacity: 0; transform: scale(.6); transition: opacity .15s, transform .15s; }
+.idea-card[aria-pressed="true"] .idea-tick { opacity: 1; transform: none; }
+.idea-thumb-icon { background: var(--tint); }
+@media (prefers-reduced-motion: reduce) { .idea-thumb, .idea-tick { transition: none; } }
+.adv-more .idea-row { margin-inline: 0; padding-inline: 0 28px; }

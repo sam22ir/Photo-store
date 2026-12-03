@@ -293,16 +293,6 @@
   const TYPES = ['image/jpeg', 'image/png', 'image/webp'];
   const MAX = 8 * 1024 * 1024;
   const MAX_FILES = 10;
-  const TPL_ART = {
-    studio: ['#F4F4F2', '#2E6B57'], luxury: ['#17181C', '#D9B566'], outdoor: ['#7FAE6A', '#FFFFFF'], ad: ['#F2B544', '#FFFFFF'],
-    marble: ['#ECEAE6', '#FFFFFF'], hand: ['#C9A98A', '#FFF7EE'], flatlay: ['#F6D9E3', '#FFFFFF'],
-    nature: ['#5E8C5A', '#F2F7EF'], food: ['#8A5A3B', '#F7E9D7'], ramadan: ['#2B2350', '#E8B94A'],
-    eid: ['#0F5C46', '#E2C46B'], sale: ['#E63946', '#FFFFFF'], tech: ['#101828', '#4FA3FF'], model: ['#D7C2B0', '#3D434B'],
-    f_portrait: ['#3A3F4B', '#E8C9A8'], f_anime: ['#FF7EB3', '#7AD7F0'], f_poster: ['#111111', '#FFD23F'],
-    f_logo: ['#FFFFFF', '#3D5AFE'], f_watercolor: ['#CFE7F5', '#F7B2BD'], f_3d: ['#E9E4FF', '#8C6CFF'],
-    f_fantasy: ['#2E1F5E', '#F2A65A'], f_sticker: ['#FFE066', '#FFFFFF'], f_edit: ['#D9DEE5', '#4C6EF5'],
-    f_pixel: ['#1B1F3B', '#5CE1E6'],
-  };
   const FREE_MAX = 4;
 
   // ---------- Studio side: product photos (business) or create anything (personal) ----------
@@ -721,6 +711,12 @@
   const IDEA_IMG = {
     f_portrait: 'p-portrait', f_anime: 'p-anime', f_poster: 'p-poster', f_logo: 'i-logo', f_watercolor: 'p-watercolor',
     f_3d: 'p-icon', f_fantasy: 'p-fantasy', f_sticker: 'i-sticker', f_pixel: 'i-pixel',
+    // Business ideas: the same perfume bottle, made with each idea in Lamsa.
+    studio: 'b-studio', luxury: 'b-luxury', outdoor: 'b-outdoor', ad: 'b-ad', marble: 'b-marble', hand: 'b-hand',
+    flatlay: 'b-flatlay', nature: 'b-nature', food: 'b-food', ramadan: 'b-ramadan', eid: 'b-eid', sale: 'b-sale', tech: 'b-tech',
+  };
+  const IDEA_ICON = {
+    model: '<svg viewBox="0 0 24 24" width="30" height="30"><circle cx="12" cy="7.5" r="3.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M5 20c.8-4 3.6-6 7-6s6.2 2 7 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
   };
   function ideaCard(tp, lang) {
     const b = document.createElement('button');
@@ -739,11 +735,16 @@
       thumb.append(img);
     } else {
       thumb.classList.add('idea-thumb-icon');
-      thumb.innerHTML = '<svg viewBox="0 0 24 24" width="30" height="30"><path d="M4 8h3l2-3h6l2 3h3v11H4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="12" cy="13" r="3.2" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>';
+      thumb.innerHTML = IDEA_ICON[tp.id] || '<svg viewBox="0 0 24 24" width="30" height="30"><path d="M4 8h3l2-3h6l2 3h3v11H4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="12" cy="13" r="3.2" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>';
     }
     const name = document.createElement('span');
     name.className = 'idea-name';
     name.textContent = tp.name[lang] || tp.name.en;
+    const tick = document.createElement('span');
+    tick.className = 'idea-tick';
+    tick.setAttribute('aria-hidden', 'true');
+    tick.innerHTML = '<svg viewBox="0 0 24 24" width="14" height="14"><path d="M6 12.5l4 4 8-9" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    thumb.append(tick);
     b.append(thumb, name);
     b.addEventListener('click', () => pickTemplate(tp));
     return b;
@@ -752,29 +753,8 @@
   function renderTemplates() {
     const lang = window.i18n.lang;
     const list = mode === 'free' ? window.LAMSA_FREE_IDEAS : window.LAMSA_TEMPLATES;
-    if (mode === 'free') {
-      $('templates').classList.add('idea-cards');
-      $('templates').replaceChildren(...(list || []).map((tp) => ideaCard(tp, lang)));
-      return;
-    }
-    $('templates').classList.remove('idea-cards');
-    $('templates').replaceChildren(...(list || []).map((tp) => {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'idea';
-      b.setAttribute('aria-pressed', String(tp.id === templateId));
-      const art = document.createElement('span');
-      art.className = 'tpl-art';
-      art.setAttribute('aria-hidden', 'true');
-      const colors = TPL_ART[tp.id] || ['#E7E9EC', '#FFFFFF'];
-      art.style.background = colors[0];
-      art.innerHTML = `<i style="background:${colors[1]}"></i>`;
-      const name = document.createElement('span');
-      name.textContent = tp.name[lang] || tp.name.en;
-      b.append(art, name);
-      b.addEventListener('click', () => pickTemplate(tp));
-      return b;
-    }));
+    $('templates').classList.add('idea-cards');
+    $('templates').replaceChildren(...(list || []).map((tp) => ideaCard(tp, lang)));
   }
 
   function pickTemplate(tp) {
