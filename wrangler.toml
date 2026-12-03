@@ -39,6 +39,8 @@ IMAGE_INPUT = "url"
 IMAGE_API_BASE_2 = "https://codex-everywhere.com/v1"
 IMAGE_MODEL_2 = "gpt-image-2"
 ADMIN_EMAIL = "samirsaadi610@gmail.com"
+# What one picture costs you at the image service, in US dollars. Only used for the cost estimate on the admin page.
+IMAGE_COST_USD = "0.015"
 FREE_CREDITS = "3"
 # Free credits go to at most this many new accounts per IP address per 24 hours.
 FREE_SIGNUPS_PER_IP = "3"

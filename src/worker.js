@@ -1342,9 +1342,25 @@ async function chargilyWebhook(request, env) {
   if (!payment) return new Response('OK', { status: 200 });
 
   if (event.type === 'checkout.paid' && checkout.status === 'paid') {
+    await applyCheckout(env, payment, checkout, event.type);
+  } else if (event.type === 'checkout.failed' || event.type === 'checkout.canceled' || event.type === 'checkout.expired') {
+    // The event name decides here, as before, whatever the status field says.
+    await applyCheckout(env, payment, { ...checkout, status: event.type.slice('checkout.'.length) }, event.type);
+  }
+  return new Response('OK', { status: 200 });
+}
+
+// Brings one payment in line with its Chargily checkout. Used by the webhook and by the admin's
+// "Check with Chargily" button. Credits are added only once: the credit step only runs when this
+// call is the one that moved the payment from 'pending' to 'approved'.
+// Returns 'approved', 'rejected', 'pending' or 'mismatch'.
+async function applyCheckout(env, payment, checkout, source) {
+  const status = String(checkout.status || '');
+  if (status === 'paid') {
     if (Number(checkout.amount) !== Number(payment.amount_dzd)) {
-      console.error('Chargily amount mismatch', payment.id, checkout.amount, payment.amount_dzd);
-      return new Response('OK', { status: 200 });
+      await logError(env, 'payment', 0,
+        `payment ${payment.id}: amount mismatch, Chargily says ${checkout.amount}, expected ${payment.amount_dzd} (${source})`);
+      return 'mismatch';
     }
     const done = await env.DB.prepare(
       "UPDATE payments SET status = 'approved', reviewed_at = ? WHERE id = ? AND status = 'pending' RETURNING user_id, credits"
@@ -1354,17 +1370,20 @@ async function chargilyWebhook(request, env) {
     if (done) {
       await env.DB.prepare('UPDATE users SET credits = credits + ? WHERE id = ?').bind(done.credits, done.user_id).run();
     }
-  } else if (event.type === 'checkout.failed' || event.type === 'checkout.canceled' || event.type === 'checkout.expired') {
+    return 'approved';
+  }
+  if (status === 'failed' || status === 'canceled' || status === 'expired') {
     const info = {
-      type: event.type, status: checkout.status, method: checkout.payment_method,
+      type: source, status, method: checkout.payment_method,
       reason: checkout.failure_reason || checkout.error || checkout.reason || null, amount: checkout.amount,
     };
     await logError(env, 'payment', 0, `payment ${payment.id} (${payment.pack}): ${JSON.stringify(info)}`);
     await env.DB.prepare("UPDATE payments SET status = 'rejected', reviewed_at = ? WHERE id = ? AND status = 'pending'")
       .bind(Date.now(), payment.id)
       .run();
+    return 'rejected';
   }
-  return new Response('OK', { status: 200 });
+  return 'pending';
 }
 
 async function paymentStatus(request, env, id) {
@@ -1443,95 +1462,243 @@ async function adminReview(request, env, paymentId, action) {
   return json({ ok: true, status: 'rejected' });
 }
 
+// Checks each image service: is it reachable, does it answer with the model we use?
 async function adminModels(request, env) {
   await requireAdmin(request, env);
   const out = [];
-  for (const svc of imageServices(env)) {
-    const res = await fetch(`${svc.base}/models`, { headers: { Authorization: `Bearer ${svc.key}` } });
-    const text = await res.text();
-    let data;
-    try { data = JSON.parse(text); } catch { data = { raw: text.slice(0, 2000) }; }
-    const ids = Array.isArray(data?.data) ? data.data.map((m) => m.id) : null;
-    out.push({ service: svc.name, status: res.status, current: svc.model, ids, data: ids ? undefined : data });
+  let services = [];
+  try { services = imageServices(env); } catch { return json([]); }
+  for (const [i, svc] of services.entries()) {
+    const started = Date.now();
+    try {
+      const res = await fetch(`${svc.base}/models`, { headers: { Authorization: `Bearer ${svc.key}` } });
+      const text = await res.text();
+      let data;
+      try { data = JSON.parse(text); } catch { data = { raw: text.slice(0, 300) }; }
+      const ids = Array.isArray(data?.data) ? data.data.map((m) => m.id) : null;
+      out.push({
+        service: svc.name, role: i === 0 ? 'main' : 'backup', status: res.status, ms: Date.now() - started,
+        current: svc.model, has_model: ids ? ids.includes(svc.model) : null, ids: ids ? ids.slice(0, 40) : null,
+        detail: ids ? undefined : JSON.stringify(data).slice(0, 300),
+      });
+    } catch (err) {
+      out.push({ service: svc.name, role: i === 0 ? 'main' : 'backup', status: 0, ms: Date.now() - started,
+        current: svc.model, has_model: null, detail: String(err && err.message || err).slice(0, 300) });
+    }
   }
   return json(out);
 }
 
+// Algeria is UTC+1 all year, so days on the admin page start at local midnight.
+const DAY_MS = 24 * 3600 * 1000;
+const TZ_OFFSET_MS = 3600 * 1000;
+
 async function adminStats(request, env) {
   await requireAdmin(request, env);
-  const day = Date.now() - 24 * 3600 * 1000;
+  const now = Date.now();
+  const day = now - DAY_MS;
+  const month = now - 30 * DAY_MS;
   const row = await env.DB.prepare(
     `SELECT (SELECT COUNT(*) FROM users) AS users,
             (SELECT COUNT(*) FROM users WHERE created_at > ?1) AS users_24h,
             (SELECT COUNT(*) FROM generations WHERE status = 'done') AS generations,
             (SELECT COUNT(*) FROM generations WHERE status = 'done' AND created_at > ?1) AS generations_24h,
+            (SELECT COUNT(*) FROM generations WHERE status = 'done' AND created_at > ?2) AS generations_30d,
             (SELECT COALESCE(SUM(amount_dzd), 0) FROM payments WHERE status = 'approved') AS revenue_dzd,
+            (SELECT COALESCE(SUM(amount_dzd), 0) FROM payments WHERE status = 'approved' AND created_at > ?1) AS revenue_24h,
+            (SELECT COALESCE(SUM(amount_dzd), 0) FROM payments WHERE status = 'approved' AND created_at > ?2) AS revenue_30d,
             (SELECT COUNT(*) FROM payments WHERE status = 'approved') AS paid,
+            (SELECT COUNT(DISTINCT user_id) FROM payments WHERE status = 'approved') AS paying_users,
             (SELECT COUNT(*) FROM payments WHERE created_at > ?1) AS payments_24h,
+            (SELECT COUNT(*) FROM payments WHERE status = 'pending' AND created_at < ?3) AS payments_stuck,
+            (SELECT COALESCE(SUM(credits), 0) FROM users WHERE is_admin = 0) AS credits_outstanding,
             (SELECT COUNT(*) FROM app_errors WHERE created_at > ?1) AS errors_24h`
-  ).bind(day).first();
+  ).bind(day, month, now - 3600 * 1000).first();
+
+  // Last 14 days, one row per local day: new accounts, pictures made, money received.
+  const since = Math.floor((now + TZ_OFFSET_MS) / DAY_MS) * DAY_MS - TZ_OFFSET_MS - 13 * DAY_MS;
+  const bucket = `CAST((created_at + ${TZ_OFFSET_MS}) / ${DAY_MS} AS INTEGER)`;
+  const [u, g, p] = await env.DB.batch([
+    env.DB.prepare(`SELECT ${bucket} AS d, COUNT(*) AS n FROM users WHERE created_at >= ? GROUP BY d`).bind(since),
+    env.DB.prepare(`SELECT ${bucket} AS d, COUNT(*) AS n FROM generations WHERE status = 'done' AND created_at >= ? GROUP BY d`).bind(since),
+    env.DB.prepare(`SELECT ${bucket} AS d, COALESCE(SUM(amount_dzd), 0) AS n FROM payments WHERE status = 'approved' AND created_at >= ? GROUP BY d`).bind(since),
+  ]);
+  const first = Math.floor((since + TZ_OFFSET_MS) / DAY_MS);
+  const pick = (res, d) => (res.results.find((r) => r.d === d) || {}).n || 0;
+  row.days = Array.from({ length: 14 }, (_, i) => {
+    const d = first + i;
+    return { day: d * DAY_MS, users: pick(u, d), pictures: pick(g, d), revenue: pick(p, d) };
+  });
+  const cost = Number(env.IMAGE_COST_USD || 0.015);
+  row.image_cost_usd = cost;
+  row.cost_30d_usd = Math.round(row.generations_30d * cost * 100) / 100;
   return json(row);
 }
+
+const USER_FILTERS = {
+  all: '1 = 1',
+  paying: "EXISTS (SELECT 1 FROM payments p WHERE p.user_id = u.id AND p.status = 'approved')",
+  business: "u.account_type = 'business'",
+  personal: "u.account_type = 'personal'",
+  unset: 'u.account_type IS NULL',
+  no_credits: 'u.credits = 0',
+  admin: 'u.is_admin = 1',
+};
+const PAGE = 30;
 
 async function adminUsers(request, env, url) {
   await requireAdmin(request, env);
   const q = (url.searchParams.get('q') || '').trim().toLowerCase().slice(0, 80);
   const like = `%${q.replace(/[%_]/g, '')}%`;
+  const filter = USER_FILTERS[url.searchParams.get('filter')] || USER_FILTERS.all;
+  const offset = Math.max(0, Math.min(5000, parseInt(url.searchParams.get('offset'), 10) || 0));
   const rows = await env.DB.prepare(
-    `SELECT u.id, u.email, u.name, u.credits, u.account_type, u.is_admin, u.created_at,
+    `SELECT u.id, u.email, u.name, u.phone, u.credits, u.account_type, u.is_admin, u.created_at,
             (SELECT COUNT(*) FROM generations g WHERE g.user_id = u.id AND g.status = 'done') AS pictures,
+            (SELECT MAX(created_at) FROM generations g WHERE g.user_id = u.id AND g.status = 'done') AS last_picture,
             (SELECT COALESCE(SUM(amount_dzd), 0) FROM payments p WHERE p.user_id = u.id AND p.status = 'approved') AS paid_dzd
        FROM users u
-      WHERE ?1 = '' OR lower(u.email) LIKE ?2 OR lower(u.name) LIKE ?2
-      ORDER BY u.created_at DESC LIMIT 50`
-  ).bind(q, like).all();
-  return json(rows.results);
+      WHERE (?1 = '' OR lower(u.email) LIKE ?2 OR lower(u.name) LIKE ?2 OR u.phone LIKE ?2) AND ${filter}
+      ORDER BY u.created_at DESC LIMIT ${PAGE + 1} OFFSET ?3`
+  ).bind(q, like, offset).all();
+  const list = rows.results;
+  return json({ rows: list.slice(0, PAGE), more: list.length > PAGE });
 }
 
-// Adds (or removes, with a negative number) credits for one customer. Every change is recorded.
+// Everything about one customer on one screen.
+async function adminUserDetail(request, env, userId) {
+  await requireAdmin(request, env);
+  const user = await env.DB.prepare(
+    `SELECT u.id, u.email, u.name, u.phone, u.credits, u.account_type, u.is_admin, u.created_at,
+            b.shop_name,
+            (SELECT COUNT(*) FROM generations g WHERE g.user_id = u.id AND g.status = 'done') AS pictures,
+            (SELECT COALESCE(SUM(amount_dzd), 0) FROM payments p WHERE p.user_id = u.id AND p.status = 'approved') AS paid_dzd,
+            (SELECT COALESCE(SUM(credits), 0) FROM payments p WHERE p.user_id = u.id AND p.status = 'approved') AS bought,
+            (SELECT COUNT(*) FROM sessions s WHERE s.user_id = u.id AND s.expires_at > ?2) AS sessions
+       FROM users u LEFT JOIN brand_kits b ON b.user_id = u.id WHERE u.id = ?1`
+  ).bind(userId, Date.now()).first();
+  if (!user) fail(404, 'Customer not found.');
+  const [pics, pays, acts] = await env.DB.batch([
+    env.DB.prepare(
+      `SELECT id, style, kind, output_key, created_at, substr(prompt, 1, 160) AS prompt FROM generations
+        WHERE user_id = ? AND status = 'done' ORDER BY created_at DESC LIMIT 12`).bind(userId),
+    env.DB.prepare(
+      `SELECT id, pack, credits, amount_dzd, method, status, created_at FROM payments
+        WHERE user_id = ? ORDER BY created_at DESC LIMIT 20`).bind(userId),
+    env.DB.prepare(
+      `SELECT a.created_at, a.action, a.detail, x.email AS admin_email FROM admin_actions a
+         LEFT JOIN users x ON x.id = a.admin_id WHERE a.target_user = ? ORDER BY a.created_at DESC LIMIT 20`).bind(userId),
+  ]);
+  return json({
+    user,
+    pictures: pics.results.map(({ output_key, ...r }) => ({ ...r, output_url: `/files/${output_key}`, preview_url: `/files/p/${output_key}` })),
+    payments: pays.results,
+    actions: acts.results,
+  });
+}
+
+// Adds (or removes, with a negative number) credits for one customer. Every change is recorded,
+// with the real change (a balance never goes below 0).
 async function adminGiveCredits(request, env, userId) {
   const admin = await requireAdmin(request, env);
   const body = await readJson(request);
   const delta = parseInt(body.delta, 10);
   if (!Number.isFinite(delta) || delta === 0 || Math.abs(delta) > 1000) fail(400, 'Enter a number of credits between -1000 and 1000.');
   const note = String(body.note || '').trim().slice(0, 200);
+  const before = await env.DB.prepare('SELECT credits FROM users WHERE id = ?').bind(userId).first();
+  if (!before) fail(404, 'Customer not found.');
+  if (delta < 0 && before.credits === 0) fail(400, 'This customer has no credits to remove.');
   const row = await env.DB.prepare('UPDATE users SET credits = MAX(0, credits + ?) WHERE id = ? RETURNING id, email, credits')
     .bind(delta, userId).first();
   if (!row) fail(404, 'Customer not found.');
+  const change = row.credits - before.credits;
   await env.DB.prepare('INSERT INTO admin_actions (created_at, admin_id, action, target_user, detail) VALUES (?, ?, ?, ?, ?)')
-    .bind(Date.now(), admin.id, 'credits', row.id, `${delta > 0 ? '+' : ''}${delta} -> ${row.credits}${note ? ' (' + note + ')' : ''}`)
+    .bind(Date.now(), admin.id, 'credits', row.id,
+      `${change >= 0 ? '+' : ''}${change} credits: ${before.credits} -> ${row.credits}${note ? ' (' + note + ')' : ''}`)
     .run();
   return json(row);
 }
 
-async function adminPaymentsAll(request, env) {
+async function adminPaymentsAll(request, env, url) {
   await requireAdmin(request, env);
+  const status = url.searchParams.get('status') || '';
+  if (status && !STATUSES.includes(status)) fail(400, 'Unknown status.');
+  const before = parseInt(url.searchParams.get('before'), 10) || Date.now() + 1;
   const rows = await env.DB.prepare(
-    `SELECT p.id, p.pack, p.amount_dzd, p.credits, p.method, p.status, p.created_at, p.reviewed_at, u.email
-       FROM payments p JOIN users u ON u.id = p.user_id ORDER BY p.created_at DESC LIMIT 50`
-  ).all();
-  return json(rows.results);
+    `SELECT p.id, p.user_id, p.pack, p.amount_dzd, p.credits, p.method, p.status, p.checkout_id, p.created_at, p.reviewed_at, u.email
+       FROM payments p JOIN users u ON u.id = p.user_id
+      WHERE (?1 = '' OR p.status = ?1) AND p.created_at < ?2
+      ORDER BY p.created_at DESC LIMIT ${PAGE + 1}`
+  ).bind(status, before).all();
+  const list = rows.results;
+  return json({ rows: list.slice(0, PAGE), more: list.length > PAGE });
+}
+
+// Asks Chargily for the real state of a payment that is still 'pending' (for example when the
+// webhook never arrived) and applies it: credits are added once if it was paid.
+async function adminSyncPayment(request, env, paymentId) {
+  const admin = await requireAdmin(request, env);
+  if (!env.CHARGILY_SECRET_KEY) fail(503, 'Chargily is not set up.');
+  const payment = await env.DB.prepare('SELECT * FROM payments WHERE id = ?').bind(paymentId).first();
+  if (!payment) fail(404, 'Payment not found.');
+  if (!payment.checkout_id) fail(400, 'This payment never reached Chargily, so there is nothing to check.');
+  let res;
+  try {
+    res = await fetch(`${env.CHARGILY_API_BASE || CHARGILY_LIVE}/checkouts/${encodeURIComponent(payment.checkout_id)}`, {
+      headers: { Authorization: `Bearer ${env.CHARGILY_SECRET_KEY}` },
+    });
+  } catch {
+    fail(502, 'Could not reach Chargily. Try again in a minute.');
+  }
+  const checkout = await res.json().catch(() => null);
+  if (!res.ok || !checkout) fail(502, `Chargily answered ${res.status}.`);
+  const before = payment.status;
+  const result = payment.status === 'pending' ? await applyCheckout(env, payment, checkout, 'admin check') : payment.status;
+  const after = (await env.DB.prepare('SELECT status FROM payments WHERE id = ?').bind(paymentId).first()).status;
+  if (after !== before) {
+    await env.DB.prepare('INSERT INTO admin_actions (created_at, admin_id, action, target_user, detail) VALUES (?, ?, ?, ?, ?)')
+      .bind(Date.now(), admin.id, 'payment_sync', payment.user_id, `payment ${payment.id}: ${before} -> ${after} (Chargily: ${checkout.status})`)
+      .run();
+  }
+  return json({ status: after, chargily_status: checkout.status, result });
 }
 
 // Latest pictures from everyone, so the admin can see what is being made.
-async function adminPictures(request, env) {
+async function adminPictures(request, env, url) {
   await requireAdmin(request, env);
+  const before = parseInt(url.searchParams.get('before'), 10) || Date.now() + 1;
+  const userId = parseInt(url.searchParams.get('user'), 10) || 0;
+  const kind = url.searchParams.get('kind') || '';
+  if (kind && !['new', 'retry', 'edit'].includes(kind)) fail(400, 'Unknown kind.');
   const rows = await env.DB.prepare(
-    `SELECT g.id, g.style, g.kind, g.size, g.output_key, g.created_at, substr(g.prompt, 1, 240) AS prompt, u.email
+    `SELECT g.id, g.user_id, g.style, g.kind, g.size, g.output_key, g.created_at, substr(g.prompt, 1, 240) AS prompt, u.email
        FROM generations g JOIN users u ON u.id = g.user_id
-      WHERE g.status = 'done' ORDER BY g.created_at DESC LIMIT 40`
-  ).all();
-  return json(rows.results.map(({ output_key, ...r }) => ({ ...r, output_url: `/files/${output_key}`, preview_url: `/files/p/${output_key}` })));
+      WHERE g.status = 'done' AND g.created_at < ?1 AND (?2 = 0 OR g.user_id = ?2)
+        AND (?3 = '' OR COALESCE(g.kind, 'new') = ?3)
+      ORDER BY g.created_at DESC LIMIT ${PAGE + 1}`
+  ).bind(before, userId, kind).all();
+  const list = rows.results.map(({ output_key, ...r }) => ({ ...r, output_url: `/files/${output_key}`, preview_url: `/files/p/${output_key}` }));
+  return json({ rows: list.slice(0, PAGE), more: list.length > PAGE });
 }
 
-async function adminErrors(request, env) {
+async function adminErrors(request, env, url) {
   await requireAdmin(request, env);
-  const rows = await env.DB.prepare('SELECT id, created_at, kind, status, detail FROM app_errors ORDER BY created_at DESC LIMIT 50').all();
-  const actions = await env.DB.prepare(
-    `SELECT a.created_at, a.action, a.detail, u.email FROM admin_actions a LEFT JOIN users u ON u.id = a.target_user
-      ORDER BY a.created_at DESC LIMIT 20`
-  ).all();
-  return json({ errors: rows.results, actions: actions.results });
+  const kind = (url.searchParams.get('kind') || '').slice(0, 40);
+  const before = parseInt(url.searchParams.get('before'), 10) || Date.now() + 1;
+  const [rows, summary, actions] = await env.DB.batch([
+    env.DB.prepare(
+      `SELECT id, created_at, kind, status, detail FROM app_errors
+        WHERE (?1 = '' OR kind = ?1) AND created_at < ?2 ORDER BY created_at DESC LIMIT ${PAGE + 1}`).bind(kind, before),
+    env.DB.prepare(
+      `SELECT kind, COUNT(*) AS total, SUM(CASE WHEN created_at > ?1 THEN 1 ELSE 0 END) AS last_24h, MAX(created_at) AS last
+         FROM app_errors WHERE created_at > ?2 GROUP BY kind ORDER BY last DESC`).bind(Date.now() - DAY_MS, Date.now() - 7 * DAY_MS),
+    env.DB.prepare(
+      `SELECT a.created_at, a.action, a.detail, a.target_user, u.email, x.email AS admin_email FROM admin_actions a
+         LEFT JOIN users u ON u.id = a.target_user LEFT JOIN users x ON x.id = a.admin_id
+        ORDER BY a.created_at DESC LIMIT 30`),
+  ]);
+  const list = rows.results;
+  return json({ errors: list.slice(0, PAGE), more: list.length > PAGE, summary: summary.results, actions: actions.results });
 }
 
 // ---------- Router ----------
@@ -1597,13 +1764,19 @@ const routes = [
   { method: 'GET', path: /^\/api\/admin\/models$/, handler: (req, env) => adminModels(req, env) },
   { method: 'GET', path: /^\/api\/admin\/stats$/, handler: (req, env) => adminStats(req, env) },
   { method: 'GET', path: /^\/api\/admin\/users$/, handler: (req, env, url) => adminUsers(req, env, url) },
+  { method: 'GET', path: /^\/api\/admin\/users\/(\d+)$/, handler: (req, env, url, match) => adminUserDetail(req, env, Number(match[1])) },
   {
     method: 'POST',
     path: /^\/api\/admin\/users\/(\d+)\/credits$/,
     handler: (req, env, url, match) => adminGiveCredits(req, env, Number(match[1])),
   },
-  { method: 'GET', path: /^\/api\/admin\/payments-all$/, handler: (req, env) => adminPaymentsAll(req, env) },
-  { method: 'GET', path: /^\/api\/admin\/pictures$/, handler: (req, env) => adminPictures(req, env) },
+  { method: 'GET', path: /^\/api\/admin\/payments-all$/, handler: (req, env, url) => adminPaymentsAll(req, env, url) },
+  {
+    method: 'POST',
+    path: /^\/api\/admin\/payments\/([A-Za-z0-9-]+)\/sync$/,
+    handler: (req, env, url, match) => adminSyncPayment(req, env, match[1]),
+  },
+  { method: 'GET', path: /^\/api\/admin\/pictures$/, handler: (req, env, url) => adminPictures(req, env, url) },
   {
     method: 'DELETE',
     path: /^\/api\/admin\/pictures\/([A-Za-z0-9-]+)$/,
@@ -1614,7 +1787,7 @@ const routes = [
     path: /^\/api\/admin\/sweep-files$/,
     handler: async (req, env) => { await requireAdmin(req, env); return json({ removed: await sweepOrphanFiles(env) }); },
   },
-  { method: 'GET', path: /^\/api\/admin\/errors$/, handler: (req, env) => adminErrors(req, env) },
+  { method: 'GET', path: /^\/api\/admin\/errors$/, handler: (req, env, url) => adminErrors(req, env, url) },
 ];
 
 // Daily cleanup (see [triggers] in wrangler.toml).

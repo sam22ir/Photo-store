@@ -2,33 +2,21 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Admin - Lamsa Studio</title>
+<meta name="robots" content="noindex">
 <meta name="theme-color" content="#0B6B52">
 <link rel="icon" href="/favicon.ico" sizes="48x48">
 <link rel="icon" href="/assets/icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/assets/icons/apple-touch-icon.png">
 <link rel="manifest" href="/manifest.webmanifest">
-<meta property="og:type" content="website">
-<meta property="og:site_name" content="Lamsa Studio">
-<meta property="og:title" content="Lamsa Studio - Any picture you can imagine">
-<meta property="og:description" content="Turn product photos into ads that sell, or describe anything and get a picture in about a minute. 3 free pictures to start.">
-<meta property="og:url" content="https://lamsa-studio.nafaa-store.workers.dev/">
-<meta property="og:image" content="https://lamsa-studio.nafaa-store.workers.dev/assets/og.jpg">
-<meta property="og:image:width" content="1200">
-<meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="Lamsa Studio: a watercolor cabin, a jazz poster, a 3D coffee cup and an anime scene made with Lamsa">
-<meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:image" content="https://lamsa-studio.nafaa-store.workers.dev/assets/og.jpg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;700&display=swap">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;700&display=swap" media="print" onload="this.media='all'">
-<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;700&display=swap"></noscript>
 <link rel="stylesheet" href="assets/fonts.css">
 <link rel="stylesheet" href="assets/style.css">
 </head>
-<body class="auth-wait">
+<body class="auth-wait admin-page">
 
 <header class="site-header">
   <div class="wrap nav">
@@ -41,46 +29,145 @@
 </header>
 
 <main class="wrap admin">
-  <h1 class="admin-title">Admin</h1>
+  <div class="admin-head">
+    <h1 class="admin-title">Admin</h1>
+    <button type="button" class="btn btn-ghost btn-sm" id="refreshBtn" aria-label="Refresh">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+      <span>Refresh</span>
+    </button>
+  </div>
   <div id="denied" class="alert" role="alert" hidden>This page is for admins only.</div>
 
   <div id="content" hidden>
-    <div class="admin-stats" id="stats"></div>
-
-    <div class="tabs admin-tabs" role="tablist">
-      <button type="button" class="tab" role="tab" data-tab="users" aria-selected="true">Users</button>
-      <button type="button" class="tab" role="tab" data-tab="payments" aria-selected="false">Payments</button>
-      <button type="button" class="tab" role="tab" data-tab="pictures" aria-selected="false">Pictures</button>
-      <button type="button" class="tab" role="tab" data-tab="errors" aria-selected="false">Errors <span class="tab-count" id="errCount" hidden></span></button>
-    </div>
+    <nav class="admin-tabs" role="tablist" aria-label="Admin sections">
+      <button type="button" class="admin-tab" role="tab" data-tab="overview" aria-selected="true"><svg class="tab-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 13h8V3H3zM13 21h8V11h-8zM13 3v6h8V3zM3 21h8v-6H3z"/></svg><span class="tab-label">Overview</span></button>
+      <button type="button" class="admin-tab" role="tab" data-tab="users" aria-selected="false"><svg class="tab-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path d="M1 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1"/><path d="M16 4a4 4 0 0 1 0 8M23 21v-1a6 6 0 0 0-4-5.6"/></svg><span class="tab-label">Users</span></button>
+      <button type="button" class="admin-tab" role="tab" data-tab="payments" aria-selected="false"><svg class="tab-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M6 15h4"/></svg><span class="tab-label">Payments</span> <span class="tab-count tab-warn" id="payCount" hidden></span></button>
+      <button type="button" class="admin-tab" role="tab" data-tab="pictures" aria-selected="false"><svg class="tab-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-5-5L5 21"/></svg><span class="tab-label">Pictures</span></button>
+      <button type="button" class="admin-tab" role="tab" data-tab="errors" aria-selected="false"><svg class="tab-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></svg><span class="tab-label">Errors</span> <span class="tab-count tab-warn" id="errCount" hidden></span></button>
+    </nav>
     <div id="msg" class="alert" role="alert" hidden></div>
 
-    <section data-panel="users">
-      <input id="userSearch" class="input" type="search" placeholder="Search by email or name" aria-label="Search users">
+    <!-- ---------- Overview ---------- -->
+    <section data-panel="overview">
+      <div class="admin-stats" id="stats"></div>
+      <div id="attention" class="admin-attention" hidden></div>
+
+      <div class="card admin-card">
+        <div class="admin-card-head">
+          <h2 class="admin-h2">Last 14 days</h2>
+          <div class="a-seg" role="radiogroup" aria-label="What to show" id="chartMetric">
+            <button type="button" role="radio" aria-checked="true" data-metric="pictures">Pictures</button>
+            <button type="button" role="radio" aria-checked="false" data-metric="revenue">DZD</button>
+            <button type="button" role="radio" aria-checked="false" data-metric="users">Sign-ups</button>
+          </div>
+        </div>
+        <p class="chart-readout" id="chartReadout" aria-live="polite"></p>
+        <div class="chart" id="chart"></div>
+        <details class="chart-table"><summary>Show as a table</summary><div id="chartTable"></div></details>
+      </div>
+
+      <div class="card admin-card" id="money"></div>
+
+      <div class="card admin-card">
+        <h2 class="admin-h2">Tools</h2>
+        <div class="tool-row">
+          <div>
+            <strong>Image services</strong>
+            <span class="hint">Checks that the main service and the backup answer, and that they offer the model in use.</span>
+          </div>
+          <button type="button" class="btn btn-ghost btn-sm" id="svcBtn">Check now</button>
+        </div>
+        <div id="svcOut" class="svc-list"></div>
+        <div class="tool-row">
+          <div>
+            <strong>Leftover files</strong>
+            <span class="hint">Removes uploads and pictures no picture uses any more (older than an hour). Also runs every night.</span>
+          </div>
+          <button type="button" class="btn btn-ghost btn-sm" id="sweepBtn">Clean up</button>
+        </div>
+        <p class="hint" id="sweepOut" aria-live="polite"></p>
+      </div>
+    </section>
+
+    <!-- ---------- Users ---------- -->
+    <section data-panel="users" hidden>
+      <div class="admin-toolbar">
+        <input id="userSearch" class="input" type="search" placeholder="Search email, name or phone" aria-label="Search users" autocomplete="off">
+        <div class="a-chips" id="userFilter" role="radiogroup" aria-label="Show">
+          <button type="button" role="radio" class="a-chip" data-v="all" aria-checked="true">All</button>
+          <button type="button" role="radio" class="a-chip" data-v="paying" aria-checked="false">Paying</button>
+          <button type="button" role="radio" class="a-chip" data-v="business" aria-checked="false">Business</button>
+          <button type="button" role="radio" class="a-chip" data-v="personal" aria-checked="false">Personal</button>
+          <button type="button" role="radio" class="a-chip" data-v="unset" aria-checked="false">Not chosen</button>
+          <button type="button" role="radio" class="a-chip" data-v="no_credits" aria-checked="false">0 credits</button>
+        </div>
+      </div>
       <div id="users" class="admin-list"></div>
+      <button type="button" class="btn btn-ghost btn-block more-btn" id="usersMore" hidden>Load more</button>
     </section>
 
+    <!-- ---------- Payments ---------- -->
     <section data-panel="payments" hidden>
-      <p class="hint">The last 50 payments. Chargily approves or rejects them automatically.</p>
+      <div class="admin-toolbar">
+        <div class="a-chips" id="payFilter" role="radiogroup" aria-label="Show">
+          <button type="button" role="radio" class="a-chip" data-v="" aria-checked="true">All</button>
+          <button type="button" role="radio" class="a-chip" data-v="approved" aria-checked="false">Paid</button>
+          <button type="button" role="radio" class="a-chip" data-v="pending" aria-checked="false">Pending</button>
+          <button type="button" role="radio" class="a-chip" data-v="rejected" aria-checked="false">Failed</button>
+        </div>
+      </div>
+      <p class="hint admin-note">Chargily confirms payments by itself. If one stays <b>pending</b> for more than an hour, press <b>Check with Chargily</b>: credits are added if it was paid.</p>
       <div id="payments" class="admin-list"></div>
+      <button type="button" class="btn btn-ghost btn-block more-btn" id="paymentsMore" hidden>Load more</button>
     </section>
 
+    <!-- ---------- Pictures ---------- -->
     <section data-panel="pictures" hidden>
-      <p class="hint">The last 40 pictures from everyone, newest first.</p>
+      <div class="admin-toolbar">
+        <div class="a-chips" id="picFilter" role="radiogroup" aria-label="Show">
+          <button type="button" role="radio" class="a-chip" data-v="" aria-checked="true">All</button>
+          <button type="button" role="radio" class="a-chip" data-v="new" aria-checked="false">New</button>
+          <button type="button" role="radio" class="a-chip" data-v="retry" aria-checked="false">Retries</button>
+          <button type="button" role="radio" class="a-chip" data-v="edit" aria-checked="false">Edits</button>
+          <button type="button" class="a-chip a-chip-user" id="picUser" hidden></button>
+        </div>
+      </div>
       <div id="pictures" class="admin-pics"></div>
+      <button type="button" class="btn btn-ghost btn-block more-btn" id="picturesMore" hidden>Load more</button>
     </section>
 
+    <!-- ---------- Errors ---------- -->
     <section data-panel="errors" hidden>
-      <p class="hint">Problems from the image service and Chargily (kept 30 days).</p>
+      <div class="admin-toolbar">
+        <div class="a-chips" id="errFilter" role="radiogroup" aria-label="Show"></div>
+      </div>
+      <p class="hint admin-note">Problems from the image services and Chargily, kept 30 days. Tap one to read it all.</p>
       <div id="errors" class="admin-list"></div>
-      <h2 class="section-title">Storage</h2>
-      <p class="hint">Remove uploaded photos and pictures that no picture uses any more (older than an hour). This also runs every night.</p>
-      <p><button type="button" class="btn btn-ghost btn-sm" id="sweepBtn">Clean up leftover files</button> <span class="hint" id="sweepOut"></span></p>
-      <h2 class="section-title">Credit changes</h2>
+      <button type="button" class="btn btn-ghost btn-block more-btn" id="errorsMore" hidden>Load more</button>
+      <h2 class="admin-h2 admin-sub">Admin actions</h2>
       <div id="actions" class="admin-list"></div>
     </section>
   </div>
 </main>
+
+<!-- Customer details -->
+<dialog class="sheet" id="userSheet" aria-labelledby="userSheetTitle">
+  <div class="sheet-head">
+    <h2 class="admin-h2" id="userSheetTitle">Customer</h2>
+    <button type="button" class="sheet-close" data-close aria-label="Close">&times;</button>
+  </div>
+  <div class="sheet-body" id="userBody"></div>
+</dialog>
+
+<!-- Picture details -->
+<dialog class="sheet" id="picSheet" aria-labelledby="picSheetTitle">
+  <div class="sheet-head">
+    <h2 class="admin-h2" id="picSheetTitle">Picture</h2>
+    <button type="button" class="sheet-close" data-close aria-label="Close">&times;</button>
+  </div>
+  <div class="sheet-body" id="picBody"></div>
+</dialog>
 
 <script src="assets/i18n.js"></script>
 <script src="assets/app.js"></script>
@@ -94,172 +181,500 @@
     if (m < 1) return 'just now';
     if (m < 60) return m + ' min ago';
     if (m < 48 * 60) return Math.round(m / 60) + ' h ago';
-    return new Date(ts).toLocaleDateString();
+    return new Date(ts).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
   };
+  const fullDate = (ts) => ts ? new Date(ts).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
+  const PAY_LABEL = { approved: 'paid', pending: 'pending', rejected: 'failed' };
+  const HOUR = 3600 * 1000;
   const loaded = {};
+  let stats = null;
+  let currentTab = 'overview';
 
+  // Radio-style a-chip rows: one is selected, onChange gets its value.
+  function chipGroup(el, onChange) {
+    el.addEventListener('click', (e) => {
+      const b = e.target.closest('[role="radio"]');
+      if (!b || b.getAttribute('aria-checked') === 'true') return;
+      el.querySelectorAll('[role="radio"]').forEach((x) => x.setAttribute('aria-checked', String(x === b)));
+      onChange(b.dataset.v);
+    });
+  }
+  function setChip(el, value) {
+    el.querySelectorAll('[role="radio"]').forEach((x) => x.setAttribute('aria-checked', String(x.dataset.v === value)));
+  }
+  function busy(btn, on, text) {
+    btn.disabled = on;
+    if (text) { if (on) { btn.dataset.label = btn.textContent; btn.textContent = text; } else if (btn.dataset.label) btn.textContent = btn.dataset.label; }
+  }
+
+  // ---------- Overview ----------
   async function loadStats() {
-    const s = await api('/api/admin/stats');
+    stats = await api('/api/admin/stats');
+    const s = stats;
     const tiles = [
-      ['Users', s.users, `+${num(s.users_24h)} today`],
-      ['Pictures', s.generations, `+${num(s.generations_24h)} today`],
-      ['Revenue (DZD)', s.revenue_dzd, `${num(s.paid)} paid`],
-      ['Payment tries', s.payments_24h, 'last 24 h'],
-      ['Errors', s.errors_24h, 'last 24 h'],
+      ['Users', num(s.users), `+${num(s.users_24h)} today`, 'users'],
+      ['Pictures', num(s.generations), `+${num(s.generations_24h)} today`, 'pictures'],
+      ['Revenue', num(s.revenue_dzd) + ' DZD', `+${num(s.revenue_24h)} today`, 'payments'],
+      ['Credits owed', num(s.credits_outstanding), 'unused, customers', 'users'],
     ];
-    $('stats').innerHTML = tiles.map(([label, value, sub], i) => `
-      <div class="card stat${i === 4 && s.errors_24h > 0 ? ' stat-warn' : ''}">
-        <span class="hint">${esc(label)}</span><strong>${esc(num(value))}</strong><small class="hint">${esc(sub)}</small>
-      </div>`).join('');
-    $('errCount').hidden = !s.errors_24h;
-    $('errCount').textContent = s.errors_24h;
+    $('stats').innerHTML = tiles.map(([label, value, sub, tab]) => `
+      <button type="button" class="card stat" data-go="${tab}">
+        <span class="stat-label">${esc(label)}</span><strong>${esc(value)}</strong><small>${esc(sub)}</small>
+      </button>`).join('');
+
+    const warn = [];
+    if (s.payments_stuck > 0) warn.push(['payments', `${num(s.payments_stuck)} payment${s.payments_stuck > 1 ? 's' : ''} pending for over an hour`, 'Check them']);
+    if (s.errors_24h > 0) warn.push(['errors', `${num(s.errors_24h)} error${s.errors_24h > 1 ? 's' : ''} in the last 24 h`, 'See errors']);
+    $('attention').hidden = !warn.length;
+    $('attention').innerHTML = warn.map(([tab, text, cta]) => `
+      <button type="button" class="attn" data-go="${tab}"${tab === 'payments' ? ' data-status="pending"' : ''}>
+        <span class="attn-dot" aria-hidden="true">!</span><span>${esc(text)}</span><span class="attn-cta">${esc(cta)} →</span>
+      </button>`).join('');
+
+    $('errCount').hidden = !s.errors_24h; $('errCount').textContent = s.errors_24h;
+    $('payCount').hidden = !s.payments_stuck; $('payCount').textContent = s.payments_stuck;
+
+    const conv = s.users ? Math.round((s.paying_users / s.users) * 1000) / 10 : 0;
+    $('money').innerHTML = `
+      <h2 class="admin-h2">Money, last 30 days</h2>
+      <dl class="kv">
+        <div><dt>Received</dt><dd>${esc(num(s.revenue_30d))} DZD</dd></div>
+        <div><dt>Pictures made</dt><dd>${esc(num(s.generations_30d))}</dd></div>
+        <div><dt>Image cost, about</dt><dd>$${esc(s.cost_30d_usd.toFixed(2))}</dd></div>
+        <div><dt>Paying customers</dt><dd>${esc(num(s.paying_users))} of ${esc(num(s.users))} <span class="hint">(${conv}%)</span></dd></div>
+      </dl>
+      <p class="hint">Cost uses $${esc(String(s.image_cost_usd))} a picture (IMAGE_COST_USD). Cutouts and failed tries are not counted.</p>`;
+    renderChart();
   }
 
-  // ---------- Users ----------
-  async function loadUsers() {
-    const q = $('userSearch').value.trim();
-    const rows = await api('/api/admin/users' + (q ? '?q=' + encodeURIComponent(q) : ''));
-    $('users').innerHTML = rows.length ? rows.map((u) => `
-      <article class="card admin-row" data-id="${esc(u.id)}">
-        <div class="admin-row-main">
-          <strong>${esc(u.email)}</strong>
-          <span class="hint">${esc(u.name)} · ${esc(u.account_type || 'not chosen')}${u.is_admin ? ' · admin' : ''} · joined ${esc(ago(u.created_at))}</span>
-          <span class="hint">${esc(num(u.pictures))} pictures · ${esc(num(u.paid_dzd))} DZD paid</span>
-        </div>
-        <div class="admin-row-side">
-          <span class="badge badge-ok" data-credits>${esc(num(u.credits))} credits</span>
-          <button type="button" class="btn btn-ghost btn-sm" data-give>Give credits</button>
-        </div>
-        <form class="admin-give" hidden>
-          <input class="input" type="number" name="delta" value="10" min="-1000" max="1000" step="1" aria-label="Credits to add">
-          <input class="input" name="note" maxlength="200" placeholder="Note (optional)" aria-label="Note">
-          <button class="btn btn-primary btn-sm" type="submit">Add</button>
-        </form>
-      </article>`).join('') : '<p class="hint">No users found.</p>';
+  // Daily bar chart. One series, so the title names it and no legend is needed.
+  let metric = 'pictures';
+  const METRIC = { pictures: ['picture', 'pictures'], revenue: ['DZD', 'DZD'], users: ['sign-up', 'sign-ups'] };
+  const dayName = (ts, opts) => new Date(ts).toLocaleDateString('en-GB', { timeZone: 'UTC', ...opts });
+  const fmtVal = (v) => `${num(v)} ${METRIC[metric][v === 1 ? 0 : 1]}`;
+  function renderChart() {
+    if (!stats) return;
+    const box = $('chart');
+    const days = stats.days;
+    const vals = days.map((d) => d[metric]);
+    const max = Math.max(1, ...vals);
+    const W = Math.max(280, box.clientWidth || 600), H = 168, top = 22, bottom = 26;
+    const plotH = H - top - bottom;
+    const slot = W / days.length;
+    const bw = Math.max(6, Math.min(36, slot - 6));
+    const peak = vals.indexOf(Math.max(...vals));
+    const last = days.length - 1;
+    const narrow = W < 480;
+    let svg = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(METRIC[metric][1])} per day, last 14 days">`;
+    svg += `<line x1="0" x2="${W}" y1="${top}" y2="${top}" class="grid"/><line x1="0" x2="${W}" y1="${top + plotH / 2}" y2="${top + plotH / 2}" class="grid"/>`;
+    days.forEach((d, i) => {
+      const v = vals[i];
+      const h = v ? Math.max(4, (v / max) * plotH) : 0;
+      const x = i * slot + (slot - bw) / 2;
+      const y = top + plotH - h;
+      const r = Math.min(4, bw / 2, h);
+      const path = h ? `M${x},${top + plotH} V${y + r} Q${x},${y} ${x + r},${y} H${x + bw - r} Q${x + bw},${y} ${x + bw},${y + r} V${top + plotH} Z` : '';
+      svg += `<g class="bar" tabindex="0" data-i="${i}">`;
+      svg += `<rect class="hit" x="${i * slot}" y="0" width="${slot}" height="${H}"/>`;
+      if (path) svg += `<path d="${path}"/>`;
+      if ((i === peak || i === last) && v) svg += `<text class="val" x="${x + bw / 2}" y="${y - 6}" text-anchor="middle">${esc(num(v))}</text>`;
+      if (!narrow || i % 2 === last % 2) {
+        svg += `<text class="tick" x="${i * slot + slot / 2}" y="${H - 8}" text-anchor="middle">${i === last ? 'Today' : esc(dayName(d.day, { day: 'numeric' }))}</text>`;
+      }
+      svg += '</g>';
+    });
+    svg += `<line x1="0" x2="${W}" y1="${top + plotH}" y2="${top + plotH}" class="base"/></svg>`;
+    box.innerHTML = svg;
+    const total = vals.reduce((a, b) => a + b, 0);
+    $('chartReadout').innerHTML = `<strong>${esc(fmtVal(total))}</strong> <span class="hint">in 14 days · tap a day</span>`;
+    $('chartTable').innerHTML = `<table class="table"><thead><tr><th>Day</th><th>${esc(METRIC[metric][1])}</th></tr></thead><tbody>${
+      days.map((d, i) => `<tr><td>${esc(dayName(d.day, { weekday: 'short', day: 'numeric', month: 'short' }))}</td><td>${esc(num(vals[i]))}</td></tr>`).reverse().join('')}</tbody></table>`;
   }
+  function showDay(g) {
+    $('chart').querySelectorAll('.bar.on').forEach((x) => x.classList.remove('on'));
+    g.classList.add('on');
+    const d = stats.days[Number(g.dataset.i)];
+    $('chartReadout').innerHTML = `<strong>${esc(fmtVal(d[metric]))}</strong> <span class="hint">${esc(dayName(d.day, { weekday: 'long', day: 'numeric', month: 'short' }))}</span>`;
+    // A small label over the tapped bar, so the value shows even when the line above has scrolled away.
+    let tip = $('chart').querySelector('.chart-tip');
+    if (!tip) { tip = document.createElement('div'); tip.className = 'chart-tip'; tip.setAttribute('aria-hidden', 'true'); $('chart').appendChild(tip); }
+    const hit = g.querySelector('.hit');
+    const cx = Number(hit.getAttribute('x')) + Number(hit.getAttribute('width')) / 2;
+    const w = $('chart').clientWidth;
+    tip.textContent = `${num(d[metric])} · ${dayName(d.day, { day: 'numeric', month: 'short' })}`;
+    tip.style.left = Math.min(Math.max(cx, 50), w - 50) + 'px';
+    tip.hidden = false;
+  }
+  $('chart').addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') { const t = $('chart').querySelector('.chart-tip'); if (t) t.hidden = true; } });
+  $('chart').addEventListener('pointerover', (e) => { const g = e.target.closest('.bar'); if (g) showDay(g); });
+  $('chart').addEventListener('focusin', (e) => { const g = e.target.closest('.bar'); if (g) showDay(g); });
+  $('chart').addEventListener('click', (e) => { const g = e.target.closest('.bar'); if (g) showDay(g); });
+  $('chartMetric').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-metric]');
+    if (!b) return;
+    $('chartMetric').querySelectorAll('button').forEach((x) => x.setAttribute('aria-checked', String(x === b)));
+    metric = b.dataset.metric; renderChart();
+  });
+  let rz; window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(renderChart, 150); });
 
-  $('users').addEventListener('click', (e) => {
-    const btn = e.target.closest('[data-give]');
-    if (!btn) return;
-    const form = btn.closest('.admin-row').querySelector('.admin-give');
-    form.hidden = !form.hidden;
-    if (!form.hidden) form.delta.select();
+  document.addEventListener('click', (e) => {
+    const go = e.target.closest('[data-go]');
+    if (!go) return;
+    if (go.dataset.status !== undefined) { payState.status = go.dataset.status; setChip($('payFilter'), payState.status); loaded.payments = false; }
+    showTab(go.dataset.go);
   });
 
-  $('users').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const form = e.target;
-    const row = form.closest('.admin-row');
-    const delta = Number(form.delta.value);
-    const email = row.querySelector('strong').textContent;
-    if (!confirm(`${delta > 0 ? 'Add' : 'Remove'} ${Math.abs(delta)} credits ${delta > 0 ? 'to' : 'from'} ${email}?`)) return;
-    hideAlert(msg);
-    form.querySelector('button').disabled = true;
+  $('svcBtn').addEventListener('click', async (e) => {
+    const btn = e.currentTarget; busy(btn, true, 'Checking…');
+    $('svcOut').innerHTML = '';
     try {
-      const r = await api(`/api/admin/users/${row.dataset.id}/credits`, { method: 'POST', body: { delta, note: form.note.value } });
-      row.querySelector('[data-credits]').textContent = num(r.credits) + ' credits';
-      form.hidden = true;
-      showAlert(msg, `${email} now has ${num(r.credits)} credits.`, true);
-      loaded.errors = false;
-    } catch (err) {
-      showAlert(msg, err.message);
-    } finally {
-      form.querySelector('button').disabled = false;
-    }
-  });
-
-  let searchTimer = null;
-  $('userSearch').addEventListener('input', () => {
-    clearTimeout(searchTimer);
-    searchTimer = setTimeout(() => loadUsers().catch((err) => showAlert(msg, err.message)), 300);
-  });
-
-  // ---------- Payments ----------
-  async function loadPayments() {
-    const rows = await api('/api/admin/payments-all');
-    $('payments').innerHTML = rows.length ? rows.map((p) => `
-      <article class="card admin-row">
-        <div class="admin-row-main">
-          <strong>${esc(p.email)}</strong>
-          <span class="hint">${esc(p.pack)} · ${esc(num(p.credits))} credits · ${esc(num(p.amount_dzd))} DZD · ${esc(p.method)}</span>
-          <span class="hint">${esc(ago(p.created_at))}</span>
-        </div>
-        <div class="admin-row-side"><span class="pill ${esc(p.status)}">${esc(p.status)}</span></div>
-      </article>`).join('') : '<p class="hint">No payments yet.</p>';
-  }
-
-  // ---------- Pictures ----------
-  async function loadPictures() {
-    const rows = await api('/api/admin/pictures');
-    $('pictures').innerHTML = rows.length ? rows.map((g) => `
-      <figure class="card admin-pic">
-        <a href="${esc(g.output_url)}" target="_blank" rel="noopener"><img src="${esc(g.preview_url || g.output_url)}" alt="" loading="lazy"></a>
-        <figcaption>
-          <strong>${esc(g.email)}</strong>
-          <span class="hint">${esc(g.style)}${g.kind && g.kind !== 'new' ? ' · ' + esc(g.kind) : ''} · ${esc(ago(g.created_at))}</span>
-          <span class="admin-prompt">${esc(g.prompt || '')}</span>
-          <button type="button" class="btn btn-ghost btn-sm admin-del" data-del="${esc(g.id)}">Delete</button>
-        </figcaption>
-      </figure>`).join('') : '<p class="hint">No pictures yet.</p>';
-  }
-
-  // ---------- Errors ----------
-  async function loadErrors() {
-    const { errors, actions } = await api('/api/admin/errors');
-    $('errors').innerHTML = errors.length ? errors.map((x) => `
-      <article class="card admin-row admin-err">
-        <div class="admin-row-main">
-          <strong>${esc(x.kind)}${x.status ? ' · ' + esc(x.status) : ''}</strong>
-          <span class="hint">${esc(ago(x.created_at))}</span>
-          <code>${esc(x.detail || '')}</code>
-        </div>
-      </article>`).join('') : '<p class="hint">No errors. 🎉</p>';
-    $('actions').innerHTML = actions.length ? actions.map((a) => `
-      <article class="card admin-row">
-        <div class="admin-row-main"><strong>${esc(a.email || '')}</strong><span class="hint">${esc(a.detail || '')} · ${esc(ago(a.created_at))}</span></div>
-      </article>`).join('') : '<p class="hint">No credit changes yet.</p>';
-  }
-
-  $('pictures').addEventListener('click', async (e) => {
-    const btn = e.target.closest('[data-del]');
-    if (!btn) return;
-    if (!confirm('Delete this picture for good, with the photo uploaded for it? The customer will no longer see it. This cannot be undone.')) return;
-    btn.disabled = true;
-    try { await api(`/api/admin/pictures/${btn.dataset.del}`, { method: 'DELETE' }); btn.closest('.admin-pic').remove(); }
-    catch (err) { alert(err.message); btn.disabled = false; }
+      const rows = await api('/api/admin/models');
+      $('svcOut').innerHTML = rows.length ? rows.map((r) => {
+        const ok = r.status === 200 && r.has_model !== false;
+        return `<div class="svc ${ok ? 'svc-ok' : 'svc-bad'}">
+          <span class="svc-icon" aria-hidden="true">${ok ? '✓' : '!'}</span>
+          <div><strong>${esc(r.service)}</strong> <span class="hint">${esc(r.role)} · ${esc(r.current)} · ${esc(String(r.ms))} ms</span>
+          <span class="hint svc-detail">${ok ? 'Working' : esc(r.status ? `Answered ${r.status}` : 'Could not reach it')}${r.has_model === false ? ` · does not list ${esc(r.current)}` : ''}${!ok && r.detail ? ' · ' + esc(r.detail) : ''}</span></div>
+        </div>`;
+      }).join('') : '<p class="hint">No image service is set up.</p>';
+    } catch (err) { $('svcOut').innerHTML = `<p class="hint">${esc(err.message)}</p>`; }
+    finally { busy(btn, false, 'Checking…'); }
   });
 
   $('sweepBtn').addEventListener('click', async (e) => {
-    const out = $('sweepOut');
-    e.target.disabled = true; out.textContent = 'Working…';
-    try { const r = await api('/api/admin/sweep-files', { method: 'POST' }); out.textContent = `Done: ${r.removed} files removed.`; }
+    const btn = e.currentTarget, out = $('sweepOut');
+    busy(btn, true); out.textContent = 'Working…';
+    try { const r = await api('/api/admin/sweep-files', { method: 'POST' }); out.textContent = `Done: ${num(r.removed)} files removed.`; }
     catch (err) { out.textContent = err.message; }
-    finally { e.target.disabled = false; }
+    finally { busy(btn, false); }
   });
 
-  const LOADERS = { users: loadUsers, payments: loadPayments, pictures: loadPictures, errors: loadErrors };
-  async function showTab(name) {
-    document.querySelectorAll('.admin-tabs .tab').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === name)));
-    document.querySelectorAll('[data-panel]').forEach((p) => { p.hidden = p.dataset.panel !== name; });
-    hideAlert(msg);
-    if (!loaded[name]) {
-      try { await LOADERS[name](); loaded[name] = true; } catch (err) { showAlert(msg, err.message); }
+  // ---------- Users ----------
+  const userState = { q: '', filter: 'all', offset: 0 };
+  function userRow(u) {
+    const last = u.last_picture ? 'last picture ' + ago(u.last_picture) : 'no pictures yet';
+    return `
+      <button type="button" class="card admin-row admin-row-btn" data-user="${esc(u.id)}">
+        <span class="admin-row-main">
+          <strong class="email">${esc(u.email)}</strong>
+          <span class="hint">${esc(u.account_type || 'not chosen')}${u.is_admin ? ' · admin' : ''} · joined ${esc(ago(u.created_at))}</span>
+          <span class="hint">${esc(num(u.pictures))} picture${u.pictures === 1 ? '' : 's'} · ${esc(last)}${u.paid_dzd ? ` · <b class="paid">${esc(num(u.paid_dzd))} DZD paid</b>` : ''}</span>
+        </span>
+        <span class="credit-badge${u.credits ? '' : ' zero'}" data-credits="${esc(u.id)}">${esc(num(u.credits))}<small>credits</small></span>
+      </button>`;
+  }
+  async function loadUsers(append) {
+    if (!append) userState.offset = 0;
+    const p = new URLSearchParams({ filter: userState.filter, offset: userState.offset });
+    if (userState.q) p.set('q', userState.q);
+    const r = await api('/api/admin/users?' + p);
+    const html = r.rows.map(userRow).join('');
+    if (append) $('users').insertAdjacentHTML('beforeend', html);
+    else $('users').innerHTML = html || '<p class="hint empty">No users found.</p>';
+    userState.offset += r.rows.length;
+    $('usersMore').hidden = !r.more;
+  }
+  let searchTimer = null;
+  $('userSearch').addEventListener('input', () => {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => { userState.q = $('userSearch').value.trim(); loadUsers().catch(fail); }, 300);
+  });
+  chipGroup($('userFilter'), (v) => { userState.filter = v; loadUsers().catch(fail); });
+  $('usersMore').addEventListener('click', (e) => more(e.currentTarget, () => loadUsers(true)));
+  $('users').addEventListener('click', (e) => { const b = e.target.closest('[data-user]'); if (b) openUser(b.dataset.user); });
+
+  // Customer sheet
+  let sheetUser = null;
+  async function openUser(id) {
+    $('userBody').innerHTML = '<p class="hint">Loading…</p>';
+    openSheet($('userSheet'));
+    try {
+      const d = await api('/api/admin/users/' + id);
+      sheetUser = d.user;
+      const u = d.user;
+      $('userSheetTitle').textContent = u.name || 'Customer';
+      $('userBody').innerHTML = `
+        <p class="sheet-email email">${esc(u.email)}</p>
+        <p class="hint">${esc(u.account_type || 'type not chosen')}${u.is_admin ? ' · admin' : ''}${u.shop_name ? ' · shop: ' + esc(u.shop_name) : ''} · joined ${esc(fullDate(u.created_at))}
+          ${u.phone ? `<br>Phone: <a href="tel:${esc(u.phone)}">${esc(u.phone)}</a>` : ''}</p>
+        <div class="mini-stats">
+          <div><strong data-credits="${esc(u.id)}">${esc(num(u.credits))}</strong><span>credits</span></div>
+          <div><strong>${esc(num(u.pictures))}</strong><span>pictures</span></div>
+          <div><strong>${esc(num(u.paid_dzd))}</strong><span>DZD paid</span></div>
+          <div><strong>${esc(num(u.bought))}</strong><span>credits bought</span></div>
+        </div>
+
+        <form class="give-form" id="giveForm">
+          <h3 class="sheet-h">Change credits</h3>
+          <div class="give-quick" role="group" aria-label="Amount">
+            ${[-5, -1, 1, 5, 10, 20].map((n) => `<button type="button" class="a-chip" data-amt="${n}">${n > 0 ? '+' : ''}${n}</button>`).join('')}
+          </div>
+          <div class="give-row">
+            <input class="input" type="number" name="delta" value="10" min="-1000" max="1000" step="1" inputmode="numeric" aria-label="Credits to add (negative to remove)">
+            <input class="input" name="note" maxlength="200" placeholder="Reason (optional)" aria-label="Reason">
+            <button class="btn btn-primary" type="submit">Apply</button>
+          </div>
+          <p class="hint" id="giveOut" aria-live="polite"></p>
+        </form>
+
+        <h3 class="sheet-h">Latest pictures ${u.pictures > d.pictures.length ? `<button type="button" class="a-link" data-allpics>See all ${esc(num(u.pictures))}</button>` : ''}</h3>
+        ${d.pictures.length ? `<div class="sheet-pics">${d.pictures.map((g) => `
+          <a href="${esc(g.output_url)}" target="_blank" rel="noopener" title="${esc(g.prompt || g.style || '')}">
+            <img src="${esc(g.preview_url)}" alt="" loading="lazy"></a>`).join('')}</div>` : '<p class="hint">No pictures yet.</p>'}
+
+        <h3 class="sheet-h">Payments</h3>
+        ${d.payments.length ? `<ul class="plain">${d.payments.map((p) => `
+          <li><span>${esc(p.pack)} · ${esc(num(p.amount_dzd))} DZD · ${esc(num(p.credits))} cr</span>
+            <span class="hint">${esc(ago(p.created_at))}</span> <span class="pill ${esc(p.status)}">${esc(PAY_LABEL[p.status] || p.status)}</span></li>`).join('')}</ul>` : '<p class="hint">No payments.</p>'}
+
+        <h3 class="sheet-h">Admin actions</h3>
+        <ul class="plain" id="userActs">${actionItems(d.actions)}</ul>`;
+    } catch (err) {
+      $('userBody').innerHTML = `<p class="alert">${esc(err.message)}</p>`;
     }
   }
-  document.querySelectorAll('.admin-tabs .tab').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
+  function actionItems(list) {
+    return list.length ? list.map((a) => `<li><span>${esc(a.detail || a.action)}</span><span class="hint">${esc(ago(a.created_at))}</span></li>`).join('')
+      : '<li class="hint">None yet.</li>';
+  }
+  $('userBody').addEventListener('click', (e) => {
+    const amt = e.target.closest('[data-amt]');
+    if (amt) { const f = $('giveForm'); f.delta.value = amt.dataset.amt; f.delta.focus(); return; }
+    if (e.target.closest('[data-allpics]')) {
+      picState.user = sheetUser.id; picState.userEmail = sheetUser.email; loaded.pictures = false;
+      closeSheet($('userSheet')); showTab('pictures');
+    }
+  });
+  $('userBody').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const form = e.target, out = $('giveOut');
+    const delta = parseInt(form.delta.value, 10);
+    if (!delta) { out.textContent = 'Enter a number other than 0.'; return; }
+    if (!confirm(`${delta > 0 ? 'Add' : 'Remove'} ${Math.abs(delta)} credits ${delta > 0 ? 'to' : 'from'} ${sheetUser.email}?`)) return;
+    const btn = form.querySelector('[type=submit]'); busy(btn, true);
+    try {
+      const r = await api(`/api/admin/users/${sheetUser.id}/credits`, { method: 'POST', body: { delta, note: form.note.value } });
+      document.querySelectorAll(`[data-credits="${r.id}"]`).forEach((el) => {
+        if (el.classList.contains('credit-badge')) { el.innerHTML = `${esc(num(r.credits))}<small>credits</small>`; el.classList.toggle('zero', !r.credits); }
+        else el.textContent = num(r.credits);
+      });
+      out.textContent = `Done. ${sheetUser.email} now has ${num(r.credits)} credits.`;
+      form.note.value = '';
+      loaded.errors = false; stale.stats = true;
+      $('userActs').querySelectorAll('li.hint').forEach((li) => li.remove());
+      $('userActs').insertAdjacentHTML('afterbegin', `<li><span>${delta > 0 ? '+' : ''}${delta} credits → ${esc(num(r.credits))}</span><span class="hint">just now</span></li>`);
+    } catch (err) { out.textContent = err.message; }
+    finally { busy(btn, false); }
+  });
+
+  // ---------- Payments ----------
+  const payState = { status: '', before: 0 };
+  function payRow(p) {
+    const stuck = p.status === 'pending' && p.checkout_id;
+    return `
+      <article class="card admin-row" data-pay="${esc(p.id)}">
+        <div class="admin-row-main">
+          <button type="button" class="a-link email" data-user="${esc(p.user_id)}">${esc(p.email)}</button>
+          <span class="hint">${esc(p.pack)} · ${esc(num(p.credits))} credits · ${esc(p.method)} · ${esc(ago(p.created_at))}</span>
+        </div>
+        <div class="admin-row-side">
+          <strong class="amount">${esc(num(p.amount_dzd))} DZD</strong>
+          <span class="pill ${esc(p.status)}">${esc(PAY_LABEL[p.status] || p.status)}</span>
+        </div>
+        ${stuck ? `<div class="row-actions"><button type="button" class="btn btn-ghost btn-sm" data-sync="${esc(p.id)}">Check with Chargily</button><span class="hint" aria-live="polite"></span></div>` : ''}
+      </article>`;
+  }
+  async function loadPayments(append) {
+    if (!append) payState.before = 0;
+    const p = new URLSearchParams();
+    if (payState.status) p.set('status', payState.status);
+    if (payState.before) p.set('before', payState.before);
+    const r = await api('/api/admin/payments-all?' + p);
+    const html = r.rows.map(payRow).join('');
+    if (append) $('payments').insertAdjacentHTML('beforeend', html);
+    else $('payments').innerHTML = html || '<p class="hint empty">No payments here.</p>';
+    if (r.rows.length) payState.before = r.rows[r.rows.length - 1].created_at;
+    $('paymentsMore').hidden = !r.more;
+  }
+  chipGroup($('payFilter'), (v) => { payState.status = v; loadPayments().catch(fail); });
+  $('paymentsMore').addEventListener('click', (e) => more(e.currentTarget, () => loadPayments(true)));
+  $('payments').addEventListener('click', async (e) => {
+    const u = e.target.closest('[data-user]');
+    if (u) { openUser(u.dataset.user); return; }
+    const btn = e.target.closest('[data-sync]');
+    if (!btn) return;
+    const out = btn.nextElementSibling;
+    busy(btn, true, 'Checking…'); out.textContent = '';
+    try {
+      const r = await api(`/api/admin/payments/${btn.dataset.sync}/sync`, { method: 'POST' });
+      const row = btn.closest('[data-pay]');
+      const pill = row.querySelector('.pill');
+      pill.className = 'pill ' + r.status; pill.textContent = PAY_LABEL[r.status] || r.status;
+      if (r.status === 'pending') { out.textContent = `Chargily says: ${r.chargily_status}. Nothing changed yet.`; busy(btn, false, 'Checking…'); }
+      else if (r.result === 'mismatch') { out.textContent = 'Paid, but the amount does not match. Logged under Errors.'; busy(btn, false, 'Checking…'); }
+      else {
+        btn.parentElement.innerHTML = `<span class="hint">${r.status === 'approved' ? 'Paid: credits added.' : `Marked failed (Chargily: ${esc(r.chargily_status)}).`}</span>`;
+        stale.stats = true;
+        const n = Math.max(0, Number($('payCount').textContent || 0) - 1);
+        $('payCount').textContent = n; $('payCount').hidden = !n;
+      }
+    } catch (err) { out.textContent = err.message; busy(btn, false, 'Checking…'); }
+  });
+
+  // ---------- Pictures ----------
+  const picState = { kind: '', user: 0, userEmail: '', before: 0 };
+  const picCache = new Map();
+  async function loadPictures(append) {
+    if (!append) { picState.before = 0; $('pictures').innerHTML = ''; }
+    $('picUser').hidden = !picState.user;
+    $('picUser').innerHTML = picState.user ? `${esc(picState.userEmail)} <span aria-hidden="true">×</span>` : '';
+    $('picUser').setAttribute('aria-label', 'Showing pictures of ' + picState.userEmail + '. Show everyone');
+    const p = new URLSearchParams();
+    if (picState.kind) p.set('kind', picState.kind);
+    if (picState.user) p.set('user', picState.user);
+    if (picState.before) p.set('before', picState.before);
+    const r = await api('/api/admin/pictures?' + p);
+    r.rows.forEach((g) => picCache.set(g.id, g));
+    const html = r.rows.map((g) => `
+      <button type="button" class="admin-pic" data-pic="${esc(g.id)}" aria-label="Picture by ${esc(g.email)}, ${esc(ago(g.created_at))}">
+        <img src="${esc(g.preview_url)}" alt="" loading="lazy">
+        <span class="admin-pic-meta">${g.kind && g.kind !== 'new' ? `<b>${esc(g.kind)}</b> · ` : ''}${esc(ago(g.created_at))}</span>
+      </button>`).join('');
+    $('pictures').insertAdjacentHTML('beforeend', html);
+    if (!append && !r.rows.length) $('pictures').innerHTML = '<p class="hint empty">No pictures here.</p>';
+    if (r.rows.length) picState.before = r.rows[r.rows.length - 1].created_at;
+    $('picturesMore').hidden = !r.more;
+  }
+  chipGroup($('picFilter'), (v) => { picState.kind = v; loadPictures().catch(fail); });
+  $('picUser').addEventListener('click', () => { picState.user = 0; picState.userEmail = ''; loadPictures().catch(fail); });
+  $('picturesMore').addEventListener('click', (e) => more(e.currentTarget, () => loadPictures(true)));
+  $('pictures').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-pic]');
+    if (!b) return;
+    const g = picCache.get(b.dataset.pic);
+    $('picSheetTitle').textContent = 'Picture';
+    $('picBody').innerHTML = `
+      <a href="${esc(g.output_url)}" target="_blank" rel="noopener" class="pic-full"><img src="${esc(g.preview_url)}" alt=""></a>
+      <p><button type="button" class="a-link email" data-user="${esc(g.user_id)}">${esc(g.email)}</button><br>
+        <span class="hint">${esc(g.style || '')}${g.kind && g.kind !== 'new' ? ' · ' + esc(g.kind) : ''}${g.size ? ' · ' + esc(g.size) : ''} · ${esc(fullDate(g.created_at))}</span></p>
+      ${g.prompt ? `<p class="pic-prompt">${esc(g.prompt)}</p>` : ''}
+      <div class="sheet-actions">
+        <a class="btn btn-ghost" href="${esc(g.output_url)}" target="_blank" rel="noopener">Open full size</a>
+        <button type="button" class="btn btn-ghost admin-del" data-del="${esc(g.id)}">Delete</button>
+      </div>`;
+    openSheet($('picSheet'));
+  });
+  $('picBody').addEventListener('click', async (e) => {
+    const u = e.target.closest('[data-user]');
+    if (u) { closeSheet($('picSheet')); openUser(u.dataset.user); return; }
+    const btn = e.target.closest('[data-del]');
+    if (!btn) return;
+    if (!confirm('Delete this picture for good, with the photo uploaded for it? The customer will no longer see it. This cannot be undone.')) return;
+    busy(btn, true, 'Deleting…');
+    try {
+      await api(`/api/admin/pictures/${btn.dataset.del}`, { method: 'DELETE' });
+      const tile = $('pictures').querySelector(`[data-pic="${CSS.escape(btn.dataset.del)}"]`);
+      if (tile) tile.remove();
+      closeSheet($('picSheet'));
+      showAlert(msg, 'Picture deleted.', true);
+      loaded.errors = false;
+    } catch (err) { alert(err.message); busy(btn, false, 'Deleting…'); }
+  });
+
+  // ---------- Errors ----------
+  const errState = { kind: '', before: 0 };
+  async function loadErrors(append) {
+    if (!append) errState.before = 0;
+    const p = new URLSearchParams();
+    if (errState.kind) p.set('kind', errState.kind);
+    if (errState.before) p.set('before', errState.before);
+    const r = await api('/api/admin/errors?' + p);
+    if (!append) {
+      const total = r.summary.reduce((a, s) => a + s.total, 0);
+      $('errFilter').innerHTML = `<button type="button" role="radio" class="a-chip" data-v="" aria-checked="${!errState.kind}">All <span class="a-chip-n">${num(total)}</span></button>` +
+        r.summary.map((s) => `<button type="button" role="radio" class="a-chip" data-v="${esc(s.kind)}" aria-checked="${errState.kind === s.kind}">${esc(s.kind)} <span class="a-chip-n${s.last_24h ? ' hot' : ''}">${num(s.total)}</span></button>`).join('');
+      $('actions').innerHTML = r.actions.length ? r.actions.map((a) => `
+        <article class="card admin-row">
+          <div class="admin-row-main">
+            ${a.email ? `<button type="button" class="a-link email" data-user="${esc(a.target_user)}">${esc(a.email)}</button>` : ''}
+            <span>${esc(a.detail || a.action)}</span>
+            <span class="hint">${esc(ago(a.created_at))}${a.admin_email ? ' · by ' + esc(a.admin_email) : ''}</span>
+          </div>
+        </article>`).join('') : '<p class="hint empty">No admin actions yet.</p>';
+    }
+    const html = r.errors.map((x) => `
+      <button type="button" class="card admin-row admin-err" aria-expanded="false">
+        <span class="admin-row-main">
+          <span class="err-head"><strong>${esc(x.kind)}</strong>${x.status ? `<span class="pill rejected">${esc(x.status)}</span>` : ''}<span class="hint">${esc(ago(x.created_at))}</span></span>
+          <code>${esc(x.detail || '')}</code>
+        </span>
+      </button>`).join('');
+    if (append) $('errors').insertAdjacentHTML('beforeend', html);
+    else $('errors').innerHTML = html || '<p class="hint empty">No errors. 🎉</p>';
+    if (r.errors.length) errState.before = r.errors[r.errors.length - 1].created_at;
+    $('errorsMore').hidden = !r.more;
+  }
+  chipGroup($('errFilter'), (v) => { errState.kind = v; loadErrors().catch(fail); });
+  $('errorsMore').addEventListener('click', (e) => more(e.currentTarget, () => loadErrors(true)));
+  $('errors').addEventListener('click', (e) => {
+    const b = e.target.closest('.admin-err');
+    if (b) b.setAttribute('aria-expanded', String(b.getAttribute('aria-expanded') !== 'true'));
+  });
+  $('actions').addEventListener('click', (e) => { const u = e.target.closest('[data-user]'); if (u) openUser(u.dataset.user); });
+
+  // ---------- Sheets, tabs, refresh ----------
+  function openSheet(d) { if (!d.open) d.showModal(); document.body.classList.add('sheet-open'); }
+  function closeSheet(d) { d.close(); }
+  document.querySelectorAll('dialog.sheet').forEach((d) => {
+    d.addEventListener('close', () => { if (!document.querySelector('dialog.sheet[open]')) document.body.classList.remove('sheet-open'); });
+    d.addEventListener('click', (e) => { if (e.target === d || e.target.closest('[data-close]')) closeSheet(d); });
+  });
+
+  function fail(err) { showAlert(msg, err.message); }
+  async function more(btn, fn) {
+    busy(btn, true, 'Loading…');
+    try { await fn(); } catch (err) { fail(err); } finally { busy(btn, false, 'Loading…'); }
+  }
+
+  const stale = { stats: false };
+  const LOADERS = { overview: loadStats, users: () => loadUsers(), payments: () => loadPayments(), pictures: () => loadPictures(), errors: () => loadErrors() };
+  async function showTab(name) {
+    if (!LOADERS[name]) name = 'overview';
+    currentTab = name;
+    document.querySelectorAll('.admin-tab').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === name)));
+    document.querySelectorAll('[data-panel]').forEach((p) => { p.hidden = p.dataset.panel !== name; });
+    const tab = document.querySelector(`.admin-tab[data-tab="${name}"]`);
+    tab.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    if (history.replaceState) history.replaceState(null, '', '#' + name);
+    hideAlert(msg);
+    if (name === 'overview' && stale.stats) { loaded.overview = false; stale.stats = false; }
+    if (!loaded[name]) {
+      try { await LOADERS[name](); loaded[name] = true; } catch (err) { fail(err); }
+    }
+    if (name === 'overview') renderChart();
+  }
+  document.querySelectorAll('.admin-tab').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
+
+  $('refreshBtn').addEventListener('click', async (e) => {
+    const btn = e.currentTarget; btn.classList.add('spin'); btn.disabled = true;
+    Object.keys(loaded).forEach((k) => { loaded[k] = false; });
+    try {
+      if (currentTab !== 'overview') await loadStats();  // keeps the tab badges current
+      await showTab(currentTab);
+    } finally { btn.classList.remove('spin'); btn.disabled = false; }
+  });
 
   (async () => {
     const user = await requireUser();
     if (!user) return;
     document.body.classList.remove('auth-wait');
-    if (!user.is_admin) { $('denied').hidden = false; return; }
+    if (!user.is_admin) { $('denied').hidden = false; $('refreshBtn').hidden = true; return; }
     $('content').hidden = false;
+    const start = location.hash.slice(1);
     try {
-      await loadStats();
-      await showTab(location.hash === '#errors' ? 'errors' : 'users');
-    } catch (err) {
-      showAlert(msg, err.message);
-    }
+      await loadStats(); loaded.overview = true;
+      await showTab(LOADERS[start] ? start : 'overview');
+    } catch (err) { fail(err); }
   })();
 </script>
 </body>
