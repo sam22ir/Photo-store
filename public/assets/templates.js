@@ -122,9 +122,9 @@ window.LAMSA_TEMPLATES = [
     id: 'model',
     name: { en: 'Person using it', fr: 'Porté / utilisé', ar: 'شخص يستعمله' },
     prompt: {
-      en: 'A person using or wearing the product in a natural everyday scene, friendly and real, soft daylight, the product clearly visible.',
-      fr: 'Une personne qui utilise ou porte le produit dans une scène naturelle du quotidien, sympathique et réelle, lumière du jour douce, le produit bien visible.',
-      ar: 'شخص يستعمل المنتج أو يرتديه في مشهد يومي طبيعي، ودود وواقعي، ضوء نهار ناعم، والمنتج واضح.',
+      en: 'A person in a modest everyday outfit using or wearing the product in a bright café, shop or living room, friendly and real, soft daylight, the product clearly visible.',
+      fr: 'Une personne en tenue du quotidien simple et correcte qui utilise ou porte le produit dans un café, une boutique ou un salon lumineux, sympathique et réelle, lumière du jour douce, le produit bien visible.',
+      ar: 'شخص بلباس يومي محتشم يستعمل المنتج أو يرتديه في مقهى أو متجر أو صالون مضيء، ودود وواقعي، ضوء نهار ناعم، والمنتج واضح.',
     },
   },
 ];

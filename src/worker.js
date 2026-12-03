@@ -415,7 +415,21 @@ function waysFor(svc) {
 }
 
 // Sends one or more images and a prompt to the image service. Returns a list of PNG byte arrays.
+// Added to every request sent to the image service (new pictures, retries, "Change this", both
+// studios). Image models sometimes dress people in sleepwear or lingerie even when nobody asked,
+// for example for "a woman in a bedroom". Lamsa makes ads for Algerian shops, so people are always
+// shown fully and modestly dressed. Customers do not see this line and cannot remove it.
+const MODEST_PEOPLE =
+  ' If any person appears in the image, they are fully clothed in modest, everyday or professional ' +
+  'clothing that covers the chest, stomach and upper legs: no lingerie, underwear, sleepwear, swimwear ' +
+  'or revealing outfits, and no suggestive poses. Keep the image family-friendly.';
+
+function withModesty(prompt) {
+  return String(prompt || '') + MODEST_PEOPLE;
+}
+
 async function callImageApi(env, images, prompt, sizeValue, n) {
+  prompt = withModesty(prompt);
   return withImageServices(env, (svc) => editWithService(env, svc, images, prompt, sizeValue, n));
 }
 
@@ -488,6 +502,7 @@ async function readImages(res, env, kind, svc) {
 
 // Creates pictures from words only (no photo).
 async function callTextImageApi(env, prompt, sizeValue, n) {
+  prompt = withModesty(prompt);
   return withImageServices(env, async (svc) => {
     let res;
     try {
