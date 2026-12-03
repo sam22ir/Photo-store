@@ -794,3 +794,5 @@ input[type="color"] { width: 52px; height: 44px; border: 1px solid var(--border)
 .idea-thumb-icon { background: var(--tint); }
 @media (prefers-reduced-motion: reduce) { .idea-thumb, .idea-tick { transition: none; } }
 .adv-more .idea-row { margin-inline: 0; padding-inline: 0 28px; }
+.btn-delete { color: #B42318; min-width: 44px; padding-inline: 10px; }
+.btn-delete:hover { border-color: #B42318; background: #FEF3F2; }
