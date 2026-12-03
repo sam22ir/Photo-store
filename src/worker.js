@@ -905,13 +905,19 @@ async function deleteGeneration(request, env, id) {
   if (!gen) fail(404, 'Picture not found.');
   await env.DB.prepare('DELETE FROM generations WHERE id = ? AND user_id = ?').bind(id, user.id).run();
 
+  // The picture is gone from the account at this point. Removing its files is best effort: a
+  // failure is logged for the admin page and does not turn the delete into an error.
   const keys = new Set([gen.output_key, gen.input_key, ...String(gen.source_key || '').split(',')].filter(Boolean));
   for (const key of keys) {
-    const stillUsed = await env.DB.prepare(
-      `SELECT 1 FROM generations WHERE user_id = ?
-         AND (input_key = ? OR output_key = ? OR ',' || source_key || ',' LIKE ?) LIMIT 1`
-    ).bind(user.id, key, key, `%,${key},%`).first();
-    if (!stillUsed) await env.BUCKET.delete(key);
+    try {
+      const stillUsed = await env.DB.prepare(
+        `SELECT 1 FROM generations WHERE user_id = ?
+           AND (input_key = ? OR output_key = ? OR instr(',' || IFNULL(source_key, '') || ',', ?) > 0) LIMIT 1`
+      ).bind(user.id, key, key, `,${key},`).first();
+      if (!stillUsed) await env.BUCKET.delete(key);
+    } catch (err) {
+      await logError(env, 'delete_file', 0, `${key}: ${err && err.message ? err.message : err}`);
+    }
   }
   return json({ ok: true });
 }
