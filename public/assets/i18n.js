@@ -513,6 +513,10 @@
     }
   };
 
+  // Darija: a playful Algerian version of the landing page's headlines and buttons. Every other text
+  // falls back to Arabic, and the rest of the site treats it as Arabic (i18n.lang is 'ar').
+  D.dz = D.dz || {};
+
   // First visit: use the phone's language (Arabic or French) if we have it; later visits keep the choice.
   function phoneLang() {
     const list = (navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || 'en']);
@@ -527,20 +531,21 @@
   if (!lang || !D[lang]) lang = phoneLang();
 
   function t(key) {
-    return (D[lang] && D[lang][key]) || D.en[key] || key;
+    return (D[lang] && D[lang][key]) || (lang === 'dz' && D.ar[key]) || D.en[key] || key;
   }
+  const baseLang = () => (lang === 'dz' ? 'ar' : lang);
 
   function apply() {
     // Pages marked data-fixed-lang (the English-only admin page) keep their own language and direction.
     if (!document.documentElement.hasAttribute('data-fixed-lang')) {
-      document.documentElement.lang = lang;
-      document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
+      document.documentElement.lang = baseLang();
+      document.documentElement.dir = baseLang() === 'ar' ? 'rtl' : 'ltr';
     }
     document.querySelectorAll('[data-i18n]').forEach((el) => { el.textContent = t(el.dataset.i18n); });
     document.querySelectorAll('[data-i18n-ph]').forEach((el) => { el.placeholder = t(el.dataset.i18nPh); });
     const sel = document.getElementById('langSel');
-    if (sel) sel.value = lang;
-    document.dispatchEvent(new CustomEvent('i18n:change', { detail: { lang } }));
+    if (sel) sel.value = sel.querySelector(`option[value="${lang}"]`) ? lang : baseLang();
+    document.dispatchEvent(new CustomEvent('i18n:change', { detail: { lang: baseLang(), choice: lang } }));
   }
 
   function setLang(next) {
@@ -554,7 +559,10 @@
     t,
     apply,
     setLang,
-    get lang() { return lang; },
+    get lang() { return baseLang(); },
+    get choice() { return lang; },
+    // Adds translations from another file (the landing page keeps its own).
+    add(more) { for (const k of Object.keys(more)) Object.assign(D[k] || (D[k] = {}), more[k]); },
   };
 
   document.addEventListener('DOMContentLoaded', () => {

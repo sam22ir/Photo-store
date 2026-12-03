@@ -220,11 +220,12 @@ async function signup(request, env) {
   }
 
   const token = await createSession(env, row.id);
-  return json(
-    { name, email, credits, is_admin: !!isAdmin, free_credits_capped: freeCredits > 0 && !gotFree },
+  const claimed = await claimTry(request, env, row.id);
+  return withTryCleared(request, json(
+    { name, email, credits, is_admin: !!isAdmin, free_credits_capped: freeCredits > 0 && !gotFree, try_claimed: claimed },
     201,
     { 'Set-Cookie': sessionCookie(token, SESSION_MS / 1000) }
-  );
+  ));
 }
 
 async function login(request, env) {
@@ -242,11 +243,12 @@ async function login(request, env) {
   if (!user || !safeEqual(hash, user.pass_hash)) fail(401, 'Wrong email or password.');
 
   const token = await createSession(env, user.id);
-  return json(
-    { name: user.name, email: user.email, credits: user.credits, is_admin: !!user.is_admin },
+  const claimed = await claimTry(request, env, user.id);
+  return withTryCleared(request, json(
+    { name: user.name, email: user.email, credits: user.credits, is_admin: !!user.is_admin, try_claimed: claimed },
     200,
     { 'Set-Cookie': sessionCookie(token, SESSION_MS / 1000) }
-  );
+  ));
 }
 
 async function logout(request, env) {
@@ -1703,7 +1705,161 @@ async function adminErrors(request, env, url) {
 
 // ---------- Router ----------
 
+// ---------- Try before signing up (landing page) ----------
+// A visitor without an account can make ONE product picture. They see it only with a "Lamsa Studio" watermark;
+// when they sign up (or log in) from the same browser, the clean picture is moved into their pictures.
+// Limits: TRY_PER_IP tries per IP per day (default 1) and TRY_DAILY tries in total per day (default 20).
+// TRY_ENABLED = "0" pauses it. The Turnstile check applies when it is set up for signup.
+const TRY_SCENES = {
+  studio: 'Place the product alone on a clean white seamless studio background with a soft natural shadow, bright even light. Sharp professional e-commerce product photo.',
+  marble: 'Place the product on polished white marble with soft morning window light and a few fresh green leaves. Elegant, bright, premium product photo.',
+  outdoor: 'Place the product outdoors on a natural stone in warm golden-hour sunlight, with soft blurred greenery behind. Fresh lifestyle product photo.',
+};
+const TRY_KEEP_MS = 3 * 24 * 3600 * 1000;
+const tryCookie = (id, maxAge) => `try=${id}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${maxAge}`;
+
+async function createTry(request, env) {
+  if (env.TRY_ENABLED === '0') fail(403, 'The free try is paused right now. Sign up to get your free pictures.');
+  if (await currentUser(request, env)) fail(400, 'You already have an account. Open your studio to make pictures.');
+  const form = await request.formData();
+  const file = form.get('image');
+  const scene = String(form.get('scene') || 'studio');
+  if (!(file instanceof File) || file.size === 0) fail(400, 'Choose a photo of your product.');
+  if (!IMAGE_TYPES.includes(file.type)) fail(400, 'Use a JPG, PNG or WebP image.');
+  if (file.size > MAX_BYTES) fail(413, 'The image must be 8 MB or smaller.');
+  if (!Object.prototype.hasOwnProperty.call(TRY_SCENES, scene)) fail(400, 'Please choose a scene.');
+
+  const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
+  await checkTurnstile(env, form.get('turnstile'), ip);
+
+  // Reserve the try in one statement, so parallel requests cannot pass the limits.
+  const perIp = parseInt(env.TRY_PER_IP || '1', 10);
+  const daily = parseInt(env.TRY_DAILY || '20', 10);
+  const now = Date.now();
+  const dayAgo = now - 24 * 3600 * 1000;
+  const id = crypto.randomUUID();
+  const row = await env.DB.prepare(
+    `INSERT INTO tries (id, ip, status, scene, created_at)
+     SELECT ?, ?, 'pending', ?, ?
+      WHERE (SELECT COUNT(*) FROM tries WHERE ip = ? AND created_at > ?) < ?
+        AND (SELECT COUNT(*) FROM tries WHERE created_at > ?) < ?
+     RETURNING id`
+  )
+    .bind(id, ip, scene, now, ip, dayAgo, perIp, dayAgo, daily)
+    .first();
+  if (!row) {
+    const mine = await env.DB.prepare('SELECT COUNT(*) AS n FROM tries WHERE ip = ? AND created_at > ?').bind(ip, dayAgo).first();
+    if (mine && mine.n >= perIp) fail(429, 'You already used your free try today. Sign up to get 3 free pictures.');
+    fail(429, 'Today’s free tries are all used. Sign up to get 3 free pictures.');
+  }
+
+  const inputKey = `inputs/${id}`;
+  const outputKey = `outputs/${id}.png`;
+  const prompt = KEEP_PRODUCT + TRY_SCENES[scene];
+  try {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    await env.BUCKET.put(inputKey, bytes, { httpMetadata: { contentType: file.type } });
+    const [out] = await callImageApi(env, [{ key: inputKey, bytes, type: file.type, name: file.name || 'product.png' }], prompt, '1024x1024', 1);
+    await env.BUCKET.put(outputKey, out, { httpMetadata: { contentType: 'image/png' } });
+    await env.DB.prepare("UPDATE tries SET status = 'done', input_key = ?, output_key = ?, prompt = ? WHERE id = ?")
+      .bind(inputKey, outputKey, prompt, id)
+      .run();
+  } catch (err) {
+    // Nothing was made: give the try back.
+    await env.DB.prepare('DELETE FROM tries WHERE id = ?').bind(id).run();
+    await env.BUCKET.delete([inputKey, outputKey]);
+    throw err;
+  }
+  return json({ id, preview_url: `/api/try/${id}/preview` }, 201, { 'Set-Cookie': tryCookie(id, TRY_KEEP_MS / 1000) });
+}
+
+// The watermarked preview. Only the browser that made the try (its cookie) may see it.
+async function tryPreview(request, env, id) {
+  if (getCookie(request, 'try') !== id) fail(404, 'Not found.');
+  const t = await env.DB.prepare("SELECT output_key FROM tries WHERE id = ? AND status = 'done' AND claimed_by IS NULL").bind(id).first();
+  if (!t) fail(404, 'Not found.');
+  const headers = { 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=86400', 'X-Content-Type-Options': 'nosniff' };
+  const cacheKey = `trypreviews/${id}.jpg`;
+  const saved = await env.BUCKET.get(cacheKey);
+  if (saved) return new Response(saved.body, { headers });
+  const original = await env.BUCKET.get(t.output_key);
+  if (!original || !env.IMAGES || !env.ASSETS) fail(503, 'The preview is not available right now. Sign up to see your picture.');
+  let bytes;
+  try {
+    bytes = await watermark(env, request, original.body);
+  } catch (err) {
+    await logError(env, 'try_preview', 0, `Watermark of ${id} failed: ${err && err.message}`);
+    fail(503, 'The preview is not available right now. Sign up to see your picture.');
+  }
+  await env.BUCKET.put(cacheKey, bytes, { httpMetadata: { contentType: 'image/jpeg' } });
+  return new Response(bytes, { headers });
+}
+
+// Draws the tiled "Lamsa Studio" mark over a picture. Makes the same picture without the mark too and
+// refuses if both come out the same, so a clean picture is never sent if drawing is not available.
+async function watermark(env, request, body) {
+  const [a, b] = body.tee();
+  const wm = await env.ASSETS.fetch(new Request(new URL('/assets/wm.png', request.url)));
+  if (!wm.ok) throw new Error('watermark tile missing');
+  const marked = await (await env.IMAGES.input(a)
+    .transform({ width: 768, fit: 'scale-down' })
+    .draw(env.IMAGES.input(wm.body), { opacity: 1, repeat: true })
+    .output({ format: 'image/jpeg', quality: 78 })).response().arrayBuffer();
+  const plain = await (await env.IMAGES.input(b)
+    .transform({ width: 768, fit: 'scale-down' })
+    .output({ format: 'image/jpeg', quality: 78 })).response().arrayBuffer();
+  const x = new Uint8Array(marked), y = new Uint8Array(plain);
+  let same = x.length === y.length;
+  for (let i = 0; same && i < x.length; i += 97) if (x[i] !== y[i]) same = false;
+  if (same) throw new Error('the watermark was not drawn');
+  return marked;
+}
+
+// On signup or login, the picture from this browser's free try becomes one of the customer's pictures.
+async function claimTry(request, env, userId) {
+  const id = getCookie(request, 'try');
+  if (!id || !/^[A-Za-z0-9-]+$/.test(id)) return false;
+  const t = await env.DB.prepare(
+    "UPDATE tries SET claimed_by = ? WHERE id = ? AND status = 'done' AND claimed_by IS NULL AND created_at > ? RETURNING *"
+  )
+    .bind(userId, id, Date.now() - TRY_KEEP_MS)
+    .first();
+  if (!t) return false;
+  await env.DB.prepare(
+    `INSERT INTO generations (id, user_id, batch_id, parent_id, kind, free_retry, style, size,
+       input_key, source_key, logo_key, output_key, prompt, status, created_at)
+     VALUES (?, ?, ?, NULL, 'new', 0, 'template', 'square', ?, ?, NULL, ?, ?, 'done', ?)`
+  )
+    .bind(t.id, userId, t.id, t.input_key, t.input_key, t.output_key, t.prompt, Date.now())
+    .run();
+  await env.BUCKET.delete(`trypreviews/${t.id}.jpg`);
+  return true;
+}
+
+function withTryCleared(request, response) {
+  if (getCookie(request, 'try')) response.headers.append('Set-Cookie', tryCookie('', 0));
+  return response;
+}
+
+// Live counter on the landing page: pictures customers made in the last 7 days (admin tests not counted).
+async function publicStats(request, env) {
+  const row = await env.DB.prepare(
+    `SELECT COUNT(*) AS n FROM generations g JOIN users u ON u.id = g.user_id
+      WHERE g.status = 'done' AND u.is_admin = 0 AND g.created_at > ?`
+  )
+    .bind(Date.now() - 7 * 24 * 3600 * 1000)
+    .first();
+  return json({ week: (row && row.n) || 0, show_from: parseInt(env.COUNTER_MIN || '100', 10) }, 200, { 'Cache-Control': 'public, max-age=600' });
+}
+
 const routes = [
+  { method: 'POST', path: /^\/api\/try$/, handler: (req, env) => createTry(req, env) },
+  {
+    method: 'GET',
+    path: /^\/api\/try\/([A-Za-z0-9-]+)\/preview$/,
+    handler: (req, env, url, match) => tryPreview(req, env, match[1]),
+  },
+  { method: 'GET', path: /^\/api\/public-stats$/, handler: (req, env) => publicStats(req, env) },
   { method: 'POST', path: /^\/api\/signup$/, handler: (req, env) => signup(req, env) },
   { method: 'POST', path: /^\/api\/login$/, handler: (req, env) => login(req, env) },
   { method: 'POST', path: /^\/api\/logout$/, handler: (req, env) => logout(req, env) },
@@ -1783,6 +1939,15 @@ const routes = [
     handler: (req, env, url, match) => adminDeletePicture(req, env, match[1]),
   },
   {
+    method: 'GET',
+    path: /^\/api\/admin\/watermark-test$/,
+    handler: async (req, env) => {
+      await requireAdmin(req, env);
+      const pic = await env.ASSETS.fetch(new Request(new URL('/assets/cats/c-bag-studio.webp', req.url)));
+      return new Response(await watermark(env, req, pic.body), { headers: { 'Content-Type': 'image/jpeg', 'Cache-Control': 'no-store' } });
+    },
+  },
+  {
     method: 'POST',
     path: /^\/api\/admin\/sweep-files$/,
     handler: async (req, env) => { await requireAdmin(req, env); return json({ removed: await sweepOrphanFiles(env) }); },
@@ -1796,8 +1961,9 @@ const routes = [
 // hour are touched, so a picture that is still being made is never affected.
 async function sweepOrphanFiles(env) {
   const rows = await env.DB.prepare('SELECT input_key, output_key, source_key FROM generations').all();
+  const tries = await env.DB.prepare('SELECT input_key, output_key, NULL AS source_key FROM tries WHERE claimed_by IS NULL').all();
   const used = new Set();
-  for (const r of rows.results || []) {
+  for (const r of [...(rows.results || []), ...(tries.results || [])]) {
     for (const k of [r.input_key, r.output_key, ...String(r.source_key || '').split(',')]) if (k) used.add(k);
   }
   const cutoff = Date.now() - 3600 * 1000;
@@ -1818,6 +1984,15 @@ async function sweepOrphanFiles(env) {
 }
 
 async function cleanup(env) {
+  try {
+    const old = await env.DB.prepare('SELECT id, input_key, output_key FROM tries WHERE claimed_by IS NULL AND created_at < ?')
+      .bind(Date.now() - TRY_KEEP_MS).all();
+    for (const t of old.results || []) {
+      await env.BUCKET.delete([t.input_key, t.output_key, `trypreviews/${t.id}.jpg`].filter(Boolean));
+    }
+    // Claimed rows stay a while so the per-IP limit still counts them; all rows go after 3 days.
+    await env.DB.prepare('DELETE FROM tries WHERE created_at < ?').bind(Date.now() - TRY_KEEP_MS).run();
+  } catch (err) { await logError(env, 'try_cleanup', 0, String(err && err.message || err)); }
   try { await sweepOrphanFiles(env); } catch (err) { await logError(env, 'file_sweep', 0, String(err && err.message || err)); }
   const now = Date.now();
   await env.DB.batch([

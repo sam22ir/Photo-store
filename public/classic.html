@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta name="robots" content="noindex">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lamsa Studio - Any picture you can imagine</title>
+<meta name="description" content="Turn product photos into ads that sell, or describe anything and get a picture in about a minute. Two studios, one account.">
+<meta name="theme-color" content="#0B6B52">
+<link rel="icon" href="/favicon.ico" sizes="48x48">
+<link rel="icon" href="/assets/icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/assets/icons/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Lamsa Studio">
+<meta property="og:title" content="Lamsa Studio - Any picture you can imagine">
+<meta property="og:description" content="Turn product photos into ads that sell, or describe anything and get a picture in about a minute. 3 free pictures to start.">
+<meta property="og:url" content="https://lamsa-studio.nafaa-store.workers.dev/">
+<meta property="og:image" content="https://lamsa-studio.nafaa-store.workers.dev/assets/og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Lamsa Studio: a watercolor cabin, a jazz poster, a 3D coffee cup and an anime scene made with Lamsa">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://lamsa-studio.nafaa-store.workers.dev/assets/og.jpg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;700&display=swap" media="print" onload="this.media='all'">
+<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;700&display=swap"></noscript>
+<link rel="stylesheet" href="assets/fonts.css">
+<link rel="stylesheet" href="assets/style.css">
+<link rel="stylesheet" href="assets/landing-classic.css">
+</head>
+<body class="lp has-name">
+
+<a class="sr-only lp-skip" href="#main">Skip to content</a>
+
+<header class="site-header">
+  <div class="wrap nav">
+    <a class="logo" href="index.html" aria-label="Lamsa Studio home" id="top">
+      <span class="logo-mark" aria-hidden="true"></span><span class="lp-logo-word">Lamsa Studio</span>
+    </a>
+    <nav class="nav-links lp-links" aria-label="Main">
+      <a href="#studios" data-i18n="l2_studios_eyebrow">Two studios</a>
+      <a href="#examples" data-i18n="l2_nav_examples">Examples</a>
+      <a href="#how" data-i18n="nav_how">How it works</a>
+      <a href="#pricing" data-i18n="nav_pricing">Pricing</a>
+      <a href="#faq" data-i18n="nav_faq">FAQ</a>
+    </nav>
+    <div class="nav-right">
+      <select id="langSel" class="lang" aria-label="Language">
+        <option value="en">EN</option>
+        <option value="fr">FR</option>
+        <option value="ar">ع</option>
+      </select>
+      <a class="btn btn-ghost btn-sm" href="login.html" data-i18n="login" id="navAuth">Log in</a>
+      <a class="btn btn-primary btn-sm" href="login.html?mode=signup" data-i18n="lp_start" id="navStart">Start free</a>
+    </div>
+  </div>
+</header>
+
+<main id="main">
+  <!-- HERO: the studio itself, working -->
+  <section class="lp-hero" data-enter>
+    <div class="wrap lp-hero-in">
+      <div class="lp-hero-copy">
+        <a class="badge lp-badge" href="#studios"><span data-i18n="l2_badge">New: a studio for everyone, not just shops</span> <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
+        <h1 data-i18n="l2_hero_title">Any picture you can imagine, made from your phone</h1>
+        <p class="lead" data-i18n="l2_hero_sub">Turn product photos into ads that sell, or describe anything and watch it appear. Two studios, one account.</p>
+        <div class="cta-row">
+          <a class="btn btn-primary lp-btn-lg" href="login.html?mode=signup" data-i18n="hero_try" data-cta>Try 3 pictures free</a>
+          <a class="btn btn-ghost lp-btn-lg" href="#examples" data-i18n="hero_examples">See examples</a>
+        </div>
+        <p class="hint lp-fine" data-i18n="l2_fine">3 free pictures to start. No card needed.</p>
+      </div>
+
+      <div class="lp-frame" aria-hidden="true">
+        <div class="lp-frame-top">
+          <span class="logo-mark"></span>
+          <span class="credit-pill lp-frame-credits">3 <span data-i18n="lp_mock_credits">credits</span></span>
+        </div>
+        <p class="lp-frame-hello" data-i18n="lp_mock_hello">What picture do you want today?</p>
+        <div class="lp-frame-box">
+          <p class="lp-frame-typing"><span id="typing"></span><span class="lp-caret"></span></p>
+          <div class="lp-frame-tools">
+            <span class="lp-tool"><svg viewBox="0 0 24 24" width="18" height="18"><path d="M4 8h3l2-3h6l2 3h3v11H4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="12" cy="13" r="3.2" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></span>
+            <span class="lp-tool"><svg viewBox="0 0 24 24" width="18" height="18"><rect x="3" y="4" width="18" height="16" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M3 16l5-5 4 4 3-3 6 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg></span>
+            <span class="lp-send"><svg viewBox="0 0 24 24" width="18" height="18"><path d="M12 19V5M6 11l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+          </div>
+        </div>
+        <div class="lp-chips" id="mockChips"></div>
+        <div class="lp-frame-results">
+          <img src="assets/ideas/b-marble.webp" alt="" width="240" height="240">
+          <img src="assets/ideas/b-ramadan.webp" alt="" width="240" height="240">
+          <img src="assets/ideas/b-sale.webp" alt="" width="240" height="240">
+          <img src="assets/ideas/b-hand.webp" alt="" width="240" height="240">
+        </div>
+      </div>
+    </div>
+    <div class="wrap lp-share">
+      <span data-i18n="l2_share_to">Share straight to</span>
+      <ul><li>Instagram</li><li>Facebook</li><li>TikTok</li><li>WhatsApp</li><li>Pinterest</li></ul>
+    </div>
+  </section>
+
+  <!-- TWO STUDIOS -->
+  <section class="section alt" id="studios">
+    <div class="wrap">
+      <div class="section-head">
+        <p class="lp-eyebrow" data-i18n="l2_studios_eyebrow">Two studios</p>
+        <h2 data-i18n="l2_studios_title">Pick the studio that fits you</h2>
+        <p data-i18n="l2_studios_sub">Choose when you sign up. Switch any time from the menu.</p>
+      </div>
+      <div class="lp-studios">
+        <article class="card lp-studio">
+          <div class="lp-studio-art lp-biz" aria-hidden="true">
+            <img src="assets/showcase/b-perfume-before-sm.webp" alt="" loading="lazy" width="400" height="400">
+            <span class="lp-biz-arrow"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+            <img src="assets/showcase/b-perfume-after-sm.webp" alt="" loading="lazy" width="400" height="400">
+          </div>
+          <h3 data-i18n="l2_biz_title">For your business</h3>
+          <p data-i18n="l2_biz_text">Snap your product on any table. Get studio photos, ads and posts, with the product kept exactly as it is.</p>
+          <ul class="lp-checks">
+            <li data-i18n="l2_biz_1">Your product stays the same: shape, colors, label</li>
+            <li data-i18n="l2_biz_2">Ready ideas: studio, luxury, sale posters, seasonal offers</li>
+            <li data-i18n="l2_biz_3">Your logo and brand colors on every picture</li>
+          </ul>
+          <a class="btn btn-ghost" href="login.html?mode=signup" data-i18n="l2_biz_cta" data-cta>Start as a business</a>
+        </article>
+        <article class="card lp-studio">
+          <div class="lp-studio-art"><img src="assets/showcase/p-fantasy.webp" alt="" loading="lazy" width="720" height="480"></div>
+          <h3 data-i18n="l2_me_title">Just for you</h3>
+          <p data-i18n="l2_me_text">Type an idea in any language. Art, portraits, posters, stickers, or a new look for your own photos.</p>
+          <ul class="lp-checks">
+            <li data-i18n="l2_me_1">Any style: photo, watercolor, anime, 3D, pixel art</li>
+            <li data-i18n="l2_me_2">Add up to 4 of your own photos to edit or combine</li>
+            <li data-i18n="l2_me_3">Posters and cards with your text written in</li>
+          </ul>
+          <a class="btn btn-primary" href="login.html?mode=signup" data-i18n="l2_me_cta" data-cta>Start creating</a>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- BUSINESS: product stays the same -->
+  <section class="section">
+    <div class="wrap lp-split">
+      <div class="lp-demo">
+        <div class="lp-demo-head">
+          <span data-i18n="lp_demo_title">Before and after</span>
+          <span class="hint" data-i18n="lp_demo_hint">Drag the line</span>
+        </div>
+        <div id="demoCompare"></div>
+      </div>
+      <div>
+        <p class="lp-eyebrow" data-i18n="l2_biz_eyebrow">For businesses</p>
+        <h2 data-i18n="lp_why_title">Your product stays exactly the same</h2>
+        <p data-i18n="lp_why_text">Only the scene around it changes. Same shape, same colors, same label, so customers get what they see.</p>
+        <ul class="lp-checks">
+          <li data-i18n="lp_c1">Up to 4 versions at once, keep the best</li>
+          <li data-i18n="lp_c2">Your logo and colors with the brand kit</li>
+          <li data-i18n="lp_c3">5 free retries every 12 hours</li>
+        </ul>
+        <a class="btn btn-primary" href="login.html?mode=signup" data-i18n="l2_biz_cta" data-cta>Start as a business</a>
+      </div>
+    </div>
+  </section>
+
+  <!-- EXAMPLES -->
+  <section class="section alt" id="examples">
+    <div class="wrap">
+      <div class="section-head">
+        <p class="lp-eyebrow" data-i18n="l2_ex_eyebrow">Examples</p>
+        <h2 data-i18n="l2_ex_title">Made with Lamsa, from one line of text</h2>
+        <p data-i18n="l2_ex_sub">Each picture came from one prompt, shortened under it. No editing afterwards.</p>
+      </div>
+      <div class="lp-ex">
+        <figure><img src="assets/showcase/p-watercolor.webp" alt="" loading="lazy" width="720" height="1080"><figcaption data-i18n="l2_ex_1"></figcaption></figure>
+        <figure><img src="assets/showcase/p-icon.webp" alt="" loading="lazy" width="720" height="720"><figcaption data-i18n="l2_ex_4"></figcaption></figure>
+        <figure><img src="assets/showcase/p-portrait.webp" alt="" loading="lazy" width="720" height="1080"><figcaption data-i18n="l2_ex_2"></figcaption></figure>
+        <figure><img src="assets/showcase/p-anime.webp" alt="" loading="lazy" width="720" height="720"><figcaption data-i18n="l2_ex_6"></figcaption></figure>
+        <figure><img src="assets/showcase/p-poster.webp" alt="" loading="lazy" width="720" height="1080"><figcaption data-i18n="l2_ex_3"></figcaption></figure>
+        <figure><img src="assets/showcase/p-fantasy.webp" alt="" loading="lazy" width="720" height="480"><figcaption data-i18n="l2_ex_5"></figcaption></figure>
+      </div>
+    </div>
+  </section>
+
+  <!-- HOW IT WORKS -->
+  <section class="section" id="how">
+    <div class="wrap">
+      <div class="section-head">
+        <p class="lp-eyebrow" data-i18n="nav_how">How it works</p>
+        <h2 data-i18n="steps_title">Three steps. One minute.</h2>
+      </div>
+      <ol class="lp-steps">
+        <li class="card">
+          <span class="step-num">1</span>
+          <h3 data-i18n="l2_s1_t">Choose your studio</h3>
+          <p data-i18n="l2_s1_d">Business for product photos, or personal for anything else.</p>
+          <div class="s-art s-art-1" aria-hidden="true">
+            <span class="s-pick"><span data-i18n="l2_biz_title">For your business</span></span>
+            <span class="s-pick on"><span data-i18n="l2_me_title">Just for you</span></span>
+          </div>
+        </li>
+        <li class="card">
+          <span class="step-num">2</span>
+          <h3 data-i18n="l2_s2_t">Describe it, or add a photo</h3>
+          <p data-i18n="l2_s2_d">Write in Arabic, French, English or any language, or tap a ready idea.</p>
+          <div class="s-art s-art-2" aria-hidden="true">
+            <p class="s-prompt" data-i18n="l2_ex_3">A bold poster for a summer jazz night with a big JAZZ NIGHT title</p>
+            <span class="s-send"><svg viewBox="0 0 24 24" width="16" height="16"><path d="M12 19V5M6 11l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+          </div>
+        </li>
+        <li class="card">
+          <span class="step-num">3</span>
+          <h3 data-i18n="l2_s3_t">Share it anywhere</h3>
+          <p data-i18n="l2_s3_d">Pick the best version and share it to WhatsApp, Instagram or TikTok in one tap.</p>
+          <div class="s-art s-art-3" aria-hidden="true">
+            <img src="assets/showcase/p-poster.webp" alt="" loading="lazy" width="360" height="540">
+            <div class="s-share"><span>WhatsApp</span><span>Instagram</span><span>TikTok</span></div>
+          </div>
+        </li>
+      </ol>
+      <dl class="lp-facts">
+        <div><dt data-i18n="lp_f1_v">~1 min</dt><dd data-i18n="lp_f1_l">For each picture</dd></div>
+        <div><dt data-i18n="lp_f2_v">3</dt><dd data-i18n="lp_f2_l">Free pictures to start</dd></div>
+        <div><dt data-i18n="lp_f3_v">~23 DZD</dt><dd data-i18n="lp_f3_l">Per picture, in the Pro pack</dd></div>
+      </dl>
+    </div>
+  </section>
+
+  <!-- PRICING -->
+  <section class="section alt" id="pricing">
+    <div class="wrap">
+      <div class="section-head">
+        <p class="lp-eyebrow" data-i18n="nav_pricing">Pricing</p>
+        <h2 data-i18n="pricing_title">Credit packs</h2>
+        <p data-i18n="pricing_sub">One credit makes one picture. Pay once, use them when you need them.</p>
+      </div>
+      <div class="lp-packs">
+        <div class="card lp-pack">
+          <h3>Starter</h3>
+          <p class="price">350 <small>DZD</small></p>
+          <p class="lp-pk-c">10 <span data-i18n="pk_credits">credits</span></p>
+          <p class="hint lp-pk-each">35 <span data-i18n="pk_each">DZD a picture</span></p>
+          <a class="btn btn-ghost" href="buy.html?pack=starter" data-i18n="pk_choose">Choose this pack</a>
+        </div>
+        <div class="card lp-pack pack-featured">
+          <span class="tag" data-i18n="most_popular">Most popular</span>
+          <h3>Shop</h3>
+          <p class="price">900 <small>DZD</small></p>
+          <p class="lp-pk-c">35 <span data-i18n="pk_credits">credits</span></p>
+          <p class="hint lp-pk-each">~26 <span data-i18n="pk_each">DZD a picture</span></p>
+          <a class="btn btn-primary" href="buy.html?pack=shop" data-i18n="pk_choose">Choose this pack</a>
+        </div>
+        <div class="card lp-pack">
+          <h3>Pro</h3>
+          <p class="price">2,800 <small>DZD</small></p>
+          <p class="lp-pk-c">120 <span data-i18n="pk_credits">credits</span></p>
+          <p class="hint lp-pk-each">~23 <span data-i18n="pk_each">DZD a picture</span></p>
+          <a class="btn btn-ghost" href="buy.html?pack=pro" data-i18n="pk_choose">Choose this pack</a>
+        </div>
+      </div>
+      <p class="hint lp-pay"><strong data-i18n="pay_title">How to pay</strong> <span data-i18n="l2_pay_note">Payment by EDAHABIA or CIB card (Algeria) through Chargily. International cards are coming soon.</span></p>
+    </div>
+  </section>
+
+  <!-- FAQ -->
+  <section class="section" id="faq">
+    <div class="wrap lp-narrow">
+      <h2 data-i18n="faq_title">Questions</h2>
+      <details><summary data-i18n="faq1_q">Does the AI change my product?</summary><p data-i18n="faq1_a"></p></details>
+      <details><summary data-i18n="l2_faq_me_q">What can I make in the personal studio?</summary><p data-i18n="l2_faq_me_a"></p></details>
+      <details><summary data-i18n="l2_faq_no_q">Is there anything I cannot make?</summary><p data-i18n="l2_faq_no_a"></p></details>
+      <details><summary data-i18n="faq2_q">Do I get free pictures?</summary><p data-i18n="faq2_a"></p></details>
+      <details><summary data-i18n="faq3_q">What if a picture fails?</summary><p data-i18n="faq3_a"></p></details>
+      <details><summary data-i18n="faq4_q">How do I pay?</summary><p data-i18n="faq4_a"></p></details>
+    </div>
+  </section>
+
+  <!-- FINAL CALL -->
+  <section class="lp-final">
+    <div class="wrap lp-final-in">
+      <h2 data-i18n="l2_final_title">Make your next picture today.</h2>
+      <a class="btn btn-primary lp-btn-lg" href="login.html?mode=signup" data-i18n="final_btn" data-cta>Start with 3 free pictures</a>
+    </div>
+  </section>
+</main>
+
+<footer class="foot">
+  <div class="wrap foot-in">
+    <div class="foot-brand">
+      <a class="logo" href="#top"><span class="logo-mark" aria-hidden="true"></span><span class="logo-word">Lamsa Studio</span></a>
+      <p data-i18n="footer_text">© 2026 Lamsa Studio · Tebessa, Algeria</p>
+    </div>
+    <div class="foot-col" data-contact-group>
+      <p class="foot-h" data-i18n="ft_contact">Contact us</p>
+      <a class="foot-link" data-contact="whatsapp" href="#" target="_blank" rel="noopener" hidden>
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 3a9 9 0 0 0-7.8 13.5L3 21l4.6-1.2A9 9 0 1 0 12 3z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M8.8 8.4c.2-.5.5-.5.8-.5h.5c.2 0 .4.1.5.4l.7 1.6c.1.2 0 .5-.1.6l-.5.6c-.1.2-.1.4 0 .5.6 1 1.4 1.8 2.4 2.3.2.1.4.1.5 0l.6-.7c.2-.2.4-.2.6-.1l1.6.8c.2.1.3.3.3.5 0 .9-.7 1.7-1.6 1.8-1 .1-2.6-.3-4.3-1.9-1.9-1.8-2.4-3.6-2.1-4.5z" fill="currentColor"/></svg>
+        <span>WhatsApp</span> <span class="foot-val" data-contact-value></span>
+      </a>
+      <a class="foot-link" data-contact="email" href="#" hidden>
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M4 7l8 6 8-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+        <span class="foot-val" data-contact-value></span>
+      </a>
+    </div>
+    <div class="foot-col">
+      <p class="foot-h" data-i18n="ft_legal">Legal</p>
+      <a class="foot-link" href="terms.html" data-i18n="ft_terms">Terms of use</a>
+      <a class="foot-link" href="privacy.html" data-i18n="ft_privacy">Privacy policy</a>
+    </div>
+  </div>
+</footer>
+
+<script src="assets/i18n.js"></script>
+<script src="assets/contact.js"></script>
+<script src="assets/templates.js"></script>
+<script src="assets/compare.js"></script>
+<script>
+  (function () {
+    const t = (k) => window.i18n.t(k);
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const TPL_ART = {
+      studio: ['#F4F4F2', '#2E6B57'], luxury: ['#17181C', '#D9B566'], outdoor: ['#7FAE6A', '#FFFFFF'], ad: ['#F2B544', '#FFFFFF'],
+      marble: ['#ECEAE6', '#FFFFFF'], hand: ['#C9A98A', '#FFF7EE'], flatlay: ['#F6D9E3', '#FFFFFF'],
+      nature: ['#5E8C5A', '#F2F7EF'], food: ['#8A5A3B', '#F7E9D7'], ramadan: ['#2B2350', '#E8B94A'],
+      eid: ['#0F5C46', '#E2C46B'], sale: ['#E63946', '#FFFFFF'], tech: ['#101828', '#4FA3FF'], model: ['#D7C2B0', '#3D434B'],
+      f_watercolor: ['#CFE7F5', '#F7B2BD'], f_poster: ['#111111', '#FFD23F'], f_anime: ['#FF7EB3', '#7AD7F0'],
+    };
+    const list = window.LAMSA_TEMPLATES || [];
+
+    // Signed in? Send every call-to-action to the studio.
+    fetch('/api/me', { credentials: 'same-origin' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((user) => {
+        if (!user) return;
+        document.querySelectorAll('a[href^="login.html"]').forEach((a) => { a.href = 'app.html'; });
+        const nav = document.getElementById('navAuth');
+        nav.hidden = true;
+        const start = document.getElementById('navStart');
+        start.dataset.i18n = 'my_studio';
+        start.textContent = t('my_studio');
+      })
+      .catch(() => {});
+
+    function art(id, cls) {
+      const c = TPL_ART[id] || ['#2A2D33', '#FFFFFF'];
+      return `<span class="${cls}" style="background:${c[0]}"><i style="background:${c[1]}"></i></span>`;
+    }
+
+    function renderIdeas() {
+      const lang = window.i18n.lang;
+      const chips = document.getElementById('mockChips');
+      chips.innerHTML = '';
+      const all = list.concat(window.LAMSA_FREE_IDEAS || []);
+      ['studio', 'f_watercolor', 'f_poster', 'sale', 'f_anime'].forEach((id) => {
+        const tp = all.find((x) => x.id === id);
+        if (!tp) return;
+        const s = document.createElement('span');
+        s.className = 'lp-chip';
+        s.innerHTML = art(id, 'lp-chip-art') + '<span></span>';
+        s.lastChild.textContent = tp.name[lang] || tp.name.en;
+        chips.append(s);
+      });
+    }
+
+    // Typing demo in the hero card
+    let timer = null;
+    function startTyping() {
+      clearTimeout(timer);
+      const el = document.getElementById('typing');
+      const lines = [t('l2_type1'), t('l2_type2'), t('l2_type3')];
+      if (reduce) { el.textContent = lines[0]; return; }
+      let li = 0, ci = 0, del = false;
+      const step = () => {
+        const line = lines[li];
+        el.textContent = line.slice(0, ci);
+        if (!del && ci < line.length) { ci++; timer = setTimeout(step, 38); }
+        else if (!del) { del = true; timer = setTimeout(step, 1800); }
+        else if (ci > 0) { ci -= 2; timer = setTimeout(step, 14); }
+        else { del = false; li = (li + 1) % lines.length; timer = setTimeout(step, 300); }
+      };
+      step();
+    }
+
+    // Before / after demo: a plain phone photo and the studio picture Lamsa made from it
+    const BEFORE = 'assets/showcase/b-perfume-before.webp';
+    const AFTER = 'assets/showcase/b-perfume-after.webp';
+    function renderDemo() {
+      const box = document.getElementById('demoCompare');
+      box.innerHTML = '';
+      if (window.createCompare) box.append(window.createCompare(BEFORE, AFTER, { beforeLabel: t('cmp_before'), afterLabel: t('cmp_after') }));
+    }
+
+    document.addEventListener('i18n:change', () => { renderIdeas(); startTyping(); renderDemo(); });
+  })();
+</script>
+</body>
+</html>
