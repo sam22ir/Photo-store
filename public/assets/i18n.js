@@ -531,8 +531,11 @@
   }
 
   function apply() {
-    document.documentElement.lang = lang;
-    document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
+    // Pages marked data-fixed-lang (the English-only admin page) keep their own language and direction.
+    if (!document.documentElement.hasAttribute('data-fixed-lang')) {
+      document.documentElement.lang = lang;
+      document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
+    }
     document.querySelectorAll('[data-i18n]').forEach((el) => { el.textContent = t(el.dataset.i18n); });
     document.querySelectorAll('[data-i18n-ph]').forEach((el) => { el.placeholder = t(el.dataset.i18nPh); });
     const sel = document.getElementById('langSel');
