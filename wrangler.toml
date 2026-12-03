@@ -37,7 +37,8 @@ IMAGE_INPUT = "url"
 # Second image service (Codex Everywhere). It is used first once its key is added in Cloudflare as the
 # secret IMAGE_API_KEY_2; the service above then becomes the automatic backup. Without that key nothing changes.
 IMAGE_API_BASE_2 = "https://codex-everywhere.com/v1"
-IMAGE_MODEL_2 = "gpt-image-2"
+# gpt-image-2.6-flare: newest fast model (Nov 2026), same $0.015 a picture at Codex Everywhere as gpt-image-2.
+IMAGE_MODEL_2 = "gpt-image-2.6-flare"
 ADMIN_EMAIL = "samirsaadi610@gmail.com"
 # What one picture costs you at the image service, in US dollars. Only used for the cost estimate on the admin page.
 IMAGE_COST_USD = "0.015"
