@@ -88,6 +88,8 @@
       b.addEventListener('click', () => setCat(c, true));
       return b;
     }));
+    const on = box.querySelector('[aria-pressed="true"]');
+    if (on) box.scrollLeft += on.getBoundingClientRect().left - box.getBoundingClientRect().left - (box.clientWidth - on.offsetWidth) / 2;
   }
 
   function renderStageMeta() {
@@ -405,6 +407,7 @@
     .then((r) => (r.ok ? r.json() : null))
     .then((user) => {
       if (!user) { restoreTry(); return; }
+      document.body.classList.add('signed-in');
       document.querySelectorAll('a[href^="login.html"]').forEach((a) => { a.href = 'app.html'; });
       $('navAuth').hidden = true;
       const start = $('navStart');

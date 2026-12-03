@@ -397,3 +397,19 @@ html[lang="ar"] .lp-cbar strong { font-family: 'IBM Plex Sans Arabic', Inter, sa
 }
 .lp-noprev { display: grid; place-items: center; aspect-ratio: 1; border-radius: var(--r-sm); background: linear-gradient(135deg, var(--tint), var(--alt)); color: var(--accent); }
 .lp-noprev[hidden] { display: none; }
+
+/* Fit fixes (Dec 2026): pictures are square, so the stage stays square and nothing is cut off. */
+@media (max-width: 560px) {
+  .lp-stage { aspect-ratio: 1; }
+  .lp-studio .btn { align-self: stretch; text-align: center; }
+}
+.lp-stage img { object-fit: contain; background: var(--alt); }
+/* Header buttons never break onto two lines; when signed in on a small phone the brand name gives way. */
+.nav-right .btn { white-space: nowrap; }
+@media (max-width: 440px) { body.signed-in .lp-logo-word { display: none; } }
+/* Category chips scroll sideways: fade the edges so a half-shown chip reads as "more this way". */
+.lp-sell-chips {
+  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 14px, #000 calc(100% - 22px), transparent 100%);
+  mask-image: linear-gradient(to right, transparent 0, #000 14px, #000 calc(100% - 22px), transparent 100%);
+  padding-inline: 12px; margin-inline: -12px;
+}
