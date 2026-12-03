@@ -99,6 +99,7 @@
   const t = (k) => window.i18n.t(k);
   const msg = $('msg');
   let packs = [];
+  const PACK_NAMES = { starter: 'Starter', shop: 'Shop', pro: 'Pro' };
   let selectedPack = 'shop';
 
   function renderPacks() {
@@ -106,8 +107,8 @@
       <label class="option${p.id === 'shop' ? ' option-popular' : ''}">
         ${p.id === 'shop' ? `<span class="pack-badge">${esc(t('most_popular'))}</span>` : ''}
         <input type="radio" name="pack" value="${esc(p.id)}" ${p.id === selectedPack ? 'checked' : ''}>
-        <strong>${esc(p.credits)} ${esc(t('pk_credits'))}${p.bonus ? ` <em class="pack-free">+${esc(p.bonus)} ${esc(t('pk_free'))}</em>` : ''}</strong>
-        <span>${esc(p.dzd.toLocaleString('en-US'))} DZD · ${esc(Math.round(p.dzd / p.credits))} ${esc(t('pk_each'))}</span>
+        <span class="pk-row"><span class="pk-name">${esc(PACK_NAMES[p.id] || p.id)} · <bdi>${esc(p.credits)}</bdi> ${esc(t('pk_credits'))}</span><bdi class="pk-price">${esc(p.dzd.toLocaleString('en-US'))} DZD</bdi></span>
+        <span class="pk-sub"><bdi>~${esc(Math.round(p.dzd / p.credits))}</bdi> ${esc(t('pk_each'))}</span>
       </label>`).join('');
     updateAmount();
   }

@@ -498,7 +498,7 @@ input[type="color"] { width: 52px; height: 44px; border: 1px solid var(--border)
   .size-opt small { display: none; }
   .studio-title { font-size: 1.4rem; margin-top: 20px; }
   .credit-pill { padding: 6px 10px; }
-  .site-header .logo span:last-child { display: none; }
+  .site-header .logo span:last-child { font-size: 1rem; white-space: nowrap; }
   .upload-btns { grid-template-columns: 1fr; }
 }
 
@@ -511,7 +511,7 @@ input[type="color"] { width: 52px; height: 44px; border: 1px solid var(--border)
 /* ---------- Describe-first step ---------- */
 .step-h label { cursor: pointer; }
 .prompt-main { margin-bottom: 8px; }
-.prompt-main .prompt-box { min-height: 110px; font-size: 1rem; }
+.prompt-main .prompt-box { min-height: 88px; font-size: 1rem; }
 .ideas { margin: 4px 0 8px; display: flex; flex-direction: column; gap: 8px; }
 .idea-row {
   display: flex; gap: 8px; overflow-x: auto; padding: 2px 2px 8px; scroll-snap-type: x proximity;
@@ -798,3 +798,21 @@ input[type="color"] { width: 52px; height: 44px; border: 1px solid var(--border)
 .btn-delete:hover { border-color: #B42318; background: #FEF3F2; }
 .admin-del { color: #B42318; margin-top: 8px; align-self: flex-start; }
 .admin-del:hover { border-color: #B42318; background: #FEF3F2; }
+
+/* ---------- Picture cards: one main action, then a compact tool row ---------- */
+.gen-actions, .gen-actions.gen-actions-one { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.gen-actions.gen-actions-one > .btn { grid-column: 1 / -1; }
+.gen-tools { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr 44px; gap: 8px; }
+.gen-tools .btn { min-height: 44px; padding-inline: 8px; }
+.gen-retry { flex-direction: column; gap: 0 !important; line-height: 1.15; }
+.gen-retry small { font-size: 0.72rem; font-weight: 500; color: var(--accent); }
+.gen-retry:disabled small { color: inherit; }
+
+/* ---------- Buy page packs: name and price on one line, per-picture price under ---------- */
+.option .pk-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; width: 100%; }
+.option .pk-name { font-weight: 700; }
+.option .pk-price { font-weight: 700; font-size: 1.1rem; white-space: nowrap; }
+.option .pk-sub { display: block; color: var(--text2); font-size: 0.9rem; }
+
+/* The brand name shows on phones only where the header has room (studio and landing). */
+@media (max-width: 560px) { body:not(.has-name) .site-header .logo span:last-child { display: none; } }
