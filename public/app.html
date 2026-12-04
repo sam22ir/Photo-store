@@ -258,6 +258,9 @@
         <li data-step="save"><span class="dot" aria-hidden="true"></span><span data-i18n="prog_save">Almost done</span></li>
       </ol>
       <p class="hint" id="progTime"></p>
+      <button type="button" class="btn btn-ghost play-btn" id="playBtn">
+        <span aria-hidden="true">🎮</span> <span data-i18n="play_wait">Play while you wait</span>
+      </button>
     </div>
     <div id="emptyRes" class="empty-res">
       <p data-i18n="results_empty">Your pictures will appear here.</p>
@@ -278,6 +281,7 @@
 <script src="assets/app.js"></script>
 <script src="assets/compare.js"></script>
 <script src="assets/templates.js"></script>
+<script src="assets/games.js"></script>
 <script>
   const $ = (id) => document.getElementById(id);
   const t = (k) => window.i18n.t(k);
@@ -520,6 +524,8 @@
   let watchTimer = null;
   const editDrafts = new Map();  // what the customer typed, kept when cards are redrawn
   let openEdit = null;           // card whose edit box should stay open after a redraw
+  let lastChangeFailed = false;
+  let lastWasChange = false;   // the games' "See it" button: was the last wait an edit/retry or a new picture?
 
   function startWorking(g, kind) {
     working = { id: g.id, kind, started: Date.now() };
@@ -553,6 +559,7 @@
           hideAlert(picAlert);
           try { const me = await api('/api/me'); credits = me.credits; renderCredits(); } catch (e) { /* ignore */ }
           renderGallery();
+          if (window.LamsaGames) LamsaGames.done(true);
           return;
         }
         // No new picture yet: is the server still working on this one? If not, the change never arrived or
@@ -563,6 +570,7 @@
           try { const me = await api('/api/me'); credits = me.credits; renderCredits(); } catch (e) { /* ignore */ }
           showAlert(picAlert, t('work_lost'));
           renderGallery();
+          if (window.LamsaGames) LamsaGames.done(false);
         }
       } catch (e) { /* still offline: try again next tick */ }
     }, 5000);
@@ -576,6 +584,9 @@
     setBusy(true);
     renderGallery();
     let keepWatching = false;
+    lastChangeFailed = false;
+    lastWasChange = true;
+    if (window.LamsaGames) LamsaGames.reset();
     try {
       addResult(await request());
       editDrafts.delete(g.id);
@@ -588,6 +599,7 @@
         showAlert(picAlert, t('work_offline'), true);
         keepWatching = true;
       } else {
+        lastChangeFailed = true;
         showAlert(picAlert, err.message);
         if (kind === 'edit') openEdit = g.id;
         try { const me = await api('/api/me'); credits = me.credits; renderCredits(); } catch (e) { /* ignore */ }
@@ -596,6 +608,7 @@
       setBusy(false);
       if (keepWatching) watchForResult(sinceTop); else stopWorking();
       renderGallery();
+      if (!keepWatching && window.LamsaGames) LamsaGames.done(!lastChangeFailed);
     }
   }
 
@@ -714,6 +727,16 @@
       const hint = document.createElement('small');
       hint.textContent = t('work_hint');
       over.append(title, time, hint);
+      if (window.LamsaGames) {
+        const play = document.createElement('button');
+        play.type = 'button';
+        play.className = 'btn btn-ghost btn-sm gen-work-play';
+        play.textContent = '🎮 ' + t('play_wait');
+        play.addEventListener('click', (e) => { e.stopPropagation(); LamsaGames.open(); });
+        // The before/after slider under it listens for presses: keep this button's press to itself.
+        ['pointerdown', 'mousedown', 'touchstart'].forEach((ev) => over.addEventListener(ev, (e) => e.stopPropagation()));
+        over.append(play);
+      }
       compare.append(over);
     }
 
@@ -1252,6 +1275,7 @@
 
   function startProgress(useCutout, index, total, textOnly) {
     stopProgress();
+    if (index === 0 && window.LamsaGames) { LamsaGames.reset(); lastWasChange = false; }
     $('progress').hidden = false;
     $('emptyRes').hidden = true;
     if (index === 0) showTab('pictures', true);
@@ -1272,10 +1296,22 @@
     progTimers.push(setInterval(tick, 1000));
   }
 
-  function stopProgress(hide) {
+  function stopProgress(hide, ok) {
     progTimers.forEach((id) => { clearTimeout(id); clearInterval(id); });
     progTimers = [];
-    if (hide) $('progress').hidden = true;
+    if (hide) {
+      $('progress').hidden = true;
+      // Someone playing while waiting: tell them it's ready, without stopping their game.
+      if (window.LamsaGames) LamsaGames.done(ok !== false);
+    }
+  }
+  $('playBtn').addEventListener('click', () => { if (window.LamsaGames) LamsaGames.open(); });
+  if (window.LamsaGames) {
+    LamsaGames.onSee((success) => {
+      if (success || lastWasChange) showTab('pictures', true);
+      else { showTab('create'); alertEl.scrollIntoView({ block: 'center' }); }
+      if (!success && lastWasChange) picAlert.scrollIntoView({ block: 'center' });
+    });
   }
 
   // ---------- Generate ----------
@@ -1303,7 +1339,7 @@
     } catch (err) {
       showError(err.message);
     }
-    stopProgress(true);
+    stopProgress(true, ok);
     renderGallery();
     if (!ok) { showTab('create'); alertEl.scrollIntoView({ block: 'center' }); }
     else {
@@ -1356,7 +1392,7 @@
       }
     }
 
-    stopProgress(true);
+    stopProgress(true, ok > 0);
     renderGallery();
     // Errors are shown on the Create tab, so go back there if nothing was made.
     if (ok === 0) { showTab('create'); alertEl.scrollIntoView({ block: 'center' }); }
