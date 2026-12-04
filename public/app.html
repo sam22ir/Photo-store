@@ -504,7 +504,7 @@
   // ---------- Gallery ----------
   function setBusy(on) {
     busy = on;
-    document.querySelectorAll('.gen-actions button:not(.keep-on), #genBtn').forEach((b) => { b.disabled = on; });
+    document.querySelectorAll('.gen-actions button:not(.keep-on), .edit-box button, .edit-box input, #genBtn').forEach((b) => { b.disabled = on; });
   }
 
   function addResult(res) {
@@ -515,16 +515,133 @@
     renderGallery();
   }
 
-  async function doRetry(g) {
+  // ---------- Retry and edit: one at a time, always visible ----------
+  // While a picture is being retried or changed, its card shows a "working" overlay with a timer and its
+  // buttons are locked, so a second tap can't start (and pay for) another one. If the phone loses the
+  // connection, the server still finishes: we watch the list and show the new picture when it lands.
+  let working = null;          // { id, kind, started }
+  let workTimer = null;
+  let watchTimer = null;
+  const editDrafts = new Map();  // what the customer typed, kept when cards are redrawn
+  let openEdit = null;           // card whose edit box should stay open after a redraw
+  let lastChangeFailed = false;
+  let lastWasChange = false;   // the games' "See it" button: was the last wait an edit/retry or a new picture?
+
+  function startWorking(g, kind) {
+    working = { id: g.id, kind, started: Date.now() };
+    clearInterval(workTimer);
+    workTimer = setInterval(() => {
+      const el = document.querySelector('.gen-work-time');
+      if (el && working) el.textContent = fill('prog_seconds', { s: Math.round((Date.now() - working.started) / 1000) });
+    }, 1000);
+  }
+  function stopWorking() {
+    working = null;
+    clearInterval(workTimer); workTimer = null;
+    clearInterval(watchTimer); watchTimer = null;
+  }
+  const isWorking = (g) => !!working && working.id === g.id;
+  const lostConnection = (err) => !err.status || err.status >= 520;
+
+  // The request ended without an answer, but the server keeps going. Look for the new picture every
+  // few seconds for up to 4 minutes; the server refuses a second change of this picture meanwhile.
+  function watchForResult(sinceTop) {
+    clearInterval(watchTimer);
+    const until = Date.now() + 4 * 60 * 1000;
+    watchTimer = setInterval(async () => {
+      if (Date.now() > until) { stopWorking(); renderGallery(); return; }
+      try {
+        const list = await api('/api/generations');
+        const fresh = list.length && list[0].id !== sinceTop && list[0].created_at > (working ? working.started - 5000 : 0);
+        if (fresh) {
+          items = list;
+          stopWorking();
+          hideAlert(picAlert);
+          try { const me = await api('/api/me'); credits = me.credits; renderCredits(); } catch (e) { /* ignore */ }
+          renderGallery();
+          if (window.LamsaGames) LamsaGames.done(true);
+          return;
+        }
+        // No new picture yet: is the server still working on this one? If not, the change never arrived or
+        // failed (failed changes are refunded), so stop waiting and let the customer try again.
+        const pending = await api('/api/generations/pending');
+        if (working && !pending.some((x) => x.parent_id === working.id)) {
+          stopWorking();
+          try { const me = await api('/api/me'); credits = me.credits; renderCredits(); } catch (e) { /* ignore */ }
+          showAlert(picAlert, t('work_lost'));
+          renderGallery();
+          if (window.LamsaGames) LamsaGames.done(false);
+        }
+      } catch (e) { /* still offline: try again next tick */ }
+    }, 5000);
+  }
+
+  async function runChange(g, kind, request) {
+    if (busy || working) return;
     hideAlert(picAlert);
+    const sinceTop = items.length ? items[0].id : '';
+    startWorking(g, kind);
     setBusy(true);
+    renderGallery();
+    let keepWatching = false;
+    lastChangeFailed = false;
+    lastWasChange = true;
+    if (window.LamsaGames) LamsaGames.reset();
     try {
-      addResult(await api(`/api/generations/${g.id}/retry`, { method: 'POST' }));
+      addResult(await request());
+      editDrafts.delete(g.id);
+      openEdit = null;
     } catch (err) {
-      showAlert(picAlert, err.message);
+      if (err.status === 409) {
+        showAlert(picAlert, t('work_busy'), true);
+        keepWatching = true;
+      } else if (lostConnection(err)) {
+        showAlert(picAlert, t('work_offline'), true);
+        keepWatching = true;
+      } else {
+        lastChangeFailed = true;
+        showAlert(picAlert, err.message);
+        if (kind === 'edit') openEdit = g.id;
+        try { const me = await api('/api/me'); credits = me.credits; renderCredits(); } catch (e) { /* ignore */ }
+      }
     } finally {
       setBusy(false);
+      if (keepWatching) watchForResult(sinceTop); else stopWorking();
+      renderGallery();
+      if (!keepWatching && window.LamsaGames) LamsaGames.done(!lastChangeFailed);
     }
+  }
+
+  function doRetry(g) {
+    return runChange(g, 'retry', () => api(`/api/generations/${g.id}/retry`, { method: 'POST' }));
+  }
+
+  function doEdit(g, instruction) {
+    if (busy || working) return;
+    if (instruction.trim().length < 3) {
+      showAlert(picAlert, t('err_no_change'));
+      return;
+    }
+    editDrafts.set(g.id, instruction);
+    return runChange(g, 'edit', () => {
+      // The server takes the credit as soon as it starts; show that now (the answer corrects it if needed).
+      if (credits > 0) { credits -= 1; renderCredits(); }
+      return api(`/api/generations/${g.id}/edit`, { method: 'POST', body: { instruction } });
+    });
+  }
+
+  // After a reload: if a picture is still being changed on the server, show it and wait for the result.
+  async function resumeWorking() {
+    try {
+      const pending = await api('/api/generations/pending');
+      const p = pending.find((x) => items.some((g) => g.id === x.parent_id));
+      if (!p || working) return;
+      working = { id: p.parent_id, kind: p.kind, started: p.created_at };
+      startWorking({ id: p.parent_id }, p.kind);
+      working.started = p.created_at;
+      renderGallery();
+      watchForResult(items.length ? items[0].id : '');
+    } catch (e) { /* not important */ }
   }
 
   async function doDelete(g) {
@@ -539,23 +656,6 @@
     } finally {
       setBusy(false);
       renderGallery();
-    }
-  }
-
-  async function doEdit(g, instruction, box) {
-    if (instruction.trim().length < 3) {
-      showAlert(picAlert, t('err_no_change'));
-      return;
-    }
-    hideAlert(picAlert);
-    setBusy(true);
-    try {
-      addResult(await api(`/api/generations/${g.id}/edit`, { method: 'POST', body: { instruction } }));
-    } catch (err) {
-      showAlert(picAlert, err.message);
-      box.hidden = false;
-    } finally {
-      setBusy(false);
     }
   }
 
@@ -613,6 +713,32 @@
     }
     compare.style.aspectRatio = SIZES[sizeName];
     watchLoading(compare, g);
+    const cardWorking = isWorking(g);
+    if (cardWorking) {
+      article.classList.add('gen-working');
+      const over = document.createElement('div');
+      over.className = 'gen-work';
+      over.setAttribute('role', 'status');
+      const title = document.createElement('strong');
+      title.textContent = t(working.kind === 'edit' ? 'work_edit' : 'work_retry');
+      const time = document.createElement('span');
+      time.className = 'gen-work-time';
+      time.textContent = fill('prog_seconds', { s: Math.round((Date.now() - working.started) / 1000) });
+      const hint = document.createElement('small');
+      hint.textContent = t('work_hint');
+      over.append(title, time, hint);
+      if (window.LamsaGames) {
+        const play = document.createElement('button');
+        play.type = 'button';
+        play.className = 'btn btn-ghost btn-sm gen-work-play';
+        play.textContent = '🎮 ' + t('play_wait');
+        play.addEventListener('click', (e) => { e.stopPropagation(); LamsaGames.open(); });
+        // The before/after slider under it listens for presses: keep this button's press to itself.
+        ['pointerdown', 'mousedown', 'touchstart'].forEach((ev) => over.addEventListener(ev, (e) => e.stopPropagation()));
+        over.append(play);
+      }
+      compare.append(over);
+    }
 
     const body = document.createElement('div');
     body.className = 'gen-body';
@@ -662,14 +788,14 @@
     const retryCost = document.createElement('small');
     retryCost.textContent = freeLeft > 0 ? t('retry_free') : t('retry_paid');
     retry.append(retryLabel, retryCost);
-    retry.disabled = busy;
+    retry.disabled = busy || cardWorking;
     retry.addEventListener('click', () => doRetry(g));
 
     const change = document.createElement('button');
     change.type = 'button';
     change.className = 'btn btn-ghost btn-sm';
     change.textContent = t('change_btn');
-    change.disabled = busy;
+    change.disabled = busy || cardWorking;
 
     const del = document.createElement('button');
     del.type = 'button';
@@ -677,7 +803,7 @@
     del.setAttribute('aria-label', t('delete_btn'));
     del.title = t('delete_btn');
     del.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-    del.disabled = busy;
+    del.disabled = busy || cardWorking;
     del.addEventListener('click', () => doDelete(g));
 
     const tools = document.createElement('div');
@@ -688,7 +814,7 @@
 
     const editBox = document.createElement('div');
     editBox.className = 'edit-box';
-    editBox.hidden = true;
+    editBox.hidden = openEdit !== g.id || cardWorking;
     const editId = 'edit-' + g.id;
     const editLabel = document.createElement('label');
     editLabel.htmlFor = editId;
@@ -699,6 +825,8 @@
     editInput.className = 'input';
     editInput.maxLength = 500;
     editInput.placeholder = t('change_ph');
+    editInput.value = editDrafts.get(g.id) || '';
+    editInput.addEventListener('input', () => editDrafts.set(g.id, editInput.value));
     const apply = document.createElement('button');
     apply.type = 'button';
     apply.className = 'btn btn-primary btn-sm';
@@ -709,13 +837,20 @@
     cancel.textContent = t('cancel');
     editBox.append(editLabel, editInput, apply, cancel);
 
+    apply.disabled = busy || !!working;
+    editInput.disabled = busy || !!working;
     change.addEventListener('click', () => {
       editBox.hidden = !editBox.hidden;
+      openEdit = editBox.hidden ? null : g.id;
       if (!editBox.hidden) editInput.focus();
     });
-    cancel.addEventListener('click', () => { editBox.hidden = true; });
-    apply.addEventListener('click', () => doEdit(g, editInput.value, editBox));
-    editInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') doEdit(g, editInput.value, editBox); });
+    cancel.addEventListener('click', () => { editBox.hidden = true; openEdit = null; });
+    apply.addEventListener('click', () => doEdit(g, editInput.value));
+    editInput.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' || e.repeat) return;
+      e.preventDefault();
+      doEdit(g, editInput.value);
+    });
 
     body.append(meta, actions, editBox);
     article.append(compare, body);
@@ -1140,7 +1275,7 @@
 
   function startProgress(useCutout, index, total, textOnly) {
     stopProgress();
-    if (index === 0 && window.LamsaGames) LamsaGames.reset();
+    if (index === 0 && window.LamsaGames) { LamsaGames.reset(); lastWasChange = false; }
     $('progress').hidden = false;
     $('emptyRes').hidden = true;
     if (index === 0) showTab('pictures', true);
@@ -1173,8 +1308,9 @@
   $('playBtn').addEventListener('click', () => { if (window.LamsaGames) LamsaGames.open(); });
   if (window.LamsaGames) {
     LamsaGames.onSee((success) => {
-      if (success) showTab('pictures', true);
+      if (success || lastWasChange) showTab('pictures', true);
       else { showTab('create'); alertEl.scrollIntoView({ block: 'center' }); }
+      if (!success && lastWasChange) picAlert.scrollIntoView({ block: 'center' });
     });
   }
 
@@ -1388,6 +1524,7 @@
     renderPresets();
     renderBrand();
     await loadGallery();
+    resumeWorking();
   })();
 </script>
 <script src="assets/hit.js" defer></script>

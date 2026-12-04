@@ -613,12 +613,40 @@ async function reserveFreeRetry(env, userId, gen) {
       WHERE (SELECT COUNT(*) FROM generations
               WHERE user_id = ? AND free_retry = 1 AND created_at > ?) < ?
         AND (SELECT COUNT(*) FROM generations WHERE user_id = ? AND free_retry = 1) < ?
+        AND NOT EXISTS (SELECT 1 FROM generations
+                         WHERE user_id = ? AND parent_id = ? AND status = 'pending' AND created_at > ?)
      RETURNING id`
   )
     .bind(id, userId, gen.batch_id || gen.id, gen.id, gen.style, gen.size, now,
-      userId, now - FREE_RETRY_WINDOW_MS, FREE_RETRIES, userId, earned)
+      userId, now - FREE_RETRY_WINDOW_MS, FREE_RETRIES, userId, earned, userId, gen.id, now - HOLD_MS)
     .first();
   return row ? id : null;
+}
+
+// One change at a time per picture. A 'pending' row marks a picture as busy for HOLD_MS: a second edit
+// or retry of the same picture is refused (and not charged) while the first is still being made, for
+// example when the customer taps Apply again because it seems slow, or the phone lost the connection.
+const HOLD_MS = 4 * 60 * 1000;
+const BUSY_MSG = 'This picture is already being changed. It takes about a minute: the new one will appear in your pictures, no need to try again.';
+
+async function holdPicture(env, userId, gen, kind) {
+  const id = crypto.randomUUID();
+  const now = Date.now();
+  const row = await env.DB.prepare(
+    `INSERT INTO generations (id, user_id, batch_id, parent_id, kind, free_retry, style, size, status, created_at)
+     SELECT ?, ?, ?, ?, ?, 0, ?, ?, 'pending', ?
+      WHERE NOT EXISTS (SELECT 1 FROM generations
+                         WHERE user_id = ? AND parent_id = ? AND status = 'pending' AND created_at > ?)
+     RETURNING id`
+  )
+    .bind(id, userId, gen.batch_id || gen.id, gen.id, kind, gen.style, gen.size, now, userId, gen.id, now - HOLD_MS)
+    .first();
+  if (!row) fail(409, BUSY_MSG);
+  return id;
+}
+
+async function releaseHold(env, id) {
+  if (id) await env.DB.prepare("DELETE FROM generations WHERE id = ? AND status = 'pending'").bind(id).run();
 }
 
 async function freeRetriesLeft(env, userId) {
@@ -967,10 +995,19 @@ async function retryGeneration(request, env, id) {
   const user = await requireUser(request, env);
   const gen = await loadOwnGeneration(env, user.id, id);
 
-  // Reserve a free retry, or take 1 credit, BEFORE calling the image service.
-  const reservedId = await reserveFreeRetry(env, user.id, gen);
+  // Reserve a free retry, or hold the picture and take 1 credit, BEFORE calling the image service.
+  // Either way a 'pending' row marks the picture as busy, so a second tap is refused without charge.
+  let reservedId = await reserveFreeRetry(env, user.id, gen);
   const isFree = !!reservedId;
-  if (!isFree) await charge(env, user.id, 1, 'No free retries left and no credits. Buy a pack to continue.');
+  if (!isFree) {
+    reservedId = await holdPicture(env, user.id, gen, 'retry');
+    try {
+      await charge(env, user.id, 1, 'No free retries left and no credits. Buy a pack to continue.');
+    } catch (err) {
+      await releaseHold(env, reservedId);
+      throw err;
+    }
+  }
 
   let items;
   try {
@@ -1002,9 +1039,9 @@ async function retryGeneration(request, env, id) {
       prompt: gen.prompt,
     });
   } catch (err) {
-    // Give the free retry or the credit back.
-    if (isFree) await env.DB.prepare('DELETE FROM generations WHERE id = ? AND status = ?').bind(reservedId, 'pending').run();
-    else await refund(env, user.id, 1);
+    // Give the free retry or the credit back, and free the picture.
+    await releaseHold(env, reservedId);
+    if (!isFree) await refund(env, user.id, 1);
     throw err;
   }
   return json({
@@ -1032,11 +1069,19 @@ async function editGeneration(request, env, id) {
       '. Keep the product itself identical (same shape, colors, labels and details) and keep everything else ' +
       'as it is unless the change asks otherwise. If the change asks for text, write it exactly as given.';
 
-  await charge(env, user.id, 1);
+  // Hold the picture first: a second tap on Apply while this one runs is refused and costs nothing.
+  const holdId = await holdPicture(env, user.id, gen, 'edit');
+  try {
+    await charge(env, user.id, 1);
+  } catch (err) {
+    await releaseHold(env, holdId);
+    throw err;
+  }
   let items;
   try {
     const outputs = await callImageApi(env, [await readObject(env, gen.output_key)], prompt, SIZES[gen.size] || SIZES.square, 1);
     items = await saveOutputs(env, user, outputs.slice(0, 1), {
+      reservedId: holdId,
       batchId: gen.batch_id || gen.id,
       parentId: gen.id,
       kind: 'edit',
@@ -1048,10 +1093,21 @@ async function editGeneration(request, env, id) {
       prompt,
     });
   } catch (err) {
+    await releaseHold(env, holdId);
     await refund(env, user.id, 1);
     throw err;
   }
   return json({ items, credits: await getCredits(env, user.id), free_retries_left: await freeRetriesLeft(env, user.id) }, 201);
+}
+
+// Changes still being made for this customer (edits and retries), so the studio can show them after a reload.
+async function listPending(request, env) {
+  const user = await requireUser(request, env);
+  const rows = await env.DB.prepare(
+    `SELECT parent_id, kind, created_at FROM generations
+      WHERE user_id = ? AND status = 'pending' AND parent_id IS NOT NULL AND created_at > ? ORDER BY created_at DESC LIMIT 5`
+  ).bind(user.id, Date.now() - HOLD_MS).all();
+  return json(rows.results);
 }
 
 async function listGenerations(request, env) {
@@ -1966,6 +2022,7 @@ const routes = [
   },
   { method: 'POST', path: /^\/api\/generate$/, handler: (req, env) => generate(req, env) },
   { method: 'GET', path: /^\/api\/generations$/, handler: (req, env) => listGenerations(req, env) },
+  { method: 'GET', path: /^\/api\/generations\/pending$/, handler: (req, env) => listPending(req, env) },
   {
     method: 'DELETE',
     path: /^\/api\/generations\/([A-Za-z0-9-]+)$/,
