@@ -337,14 +337,52 @@
     }
   });
 
-  function showTryResult(url) {
+  // Shows the watermarked picture. Loads it with fetch so we know why it fails, tries a few times
+  // (the preview can take a few seconds to be ready), and never leaves an empty box.
+  let previewUrl = '';
+  let previewObj = '';
+  async function loadPreview() {
     const img = $('tryOut');
-    // If the preview cannot be shown, the picture is still waiting in the account after signup.
-    img.hidden = false;
-    $('tryNoPrev').hidden = true;
-    img.onerror = () => { img.hidden = true; $('tryNoPrev').hidden = false; };
-    img.src = url;
+    const msg = $('tryPrevMsg');
+    const retry = $('tryPrevRetry');
+    img.hidden = true;
+    $('tryNoPrev').hidden = false;
+    retry.hidden = true;
+    msg.dataset.i18n = 'try_prev_wait';
+    msg.textContent = t('try_prev_wait');
+    const waits = [0, 2000, 4000, 8000];
+    for (const wait of waits) {
+      if (wait) await new Promise((r) => setTimeout(r, wait));
+      let res;
+      try {
+        res = await fetch(previewUrl, { credentials: 'same-origin', cache: 'no-store' });
+      } catch (e) { continue; }  // offline for a moment: try again
+      if (res.ok) {
+        const blob = await res.blob();
+        if (previewObj) URL.revokeObjectURL(previewObj);
+        previewObj = URL.createObjectURL(blob);
+        img.src = previewObj;
+        img.hidden = false;
+        $('tryNoPrev').hidden = true;
+        return;
+      }
+      if (res.status === 410) {  // already moved into an account
+        msg.dataset.i18n = 'try_claimed';
+        msg.textContent = t('try_claimed');
+        return;
+      }
+      if (res.status === 404) break;  // gone: no point waiting
+    }
+    msg.dataset.i18n = 'try_prev_fail';
+    msg.textContent = t('try_prev_fail');
+    retry.hidden = false;
+  }
+  $('tryPrevRetry').addEventListener('click', loadPreview);
+
+  function showTryResult(url) {
+    previewUrl = url;
     tryState('result');
+    loadPreview();
   }
 
   // A try made earlier from this browser (kept 3 days) is shown again instead of the form.

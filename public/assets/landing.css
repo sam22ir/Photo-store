@@ -395,7 +395,8 @@ html[lang="ar"] .lp-cbar strong { font-family: 'IBM Plex Sans Arabic', Inter, sa
 @media (max-width: 560px) {
   .lp-hero-in > *, .lp-show, .lp-sell { min-width: 0; max-width: 100%; width: 100%; }
 }
-.lp-noprev { display: grid; place-items: center; aspect-ratio: 1; border-radius: var(--r-sm); background: linear-gradient(135deg, var(--tint), var(--alt)); color: var(--accent); }
+.lp-noprev { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 20px; aspect-ratio: 1; border-radius: var(--r-sm); background: linear-gradient(135deg, var(--tint), var(--alt)); color: var(--accent); }
+.lp-noprev p { margin: 0; max-width: 300px; color: var(--text); font-weight: 600; line-height: 1.5; }
 .lp-noprev[hidden] { display: none; }
 
 /* Fit fixes (Dec 2026): pictures are square, so the stage stays square and nothing is cut off. */

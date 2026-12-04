@@ -167,7 +167,11 @@
         <div class="lp-try-result" id="tryResult" hidden>
           <p class="lp-try-done" data-i18n="try_done">Your picture is ready</p>
           <img id="tryOut" alt="" width="768" height="768">
-          <div class="lp-noprev" id="tryNoPrev" hidden><span class="lp-hint-ring big" aria-hidden="true"></span></div>
+          <div class="lp-noprev" id="tryNoPrev" hidden>
+            <span class="lp-hint-ring big" aria-hidden="true"></span>
+            <p id="tryPrevMsg" data-i18n="try_prev_wait">Loading your picture…</p>
+            <button type="button" class="btn btn-ghost" id="tryPrevRetry" hidden data-i18n="try_prev_retry">Try again</button>
+          </div>
           <a class="btn btn-primary lp-btn-lg" href="login.html?mode=signup" data-i18n="try_signup" data-cta>Sign up to download it without the watermark</a>
           <p class="hint" data-i18n="try_plus">You also get 3 free pictures to start.</p>
         </div>

@@ -1823,6 +1823,14 @@ async function createTry(request, env) {
     await env.DB.prepare("UPDATE tries SET status = 'done', input_key = ?, output_key = ?, prompt = ? WHERE id = ?")
       .bind(inputKey, outputKey, prompt, id)
       .run();
+    // Make the watermarked preview now, so it is ready when the page shows it. If this fails, the
+    // preview address makes it on first view instead.
+    try {
+      const marked = await watermark(env, request, new Blob([out]).stream());
+      await env.BUCKET.put(`trypreviews/${id}.jpg`, marked, { httpMetadata: { contentType: 'image/jpeg' } });
+    } catch (err) {
+      await logError(env, 'try_preview', 0, `Watermark of ${id} at creation failed: ${err && err.message}`);
+    }
   } catch (err) {
     // Nothing was made: give the try back.
     await env.DB.prepare('DELETE FROM tries WHERE id = ?').bind(id).run();
@@ -1833,17 +1841,25 @@ async function createTry(request, env) {
   return json({ id, preview_url: `/api/try/${id}/preview` }, 201, { 'Set-Cookie': tryCookie(id, TRY_KEEP_MS / 1000) });
 }
 
-// The watermarked preview. Only the browser that made the try (its cookie) may see it.
+// The watermarked preview. The address holds the try's random id (impossible to guess) and the picture
+// carries the watermark, so no cookie is needed: in-app browsers (TikTok, Instagram) often lose cookies.
+// The clean picture still needs signing up from the browser that made the try (claimTry uses the cookie).
 async function tryPreview(request, env, id) {
-  if (getCookie(request, 'try') !== id) fail(404, 'Not found.');
-  const t = await env.DB.prepare("SELECT output_key FROM tries WHERE id = ? AND status = 'done' AND claimed_by IS NULL").bind(id).first();
+  if (!/^[A-Za-z0-9-]{36}$/.test(id)) fail(404, 'Not found.');
+  const t = await env.DB.prepare("SELECT output_key, claimed_by FROM tries WHERE id = ? AND status = 'done'").bind(id).first();
   if (!t) fail(404, 'Not found.');
+  // Already moved into an account: the page tells the visitor to log in to see it there.
+  if (t.claimed_by) fail(410, 'This picture is in your account. Log in to see it.');
   const headers = { 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=86400', 'X-Content-Type-Options': 'nosniff' };
   const cacheKey = `trypreviews/${id}.jpg`;
   const saved = await env.BUCKET.get(cacheKey);
   if (saved) return new Response(saved.body, { headers });
   const original = await env.BUCKET.get(t.output_key);
-  if (!original || !env.IMAGES || !env.ASSETS) fail(503, 'The preview is not available right now. Sign up to see your picture.');
+  if (!original || !env.IMAGES || !env.ASSETS) {
+    await logError(env, 'try_preview', 0,
+      `Preview of ${id}: ${!original ? 'picture not found in storage' : 'image tools not available'}`);
+    fail(503, 'The preview is not available right now. Sign up to see your picture.');
+  }
   let bytes;
   try {
     bytes = await watermark(env, request, original.body);
