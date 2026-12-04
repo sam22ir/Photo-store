@@ -14,9 +14,14 @@ binding = "DB"
 database_name = "lamsa-db"
 database_id = "ab019af2-5dbc-494d-9421-3da116f5f6ee"
 
-[[r2_buckets]]
-binding = "BUCKET"
-bucket_name = "lamsa-images"
+# R2 is switched off on the Cloudflare account until its unpaid balance is settled, and a deploy
+# with an R2 binding fails while it is off. Until then pictures are kept in Supabase Storage
+# (SUPABASE_URL below + the SUPABASE_SERVICE_KEY secret, see src/storage.js).
+# To go back to R2 later: uncomment these three lines and remove the SUPABASE_SERVICE_KEY secret.
+# Pictures made while Supabase was used stay in Supabase until they are copied over.
+# [[r2_buckets]]
+# binding = "BUCKET"
+# bucket_name = "lamsa-images"
 
 [ai]
 binding = "AI"
@@ -41,6 +46,9 @@ IMAGE_API_BASE_2 = "https://codex-everywhere.com/v1"
 # gpt-image-2.6-flare: newest fast model (Nov 2026), same $0.015 a picture at Codex Everywhere as gpt-image-2.
 IMAGE_MODEL_2 = "gpt-image-2.6-flare"
 ADMIN_EMAIL = "samirsaadi610@gmail.com"
+# Temporary picture storage while R2 is off (project small-stores-ai-platform, private bucket lamsa-images).
+SUPABASE_URL = "https://xewaswcuccpankghkmhz.supabase.co"
+SUPABASE_BUCKET = "lamsa-images"
 # What one picture costs you at the image service, in US dollars. Only used for the cost estimate on the admin page.
 IMAGE_COST_USD = "0.015"
 FREE_CREDITS = "3"
