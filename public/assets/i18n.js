@@ -518,17 +518,35 @@
   D.dz = D.dz || {};
 
   // First visit: use the phone's language (Arabic or French) if we have it; later visits keep the choice.
+  // A phone in another language that is set to Algeria time gets Darija, since most visitors are in Algeria.
   function phoneLang() {
     const list = (navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || 'en']);
     for (const l of list) {
       const code = String(l || '').slice(0, 2).toLowerCase();
-      if (D[code]) return code;
+      if (code === 'ar' || code === 'fr') return code;
     }
+    try { if (Intl.DateTimeFormat().resolvedOptions().timeZone === 'Africa/Algiers') return 'dz'; } catch (e) {}
     return 'en';
   }
-  let lang = null;
-  try { lang = localStorage.getItem('lamsa_lang'); } catch (e) {}
-  if (!lang || !D[lang]) lang = phoneLang();
+  // A link with ?lang=dz (or en, fr, ar), such as an ad link, picks the language and keeps it.
+  // The parameter is then taken out of the address, so a later reload keeps the visitor's own choice.
+  function linkLang() {
+    try {
+      const url = new URL(location.href);
+      const v = (url.searchParams.get('lang') || '').toLowerCase();
+      if (!url.searchParams.has('lang')) return null;
+      url.searchParams.delete('lang');
+      history.replaceState(history.state, '', url.pathname + url.search + url.hash);
+      return D[v] ? v : null;
+    } catch (e) { return null; }
+  }
+  let lang = linkLang();
+  if (lang) {
+    try { localStorage.setItem('lamsa_lang', lang); } catch (e) {}
+  } else {
+    try { lang = localStorage.getItem('lamsa_lang'); } catch (e) {}
+    if (!lang || !D[lang]) lang = phoneLang();
+  }
 
   function t(key) {
     return (D[lang] && D[lang][key]) || (lang === 'dz' && D.ar[key]) || D.en[key] || key;
