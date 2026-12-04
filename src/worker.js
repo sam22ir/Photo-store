@@ -1,5 +1,7 @@
 // Lamsa Studio - Cloudflare Worker (API and private file access). No dependencies.
 
+import { withStorage } from './storage.js';
+
 const PACKS = [
   // 35 DZD a picture in Starter, about 26 in Shop and about 23 in Pro.
   { id: 'starter', credits: 10, dzd: 350 },
@@ -330,8 +332,8 @@ function brandPrompt(kit, hasLogo) {
 async function logError(env, kind, status, detail) {
   try {
     let text = String(detail || '');
-    for (const k of [env.IMAGE_API_KEY, env.IMAGE_API_KEY_2]) if (k) text = text.split(k).join('[key]');
-    text = text.replace(/\b(sk|pk|key|test|live)[-_][A-Za-z0-9_-]{10,}/gi, '[key]').slice(0, 800);
+    for (const k of [env.IMAGE_API_KEY, env.IMAGE_API_KEY_2, env.SUPABASE_SERVICE_KEY]) if (k) text = text.split(k).join('[key]');
+    text = text.replace(/\b(sk|pk|key|test|live|sb_secret|sb_publishable)[-_][A-Za-z0-9_-]{10,}/gi, '[key]').slice(0, 800);
     await env.DB.prepare('INSERT INTO app_errors (created_at, kind, status, detail) VALUES (?, ?, ?, ?)')
       .bind(Date.now(), kind, status || 0, text)
       .run();
@@ -2097,13 +2099,13 @@ async function cleanup(env) {
 
 export default {
   async scheduled(event, env, ctx) {
-    ctx.waitUntil(cleanup(env));
+    ctx.waitUntil(cleanup(withStorage(env)));
   },
 
   async fetch(request, env, ctx) {
     // Keep working for a short while if the customer closes the app mid-generation, so the
     // picture they paid for still lands in their history.
-    const work = handle(request, env);
+    const work = handle(request, withStorage(env));
     if (ctx && ctx.waitUntil) ctx.waitUntil(work.catch(() => {}));
     return work;
   },
@@ -2148,6 +2150,8 @@ async function handle(request, env) {
   } catch (err) {
     if (err instanceof HttpError) return json({ error: err.message }, err.status);
     console.error(err);
+    // Unexpected failures (storage, database) are kept on the admin Errors tab too.
+    await logError(env, 'server', 500, `${request.method} ${new URL(request.url).pathname}: ${(err && (err.stack || err.message)) || err}`);
     return json({ error: 'Something went wrong. Please try again.' }, 500);
   }
 }
