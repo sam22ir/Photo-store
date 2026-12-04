@@ -258,6 +258,9 @@
         <li data-step="save"><span class="dot" aria-hidden="true"></span><span data-i18n="prog_save">Almost done</span></li>
       </ol>
       <p class="hint" id="progTime"></p>
+      <button type="button" class="btn btn-ghost play-btn" id="playBtn">
+        <span aria-hidden="true">🎮</span> <span data-i18n="play_wait">Play while you wait</span>
+      </button>
     </div>
     <div id="emptyRes" class="empty-res">
       <p data-i18n="results_empty">Your pictures will appear here.</p>
@@ -278,6 +281,7 @@
 <script src="assets/app.js"></script>
 <script src="assets/compare.js"></script>
 <script src="assets/templates.js"></script>
+<script src="assets/games.js"></script>
 <script>
   const $ = (id) => document.getElementById(id);
   const t = (k) => window.i18n.t(k);
@@ -1136,6 +1140,7 @@
 
   function startProgress(useCutout, index, total, textOnly) {
     stopProgress();
+    if (index === 0 && window.LamsaGames) LamsaGames.reset();
     $('progress').hidden = false;
     $('emptyRes').hidden = true;
     if (index === 0) showTab('pictures', true);
@@ -1156,10 +1161,21 @@
     progTimers.push(setInterval(tick, 1000));
   }
 
-  function stopProgress(hide) {
+  function stopProgress(hide, ok) {
     progTimers.forEach((id) => { clearTimeout(id); clearInterval(id); });
     progTimers = [];
-    if (hide) $('progress').hidden = true;
+    if (hide) {
+      $('progress').hidden = true;
+      // Someone playing while waiting: tell them it's ready, without stopping their game.
+      if (window.LamsaGames) LamsaGames.done(ok !== false);
+    }
+  }
+  $('playBtn').addEventListener('click', () => { if (window.LamsaGames) LamsaGames.open(); });
+  if (window.LamsaGames) {
+    LamsaGames.onSee((success) => {
+      if (success) showTab('pictures', true);
+      else { showTab('create'); alertEl.scrollIntoView({ block: 'center' }); }
+    });
   }
 
   // ---------- Generate ----------
@@ -1187,7 +1203,7 @@
     } catch (err) {
       showError(err.message);
     }
-    stopProgress(true);
+    stopProgress(true, ok);
     renderGallery();
     if (!ok) { showTab('create'); alertEl.scrollIntoView({ block: 'center' }); }
     else {
@@ -1240,7 +1256,7 @@
       }
     }
 
-    stopProgress(true);
+    stopProgress(true, ok > 0);
     renderGallery();
     // Errors are shown on the Create tab, so go back there if nothing was made.
     if (ok === 0) { showTab('create'); alertEl.scrollIntoView({ block: 'center' }); }
