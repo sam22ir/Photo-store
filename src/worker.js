@@ -1141,7 +1141,12 @@ async function improvePrompt(request, env) {
       'image description (40 to 80 words): subject, style, setting, colors, light, mood and composition. Keep the ' +
       "user's idea and any text they want written on the image exactly as given, in quotes. Answer in the same " +
       'language as the user text. Reply with the description only, no title, no quotes around it, no notes.'
-    : null;
+    : body.mode === 'video'
+      ? 'You improve short descriptions for an AI video generator. Rewrite the user text as one rich, concrete ' +
+        'video description (40 to 80 words): the subject, the setting, what happens and moves during the clip, light ' +
+        'and mood. Do not describe camera moves. Keep any text the user wants shown exactly as given, in quotes. ' +
+        'Answer in the same language as the user text. Reply with the description only, no title, no quotes around it, no notes.'
+      : null;
 
   let result;
   try {
@@ -2049,6 +2054,46 @@ const VIDEO_MOTIONS = {
   spin: (s) => `The product turns a full 360 degrees on a slowly rotating turntable over ${s} seconds, showing every side, while the camera stays fixed at product height.`,
   float: (s) => `The product lifts gently off the surface and floats in the air, rotating slowly, with soft light particles drifting around it, over ${s} seconds; the camera slowly circles it.`,
 };
+// Camera moves for videos made from a description, your pictures or frames ('auto' lets the description lead).
+const VIDEO_CAMERAS = {
+  auto: () => '',
+  push: (s) => `The camera pushes in slowly and steadily toward the main subject over the full ${s} seconds.`,
+  orbit: (s) => `The camera orbits smoothly around the main subject over the full ${s} seconds, keeping it centred.`,
+  pan: (s) => `The camera pans smoothly from left to right across the scene over the full ${s} seconds.`,
+  pull: (s) => `The camera starts close on the details and pulls back steadily over ${s} seconds to reveal the whole scene.`,
+  crane: (s) => `The camera rises smoothly upward like a crane shot over ${s} seconds, ending with a view from above.`,
+  handheld: () => 'Handheld camera with natural, subtle movement, like an authentic lifestyle social media video.',
+  static: () => 'The camera stays completely still on a tripod; only the subject and the scene move.',
+};
+// Optional "Director" choices. Each is one short sentence added to the prompt; 'auto' adds nothing.
+const VIDEO_SPEEDS = {
+  normal: '',
+  gentle: 'All movement is slow, smooth and calm.',
+  dynamic: 'Movement is fast and energetic, with dynamic camera work.',
+};
+const VIDEO_LOOKS = {
+  auto: '',
+  bright: 'Bright, clean commercial look with vivid, true colours.',
+  luxury: 'Luxury look: dark elegant background, rich contrast and warm golden highlights.',
+  cinematic: 'Cinematic film look: shallow depth of field, soft film grain and rich colour grading.',
+  soft: 'Soft pastel look: airy, light and gentle.',
+  night: 'Night look: deep shadows with colourful neon reflections.',
+};
+const VIDEO_LIGHTS = {
+  auto: '',
+  daylight: 'Natural daylight.',
+  golden: 'Warm golden-hour sunlight with long soft shadows.',
+  studio: 'Clean studio softbox lighting.',
+  dramatic: 'Dramatic low-key lighting from one strong light, with deep shadows.',
+};
+const VIDEO_MUSIC = {
+  calm: 'Soft, modern background music, no voice.',
+  upbeat: 'Upbeat, modern background music, no voice.',
+  luxury: 'Elegant, luxurious background music, no voice.',
+  energetic: 'Energetic background music with a strong beat, no voice.',
+};
+const oneOf = (map, v, fallback) => (Object.prototype.hasOwnProperty.call(map, v) ? v : fallback);
+
 // What must not change. Kept short: long "keep it still" wording makes the model freeze the shot.
 const VIDEO_KEEP =
   'The product itself stays identical to the picture: same shape, proportions, colors, logo, label and text, ' +
@@ -2145,6 +2190,8 @@ async function videoOptions(request, env) {
     access, admin: !!user.is_admin, credits: user.credits, levels,
     seconds: user.is_admin ? { min: VIDEO_SECONDS.adminMin, max: VIDEO_SECONDS.adminMax } : { min: VIDEO_SECONDS.min, max: VIDEO_SECONDS.max },
     aspects: Object.keys(VIDEO_ASPECTS), motions: Object.keys(VIDEO_MOTIONS), kinds: VIDEO_KINDS, max_refs: VIDEO_MAX_REFS,
+    cameras: Object.keys(VIDEO_CAMERAS), speeds: Object.keys(VIDEO_SPEEDS), looks: Object.keys(VIDEO_LOOKS),
+    lights: Object.keys(VIDEO_LIGHTS), music: Object.keys(VIDEO_MUSIC),
     dzd_per_credit: { low: Math.min(...perCredit), high: Math.max(...perCredit) },
     daily: user.is_admin ? 30 : VIDEO_DAILY,
   });
@@ -2184,7 +2231,13 @@ async function startVideo(request, env) {
   const range = user.is_admin ? [VIDEO_SECONDS.adminMin, VIDEO_SECONDS.adminMax] : [VIDEO_SECONDS.min, VIDEO_SECONDS.max];
   if (!(seconds >= range[0] && seconds <= range[1])) fail(400, `Choose a length from ${range[0]} to ${range[1]} seconds.`);
   const sound = body.sound !== false;
-  const soundLine = sound ? 'Soft, modern background music, no voice.' : 'No sound.';
+  const soundLine = sound ? VIDEO_MUSIC[oneOf(VIDEO_MUSIC, String(body.music || ''), 'calm')] : 'No sound.';
+  // Director choices (all optional). Unknown values fall back to the default instead of failing.
+  const speed = VIDEO_SPEEDS[oneOf(VIDEO_SPEEDS, String(body.speed || ''), 'normal')];
+  const look = VIDEO_LOOKS[oneOf(VIDEO_LOOKS, String(body.look || ''), 'auto')];
+  const light = VIDEO_LIGHTS[oneOf(VIDEO_LIGHTS, String(body.light || ''), 'auto')];
+  const avoid = String(body.avoid || '').replace(/\s+/g, ' ').trim().slice(0, 200);
+  const avoidLine = avoid ? `Avoid: ${avoid}.` : '';
 
   // What the video starts from, checked before anything is charged.
   let gen = null, motion, aspect, ratio, prompt;
@@ -2200,8 +2253,8 @@ async function startVideo(request, env) {
     // The picture is the first frame, so the video takes the picture's shape.
     aspect = SIZE_ASPECT[gen.size] || '1:1';
     ratio = 'adaptive';
-    const extra = user.is_admin ? String(body.note || '').trim().slice(0, 500) : '';
-    prompt = [VIDEO_MOTIONS[motion](seconds), extra, VIDEO_KEEP, soundLine].filter(Boolean).join(' ');
+    const extra = String(body.note || '').replace(/\s+/g, ' ').trim().slice(0, user.is_admin ? 500 : 300);
+    prompt = [VIDEO_MOTIONS[motion](seconds), speed, extra, look, light, avoidLine, VIDEO_KEEP, soundLine].filter(Boolean).join(' ');
     pictures.push({ key: gen.output_key });
   } else {
     motion = kind;
@@ -2231,7 +2284,8 @@ async function startVideo(request, env) {
     }
     if (kind === 'refs' && !pictures.length) fail(400, 'Add at least one picture.');
     if (kind === 'frames' && !pictures.some((p) => p.slot === 0)) fail(400, 'Add the first frame.');
-    prompt = [text, soundLine].filter(Boolean).join(' ');
+    const camera = VIDEO_CAMERAS[oneOf(VIDEO_CAMERAS, String(body.camera || ''), 'auto')](seconds);
+    prompt = [text, camera, speed, look, light, avoidLine, soundLine].filter(Boolean).join(' ');
   }
 
   // The price shown on the phone is only a display: the server decides, and asks again if it changed.
