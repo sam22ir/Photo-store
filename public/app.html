@@ -270,9 +270,12 @@
       <p data-i18n="results_empty">Your pictures will appear here.</p>
       <button type="button" class="btn btn-primary" id="firstBtn" data-i18n="first_picture">Make your first picture</button>
     </div>
-    <div id="gallery" class="gallery"></div>
+    <div id="picBar" class="gx-bar" hidden></div>
+    <div id="gallery"></div>
   </section>
 </main>
+
+<div class="gx-selbar" id="selBar" hidden></div>
 
 <div class="create-bar">
   <div class="wrap create-bar-in">
@@ -283,12 +286,14 @@
 
 <script src="assets/i18n.js"></script>
 <script src="assets/app.js"></script>
+<script src="assets/gallery.js"></script>
 <script src="assets/compare.js"></script>
 <script src="assets/templates.js"></script>
 <script src="assets/games.js"></script>
 <script src="assets/video.js"></script>
 <script>
   const $ = (id) => document.getElementById(id);
+  const UI = window.LamsaUI;
   const t = (k) => window.i18n.t(k);
   const fill = (k, vars) => Object.keys(vars).reduce((s, v) => s.replace('{' + v + '}', vars[v]), t(k));
   const alertEl = $('alert');
@@ -509,7 +514,7 @@
   // ---------- Gallery ----------
   function setBusy(on) {
     busy = on;
-    document.querySelectorAll('.gen-actions button:not(.keep-on), .edit-box button, .edit-box input, #genBtn').forEach((b) => { b.disabled = on; });
+    $('genBtn').disabled = on;
   }
 
   function addResult(res) {
@@ -527,8 +532,7 @@
   let working = null;          // { id, kind, started }
   let workTimer = null;
   let watchTimer = null;
-  const editDrafts = new Map();  // what the customer typed, kept when cards are redrawn
-  let openEdit = null;           // card whose edit box should stay open after a redraw
+  const editDrafts = new Map();  // what the customer typed for "Change this", kept if the change fails
   let lastChangeFailed = false;
   let lastWasChange = false;   // the games' "See it" button: was the last wait an edit/retry or a new picture?
 
@@ -595,7 +599,6 @@
     try {
       addResult(await request());
       editDrafts.delete(g.id);
-      openEdit = null;
     } catch (err) {
       if (err.status === 409) {
         showAlert(picAlert, t('work_busy'), true);
@@ -606,7 +609,7 @@
       } else {
         lastChangeFailed = true;
         showAlert(picAlert, err.message);
-        if (kind === 'edit') openEdit = g.id;
+        UI.toast(err.message);
         try { const me = await api('/api/me'); credits = me.credits; renderCredits(); } catch (e) { /* ignore */ }
       }
     } finally {
@@ -650,231 +653,299 @@
   }
 
   async function doDelete(g) {
-    if (!confirm(t('delete_confirm'))) return;
     hideAlert(picAlert);
     setBusy(true);
     try {
       await api(`/api/generations/${g.id}`, { method: 'DELETE' });
       items = items.filter((x) => x.id !== g.id);
+      picked.delete(g.id);
+      if (viewerCtl) viewerCtl.remove(g.id);
     } catch (err) {
       showAlert(picAlert, err.message);
+      UI.toast(err.message);
     } finally {
       setBusy(false);
       renderGallery();
     }
   }
 
-  // Pictures are large (1-3 MB). Show that one is loading, offer a retry if it fails, and only
-  // prepare the Share copy once it has loaded (then it comes from the phone's cache).
-  function watchLoading(box, g) {
-    const img = box.querySelector('img.compare-after') || box.querySelector('img');
-    if (!img) return;
-    box.classList.add('pic-wait');
-    const status = document.createElement('button');
-    status.type = 'button';
-    status.className = 'pic-status';
-    status.textContent = t('pic_loading');
-    status.disabled = true;
-    box.append(status);
-    const done = () => {
-      box.classList.remove('pic-wait', 'pic-failed');
-      status.remove();
-      if (CAN_SHARE) loadBlob(shareUrl(g)).catch(() => {});
-    };
-    if (img.complete && img.naturalWidth > 0) { done(); return; }
-    img.addEventListener('load', done);
-    img.addEventListener('error', () => {
-      box.classList.add('pic-failed');
-      status.disabled = false;
-      status.textContent = t('pic_failed');
-    });
-    status.addEventListener('click', () => {
-      box.classList.remove('pic-failed');
-      status.disabled = true;
-      status.textContent = t('pic_loading');
-      box.querySelectorAll('img').forEach((im) => { const src = im.src; im.src = ''; im.src = src; });
-    });
+  // ---------- My pictures: grid, favorites, select, full-screen viewer ----------
+  const GALLERY_MAX = 120;      // the server sends at most this many
+  let filter = 'all';           // 'all' | 'fav'
+  let selecting = false;
+  const picked = new Set();
+  let viewerCtl = null;
+
+  const sizeOf = (g) => (SIZES[g.size] ? g.size : 'square');
+  const ratioOf = (g) => { const [w, h] = SIZES[sizeOf(g)].split('/').map(Number); return w / h; };
+  const hasBefore = (g) => !!(g.input_url && g.style !== 'free');
+  const titleOf = (g) => t('st_' + g.style);
+  // The date is in the group heading, so only the shape (and "New try" / "Changed") goes under the picture.
+  const subOf = (g) => [t('size_' + sizeOf(g)), g.kind === 'retry' || g.kind === 'edit' ? t('kind_' + g.kind) : ''].filter(Boolean).join(' · ');
+  const visible = () => (filter === 'fav' ? items.filter((g) => g.fav) : items);
+  const cardOf = (id) => document.querySelector(`.gx-card[data-id="${id}"]`);
+
+  // The heart: changes at once, and goes back if the server says no.
+  async function toggleFav(g) {
+    const on = !g.fav;
+    g.fav = on;
+    syncFav(g);
+    try { await UI.favorite(g.id, on); } catch (err) { g.fav = !on; syncFav(g); UI.toast(err.message); }
+  }
+  function syncFav(g) {
+    const heart = document.querySelector(`.gx-card[data-id="${g.id}"] .gx-fav`);
+    if (heart) { heart.setAttribute('aria-pressed', String(!!g.fav)); heart.setAttribute('aria-label', UI.T(g.fav ? 'fav_del' : 'fav_add')); }
+    if (filter === 'fav' && !g.fav) renderGallery(); else renderBar();
+    if (viewerCtl) viewerCtl.refresh();
   }
 
-  function buildCard(g) {
-    const sizeName = SIZES[g.size] ? g.size : 'square';
-    const article = document.createElement('article');
-    article.className = 'gen';
+  function renderBar() {
+    const bar = $('picBar');
+    bar.hidden = items.length === 0;
+    if (!items.length) { bar.replaceChildren(); return; }
+    bar.replaceChildren(
+      UI.chips([
+        { id: 'all', label: UI.T('all'), count: items.length },
+        { id: 'fav', label: UI.T('favorites'), count: items.filter((g) => g.fav).length, icon: 'heart' },
+      ], filter, (id) => { filter = id; renderGallery(); }),
+      UI.el('button', { type: 'button', class: 'gx-chip gx-select', 'aria-pressed': String(selecting), onclick: () => setSelecting(!selecting) },
+        UI.icon('select', 16), UI.el('span', { text: UI.T(selecting ? 'done' : 'select') })),
+    );
+  }
 
-    let compare;
-    if (g.input_url && g.style !== 'free') {
-      compare = createCompare(g.input_preview_url || g.input_url, g.preview_url || g.output_url, {
-        beforeLabel: t('cmp_before'),
-        afterLabel: t('cmp_after'),
-      });
-    } else {
-      compare = document.createElement('div');
-      compare.className = 'gen-single';
-      const img = document.createElement('img');
-      img.src = g.preview_url || g.output_url;
-      img.alt = t('st_text');
-      img.loading = 'lazy';
-      compare.append(img);
+  function buildTile(g) {
+    const frame = UI.el('div', { class: 'gx-media' }, ...UI.thumb(g.preview_url || g.output_url));
+    UI.watch(frame, frame.querySelector('.gx-img'));
+    if (hasBefore(g)) {
+      frame.append(UI.el('div', { class: 'gx-before', 'aria-hidden': 'true' }, UI.el('img', { src: g.input_preview_url || g.input_url, alt: '', loading: 'lazy', decoding: 'async', draggable: 'false' })));
     }
-    compare.style.aspectRatio = SIZES[sizeName];
-    watchLoading(compare, g);
-    const cardWorking = isWorking(g);
-    if (cardWorking) {
-      article.classList.add('gen-working');
-      const over = document.createElement('div');
-      over.className = 'gen-work';
-      over.setAttribute('role', 'status');
-      const title = document.createElement('strong');
-      title.textContent = t(working.kind === 'edit' ? 'work_edit' : 'work_retry');
-      const time = document.createElement('span');
-      time.className = 'gen-work-time';
-      time.textContent = fill('prog_seconds', { s: Math.round((Date.now() - working.started) / 1000) });
-      const hint = document.createElement('small');
-      hint.textContent = t('work_hint');
-      over.append(title, time, hint);
+    frame.append(
+      UI.el('button', {
+        type: 'button', class: 'gx-open', 'aria-label': UI.T('open_pic') + ': ' + titleOf(g),
+        onclick: () => {
+          if (frame.classList.contains('is-broken')) { UI.reload(frame); return; }
+          if (selecting) togglePick(g); else openViewer(g);
+        },
+      }),
+      UI.el('button', {
+        type: 'button', class: 'gx-fav', 'aria-pressed': String(!!g.fav), 'aria-label': UI.T(g.fav ? 'fav_del' : 'fav_add'),
+        onclick: () => toggleFav(g),
+      }, UI.icon('heart', 18)),
+      UI.el('span', { class: 'gx-check', 'aria-hidden': 'true' }, UI.icon('check', 16)),
+    );
+
+    const card = UI.el('article', { class: 'gx-card' + (picked.has(g.id) ? ' is-picked' : ''), 'data-id': g.id }, frame);
+
+    if (isWorking(g)) {
+      card.classList.add('gx-working');
+      const over = UI.el('div', { class: 'gen-work', role: 'status' },
+        UI.el('strong', { text: t(working.kind === 'edit' ? 'work_edit' : 'work_retry') }),
+        UI.el('span', { class: 'gen-work-time', text: fill('prog_seconds', { s: Math.round((Date.now() - working.started) / 1000) }) }),
+        UI.el('small', { text: t('work_hint') }));
       if (window.LamsaGames) {
-        const play = document.createElement('button');
-        play.type = 'button';
-        play.className = 'btn btn-ghost btn-sm gen-work-play';
-        play.textContent = t('play_wait');
-        play.addEventListener('click', (e) => { e.stopPropagation(); LamsaGames.open(); });
-        // The before/after slider under it listens for presses: keep this button's press to itself.
-        ['pointerdown', 'mousedown', 'touchstart'].forEach((ev) => over.addEventListener(ev, (e) => e.stopPropagation()));
-        over.append(play);
+        over.append(UI.el('button', { type: 'button', class: 'btn btn-ghost btn-sm gen-work-play', text: t('play_wait'), onclick: () => LamsaGames.open() }));
       }
-      compare.append(over);
+      frame.append(over);
     }
 
-    const body = document.createElement('div');
-    body.className = 'gen-body';
-
-    const meta = document.createElement('div');
-    meta.className = 'gen-meta';
-    const styleLabel = document.createElement('span');
-    styleLabel.textContent = t('st_' + g.style);
-    const badge = document.createElement('span');
-    badge.className = 'badge size-badge';
-    badge.textContent = t('size_' + sizeName);
-    meta.append(styleLabel, badge);
-    if (g.kind === 'retry' || g.kind === 'edit') {
-      const kind = document.createElement('span');
-      kind.className = 'badge kind-badge';
-      kind.textContent = t('kind_' + g.kind);
-      meta.append(kind);
-    }
-
-    const actions = document.createElement('div');
-    actions.className = 'gen-actions';
-
-    const download = document.createElement('button');
-    download.type = 'button';
-    download.className = 'btn btn-sm keep-on ' + (CAN_SHARE ? 'btn-ghost' : 'btn-primary');
-    download.textContent = t('download');
-    download.addEventListener('click', () => downloadPicture(g));
-    const primary = [download];
-    if (CAN_SHARE) {
-      const share = document.createElement('button');
-      share.type = 'button';
-      share.className = 'btn btn-primary btn-sm keep-on';
-      share.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5M5 13v7h14v-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-      const label = document.createElement('span');
-      label.textContent = t('share');
-      share.append(label);
-      share.addEventListener('pointerdown', () => loadBlob(shareUrl(g)).catch(() => {}));
-      share.addEventListener('click', () => sharePicture(g));
-      primary.unshift(share);
-    }
-
-    const retry = document.createElement('button');
-    retry.type = 'button';
-    retry.className = 'btn btn-ghost btn-sm gen-retry';
-    const retryLabel = document.createElement('span');
-    retryLabel.textContent = t('retry_btn');
-    const retryCost = document.createElement('small');
-    retryCost.textContent = freeLeft > 0 ? t('retry_free') : t('retry_paid');
-    retry.append(retryLabel, retryCost);
-    retry.disabled = busy || cardWorking;
-    retry.addEventListener('click', () => doRetry(g));
-
-    const change = document.createElement('button');
-    change.type = 'button';
-    change.className = 'btn btn-ghost btn-sm';
-    change.textContent = t('change_btn');
-    change.disabled = busy || cardWorking;
-
-    const del = document.createElement('button');
-    del.type = 'button';
-    del.className = 'btn btn-ghost btn-sm btn-delete';
-    del.setAttribute('aria-label', t('delete_btn'));
-    del.title = t('delete_btn');
-    del.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-    del.disabled = busy || cardWorking;
-    del.addEventListener('click', () => doDelete(g));
-
-    const tools = document.createElement('div');
-    tools.className = 'gen-tools';
-    tools.append(retry, change, del);
-    // 🎬 Video: only for accounts the server allows (hidden for everyone else). Its own row below.
-    const videoBtn = window.LamsaVideo ? LamsaVideo.cardButton(g) : null;
-    if (videoBtn) { videoBtn.disabled = busy || cardWorking; tools.append(videoBtn); }
-    if (primary.length === 1) actions.classList.add('gen-actions-one');
-    actions.append(...primary, tools);
-
-    const editBox = document.createElement('div');
-    editBox.className = 'edit-box';
-    editBox.hidden = openEdit !== g.id || cardWorking;
-    const editId = 'edit-' + g.id;
-    const editLabel = document.createElement('label');
-    editLabel.htmlFor = editId;
-    editLabel.className = 'sr-only';
-    editLabel.textContent = t('change_btn');
-    const editInput = document.createElement('input');
-    editInput.id = editId;
-    editInput.className = 'input';
-    editInput.maxLength = 500;
-    editInput.placeholder = t('change_ph');
-    editInput.value = editDrafts.get(g.id) || '';
-    editInput.addEventListener('input', () => editDrafts.set(g.id, editInput.value));
-    const apply = document.createElement('button');
-    apply.type = 'button';
-    apply.className = 'btn btn-primary btn-sm';
-    apply.textContent = t('change_apply');
-    const cancel = document.createElement('button');
-    cancel.type = 'button';
-    cancel.className = 'btn btn-ghost btn-sm';
-    cancel.textContent = t('cancel');
-    editBox.append(editLabel, editInput, apply, cancel);
-
-    apply.disabled = busy || !!working;
-    editInput.disabled = busy || !!working;
-    change.addEventListener('click', () => {
-      editBox.hidden = !editBox.hidden;
-      openEdit = editBox.hidden ? null : g.id;
-      if (!editBox.hidden) editInput.focus();
-    });
-    cancel.addEventListener('click', () => { editBox.hidden = true; openEdit = null; });
-    apply.addEventListener('click', () => doEdit(g, editInput.value));
-    editInput.addEventListener('keydown', (e) => {
-      if (e.key !== 'Enter' || e.repeat) return;
-      e.preventDefault();
-      doEdit(g, editInput.value);
-    });
-
-    body.append(meta, actions, editBox);
-    article.append(compare, body);
-    return article;
+    card.append(UI.el('div', { class: 'gx-foot' },
+      UI.el('div', { class: 'gx-cap' }, UI.el('span', { class: 'gx-title', text: titleOf(g) }), UI.el('span', { class: 'gx-sub', text: subOf(g) })),
+      UI.el('button', { type: 'button', class: 'gx-ibtn', 'aria-label': UI.T('more'), onclick: () => openMore(g) }, UI.icon('more', 20))));
+    return card;
   }
 
   function renderGallery() {
     $('emptyRes').hidden = items.length > 0 || !$('progress').hidden;
     $('picCount').hidden = items.length === 0;
-    $('picCount').textContent = items.length >= 60 ? '60+' : String(items.length);
-    $('gallery').replaceChildren(...items.map(buildCard));
+    $('picCount').textContent = items.length >= GALLERY_MAX ? GALLERY_MAX + '+' : String(items.length);
+    if (selecting && !items.length) selecting = false;
+    document.body.classList.toggle('gx-selecting', selecting);
+    renderBar();
+    renderSelBar();
+    const box = $('gallery');
+    box.classList.toggle('is-select', selecting);
+    const list = visible();
+    if (!list.length) {
+      box.replaceChildren(...(items.length ? [UI.el('p', { class: 'gx-note', text: UI.T('no_favs_pic') })] : []));
+      return;
+    }
+    const parts = [];
+    UI.groupByDay(list, (g) => g.created_at).forEach((grp) => {
+      parts.push(UI.el('h3', { class: 'gx-day', text: grp.label }), UI.el('div', { class: 'gx-grid' }, grp.items.map(buildTile)));
+    });
+    box.replaceChildren(...parts);
   }
 
   async function loadGallery() {
     try { items = await api('/api/generations'); } catch (e) { items = []; }
     renderGallery();
+  }
+
+  // ----- The "…" menu and what its choices do -----
+  async function openMore(g, fromViewer) {
+    const locked = busy || !!working;
+    const videoOn = window.LamsaVideo && LamsaVideo.enabled();
+    const id = await UI.menu({
+      title: titleOf(g),
+      items: [
+        !fromViewer && CAN_SHARE ? { id: 'share', icon: 'share', label: t('share') } : null,
+        !fromViewer ? { id: 'download', icon: 'download', label: t('download') } : null,
+        { id: 'edit', icon: 'wand', label: t('change_btn'), disabled: locked },
+        { id: 'retry', icon: 'retry', label: t('retry_btn'), hint: freeLeft > 0 ? t('retry_free') : t('retry_paid'), disabled: locked },
+        videoOn ? { id: 'video', icon: 'video', label: LamsaVideo.T('title'), href: 'video.html?pic=' + encodeURIComponent(g.id) } : null,
+        { id: 'delete', icon: 'trash', label: t('delete_btn'), danger: true, disabled: locked },
+      ],
+    });
+    if (id) runAction(id, g);
+  }
+
+  async function runAction(id, g) {
+    if (id === 'share') return sharePicture(g);
+    if (id === 'download') return downloadPicture(g);
+    if (id === 'delete') {
+      if (await UI.confirm({ title: t('delete_btn'), text: t('delete_confirm'), yes: t('delete_btn'), danger: true })) doDelete(g);
+      return;
+    }
+    if (id === 'edit') {
+      const text = await UI.ask({
+        title: UI.T('change_title'), text: UI.T('change_note'), placeholder: t('change_ph'), value: editDrafts.get(g.id) || '', yes: t('change_apply'), max: 500,
+      });
+      if (text === null) return;
+      if (text.trim().length < 3) { UI.toast(t('err_no_change')); return; }
+      leaveViewer(g);
+      doEdit(g, text);
+      return;
+    }
+    if (id === 'retry') { leaveViewer(g); doRetry(g); }
+  }
+
+  // Closes the viewer and shows the card that is being worked on.
+  function leaveViewer(g) {
+    if (viewerCtl) viewerCtl.close();
+    setTimeout(() => { const c = cardOf(g.id); if (c) c.scrollIntoView({ block: 'center', behavior: 'smooth' }); }, 60);
+  }
+
+  // ----- Full-screen viewer -----
+  function openViewer(g) {
+    const list = visible();
+    viewerCtl = UI.viewer({
+      label: t('results_title'),
+      items: list,
+      index: Math.max(0, list.findIndex((x) => x.id === g.id)),
+      title: titleOf,
+      sub: subOf,
+      render: renderSlide,
+      preload: (x) => { const im = new Image(); im.src = x.preview_url || x.output_url; },
+      actions: viewerActions,
+      onClose: () => { viewerCtl = null; },
+    });
+  }
+
+  // Fits a box of the picture's shape inside the slide (the compare slider is not a plain <img>).
+  function fitBox(box, slide, ratio) {
+    const fit = () => {
+      const W = slide.clientWidth; const H = slide.clientHeight;
+      if (!W || !H) return;
+      let w = W; let h = W / ratio;
+      if (h > H) { h = H; w = H * ratio; }
+      box.style.width = Math.floor(w) + 'px';
+      box.style.height = Math.floor(h) + 'px';
+    };
+    fit();
+    window.addEventListener('resize', fit);
+    return () => window.removeEventListener('resize', fit);
+  }
+
+  function renderSlide(g, slide, ctl) {
+    if (CAN_SHARE) loadBlob(shareUrl(g)).catch(() => {});   // so Share opens at once
+    const compareOn = hasBefore(g) && !!ctl.state.compare;
+    ctl.root.classList.toggle('lx-compare', compareOn);
+    let cleanup = null;
+    if (compareOn) {
+      const cmp = createCompare(g.input_preview_url || g.input_url, g.preview_url || g.output_url, { beforeLabel: t('cmp_before'), afterLabel: t('cmp_after') });
+      cmp.setAttribute('data-noswipe', '');
+      slide.append(cmp);
+      cleanup = fitBox(cmp, slide, ratioOf(g));
+    } else {
+      slide.append(UI.el('img', { class: 'lx-pic', src: g.preview_url || g.output_url, alt: titleOf(g), draggable: 'false' }));
+    }
+    if (hasBefore(g)) {
+      const pick = (on) => { ctl.state.compare = on; ctl.redraw(); };
+      slide.append(UI.el('div', { class: 'lx-seg', role: 'group', 'data-noswipe': '' },
+        UI.el('button', { type: 'button', 'aria-pressed': String(!compareOn), onclick: () => pick(false), text: UI.T('result') }),
+        UI.el('button', { type: 'button', 'aria-pressed': String(compareOn), onclick: () => pick(true), text: UI.T('compare') })));
+    }
+    return cleanup;
+  }
+
+  function viewerActions(g) {
+    return [
+      { id: 'main', icon: CAN_SHARE ? 'share' : 'download', label: t(CAN_SHARE ? 'share' : 'download'), primary: true, onClick: () => (CAN_SHARE ? sharePicture(g) : downloadPicture(g)) },
+      { id: 'fav', icon: 'heart', label: UI.T(g.fav ? 'fav_del' : 'fav_add'), pressed: !!g.fav, onClick: () => toggleFav(g) },
+      CAN_SHARE ? { id: 'dl', icon: 'download', label: t('download'), onClick: () => downloadPicture(g) } : null,
+      { id: 'more', icon: 'more', label: UI.T('more'), onClick: () => openMore(g, true) },
+    ];
+  }
+
+  // ----- Select several: share, download or delete together -----
+  function setSelecting(on) {
+    selecting = on;
+    picked.clear();
+    renderGallery();
+  }
+  function togglePick(g) {
+    if (picked.has(g.id)) picked.delete(g.id); else { picked.add(g.id); if (CAN_SHARE) loadBlob(shareUrl(g)).catch(() => {}); }
+    const c = cardOf(g.id);
+    if (c) c.classList.toggle('is-picked', picked.has(g.id));
+    renderSelBar();
+  }
+  const pickedItems = () => items.filter((g) => picked.has(g.id));
+
+  function renderSelBar() {
+    const bar = $('selBar');
+    bar.hidden = !selecting;
+    if (!selecting) { bar.replaceChildren(); return; }
+    const n = picked.size;
+    const btn = (cls, icon, label, fn) => UI.el('button', { type: 'button', class: 'btn ' + cls, disabled: n === 0, 'aria-label': label, onclick: fn },
+      UI.icon(icon, 18), UI.el('span', { class: 'gx-lbl', text: label }));
+    bar.replaceChildren(...[
+      UI.el('span', { class: 'gx-count', text: n ? UI.T('selected', { n }) : UI.T('sel_pick') }),
+      CAN_SHARE ? btn('btn-primary', 'share', t('share'), () => shareMany(pickedItems())) : null,
+      btn(CAN_SHARE ? 'btn-ghost' : 'btn-primary', 'download', t('download'), () => downloadMany(pickedItems())),
+      btn('btn-ghost lx-danger-text', 'trash', t('delete_btn'), deleteMany),
+    ].filter(Boolean));
+  }
+
+  function downloadMany(list) {
+    list.forEach((g, i) => setTimeout(() => downloadPicture(g), i * 400));   // browsers want a short gap between downloads
+  }
+  async function shareMany(list) {
+    try {
+      UI.toast(UI.T('preparing'));
+      const files = await Promise.all(list.slice(0, 10).map(async (g) => {
+        const blob = await loadBlob(shareUrl(g));
+        return new File([blob], `lamsa-${g.id.slice(0, 8)}.${blob.type === 'image/jpeg' ? 'jpg' : 'png'}`, { type: blob.type || 'image/png' });
+      }));
+      await navigator.share({ files });
+    } catch (err) {
+      if (err && err.name === 'AbortError') return;
+      downloadMany(list);
+    }
+  }
+  async function deleteMany() {
+    const list = pickedItems();
+    if (!list.length || busy || working) return;
+    if (!(await UI.confirm({ title: t('delete_btn'), text: UI.T('del_pics', { n: list.length }), yes: t('delete_btn'), danger: true }))) return;
+    setBusy(true);
+    let failed = 0;
+    for (const g of list) {
+      try { await api(`/api/generations/${g.id}`, { method: 'DELETE' }); items = items.filter((x) => x.id !== g.id); } catch (e) { failed += 1; }
+    }
+    setBusy(false);
+    picked.clear();
+    selecting = false;
+    renderGallery();
+    UI.toast(failed ? UI.T('failed_n', { n: failed }) : UI.T('deleted_n', { n: list.length }));
   }
 
   // ---------- Modes, styles, templates, sizes, versions ----------

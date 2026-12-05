@@ -73,6 +73,7 @@
 
 <script src="assets/i18n.js"></script>
 <script src="assets/app.js"></script>
+<script src="assets/gallery.js"></script>
 <script src="assets/games.js"></script>
 <script src="assets/video.js"></script>
 <script>
@@ -96,6 +97,7 @@
     $('vsForm').hidden = mine;
     $('vsList').hidden = !mine;
     history.replaceState(null, '', mine ? '#mine' : location.pathname + location.search);
+    if (window.LamsaVideo) LamsaVideo.tabChanged(mine);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
   $('tabMake').addEventListener('click', () => show('make'));
@@ -128,6 +130,7 @@
       getCredits: () => credits,
       setCredits: (c) => { if (typeof c === 'number') { credits = c; $('credits').textContent = T('credits_pill', { n: credits }); } },
       onStarted: () => show('mine'),
+      showMake: () => show('make'),
       onList: (v) => {
         const busy = v.filter((x) => ['starting', 'running', 'saving'].includes(x.status)).length;
         $('vidCount').hidden = !v.length;

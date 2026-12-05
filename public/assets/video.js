@@ -57,6 +57,7 @@
       music_style: 'Music style', mu_calm: 'Calm', mu_upbeat: 'Upbeat', mu_luxury: 'Elegant', mu_energetic: 'Energetic',
       details: 'Extra details (optional)', ph_details: 'Example: water drops on the bottle, a few rose petals falling',
       avoid: 'Avoid (optional)', ph_avoid: 'Example: people, text, fast cuts', improve: 'Improve', improving: 'Improving…',
+      share: 'Share',
     },
     fr: {
       btn: 'Vidéo', title: 'Créer une vidéo', motion: 'Mouvement', level: 'Qualité', length: 'Durée', shape: 'Format',
@@ -110,6 +111,7 @@
       music_style: 'Style de musique', mu_calm: 'Calme', mu_upbeat: 'Entraînante', mu_luxury: 'Élégante', mu_energetic: 'Énergique',
       details: 'Détails en plus (facultatif)', ph_details: 'Exemple : gouttes d\'eau sur le flacon, quelques pétales de rose qui tombent',
       avoid: 'À éviter (facultatif)', ph_avoid: 'Exemple : personnes, texte, coupes rapides', improve: 'Améliorer', improving: 'Amélioration…',
+      share: 'Partager',
     },
     ar: {
       btn: 'فيديو', title: 'إنشاء فيديو', motion: 'الحركة', level: 'الجودة', length: 'المدة', shape: 'الشكل',
@@ -163,6 +165,7 @@
       music_style: 'نوع الموسيقى', mu_calm: 'هادئة', mu_upbeat: 'مرحة', mu_luxury: 'أنيقة', mu_energetic: 'حماسية',
       details: 'تفاصيل إضافية (اختياري)', ph_details: 'مثال: قطرات ماء على القارورة، بتلات ورد تتساقط',
       avoid: 'تجنّب (اختياري)', ph_avoid: 'مثال: أشخاص، نصوص، لقطات سريعة', improve: 'تحسين', improving: 'جارٍ التحسين…',
+      share: 'مشاركة',
     },
   };
   const lang = () => { const l = (document.documentElement.lang || 'en').slice(0, 2); return TEXT[l] ? l : 'en'; };
@@ -693,7 +696,7 @@
     return [how, modelInfo(choice.model).tag, lvl, T('secs', { n: choice.seconds }), shape, ...extra].join(' · ');
   }
 
-  // Opens the video studio's form; preset = { kind, slots } (e.g. from a picture's 🎬 button).
+  // Opens the video studio's form; preset = { kind, slots, prompt, choice } (a picture's 🎬 button, or "Make another").
   async function startStudio(preset) {
     opts = await api('/api/videos/options');
     const saved = load('choice', {});
@@ -715,70 +718,370 @@
       music: has(opts.music, saved.music, 'calm'),
       note: '', avoid: '',
     };
+    // "Make another": the settings of an earlier video.
+    const pc = (preset && preset.choice) || null;
+    if (pc) {
+      if ((opts.models || []).some((m) => m.id === pc.model)) choice.model = pc.model;
+      if (pc.level) choice.level = pc.level;
+      if (pc.seconds) choice.seconds = pc.seconds;
+      if (opts.aspects.includes(pc.aspect)) choice.aspect = pc.aspect;
+      if (typeof pc.sound === 'boolean') choice.sound = pc.sound;
+      if (pc.motion && (opts.motions || []).includes(pc.motion)) choice.motion = pc.motion;
+      if (pc.note) choice.note = String(pc.note).slice(0, 300);
+    }
     fitModel();
     const kinds = KINDS.map((k) => k[0]);
     const kind = preset && kinds.includes(preset.kind) ? preset.kind : (kinds.includes(load('kind', '')) ? load('kind', '') : 'product');
-    creator = { kind, prompt: '', slots: (preset && preset.slots) || [] };
+    creator = { kind, prompt: (preset && preset.prompt) || '', slots: (preset && preset.slots) || [] };
     renderForm();
   }
 
   // ---------- My videos ----------
+  const UI = window.LamsaUI;
+  const BUSY = ['starting', 'running', 'saving'];
+  const isBusy = (v) => BUSY.includes(v.status);
+  let vFilter = 'all';
+  let vSelecting = false;
+  const vPicked = new Set();
+  let vViewer = null;
+  let lastSig = '';
+  const CAN_SHARE_VIDEO = (() => {
+    try { return !!(navigator.canShare && navigator.canShare({ files: [new File(['x'], 'x.mp4', { type: 'video/mp4' })] })); } catch (e) { return false; }
+  })();
+
   function fmtTime(ms) {
     const s = Math.max(0, Math.round(ms / 1000));
     return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
   }
 
-  function renderList(note) {
+  // What is written under a video: the customer's own words, or what kind of video it is.
+  function videoTitle(v) {
+    const idea = (v.idea || '').replace(/\s+/g, ' ').trim();
+    if (idea) return idea;
+    return KIND_SUB[v.motion] ? T(KIND_SUB[v.motion]) : T('m_' + v.motion);
+  }
+  const levelText = (v) => `${T('lv_' + v.level)} ${resLabel(v.resolution || '')}`.trim();
+  const shapeText = (v) => (v.aspect === 'auto' ? T('auto') : v.aspect);
+  // Pieces like "720p" and "9:16" are kept in their own bidi islands so Arabic text cannot shuffle them.
+  function line(tokens, cls) {
+    const n = el('span', { class: cls || 'gx-sub' });
+    tokens.filter(Boolean).forEach((tk, i) => { if (i) n.append(' · '); n.append(el('bdi', { text: tk })); });
+    return n;
+  }
+  const visibleVideos = () => (vFilter === 'fav' ? videos.filter((v) => v.fav) : videos);
+  const cardOf = (id) => document.querySelector(`.gx-vid[data-id="${id}"]`);
+
+  // A first frame for videos that were not made from one of the customer's pictures: shown only when it scrolls near.
+  const lazy = typeof IntersectionObserver === 'function'
+    ? new IntersectionObserver((entries) => entries.forEach((e) => {
+      if (e.isIntersecting) { e.target.src = e.target.dataset.src; lazy.unobserve(e.target); }
+    }), { rootMargin: '300px' })
+    : null;
+  function frameOf(frame, url) {
+    const vid = el('video', { class: 'gx-vthumb', preload: 'metadata', tabindex: '-1', 'aria-hidden': 'true' });
+    vid.muted = true;
+    vid.setAttribute('playsinline', '');
+    frame.classList.add('is-loading');
+    vid.addEventListener('loadeddata', () => frame.classList.remove('is-loading', 'is-broken'));
+    vid.addEventListener('error', () => { frame.classList.remove('is-loading'); frame.classList.add('is-broken'); });
+    if (lazy) { vid.dataset.src = url + '#t=0.1'; lazy.observe(vid); } else vid.src = url + '#t=0.1';
+    frame.append(vid);
+  }
+
+  async function toggleFav(v) {
+    const on = !v.fav;
+    v.fav = on;
+    syncFav(v);
+    try { await UI.favorite(v.id, on); } catch (err) { v.fav = !on; syncFav(v); UI.toast(err.message); }
+  }
+  function syncFav(v) {
+    const heart = document.querySelector(`.gx-vid[data-id="${v.id}"] .gx-fav`);
+    if (heart) { heart.setAttribute('aria-pressed', String(!!v.fav)); heart.setAttribute('aria-label', UI.T(v.fav ? 'fav_del' : 'fav_add')); }
+    if (vFilter === 'fav' && !v.fav) renderList(null, true); else renderBar();
+    if (vViewer) vViewer.refresh();
+  }
+
+  function renderBar() {
+    const bar = hooks.list && hooks.list.querySelector('.gx-bar');
+    if (!bar) return;
+    bar.replaceChildren(
+      UI.chips([
+        { id: 'all', label: UI.T('all'), count: videos.length },
+        { id: 'fav', label: UI.T('favorites'), count: videos.filter((v) => v.fav).length, icon: 'heart' },
+      ], vFilter, (id) => { vFilter = id; renderList(null, true); }),
+      el('button', { type: 'button', class: 'gx-chip gx-select', 'aria-pressed': String(vSelecting), onclick: () => setSelecting(!vSelecting) },
+        UI.icon('select', 16), el('span', { text: UI.T(vSelecting ? 'done' : 'select') })),
+    );
+  }
+
+  function videoTile(v) {
+    const done = v.status === 'done';
+    const failed = v.status === 'failed';
+    const frame = el('div', { class: 'gx-media' });
+    const card = el('article', { class: 'gx-card gx-vid' + (vPicked.has(v.id) ? ' is-picked' : '') + (done || failed ? '' : ' gx-nosel'), 'data-id': v.id }, frame);
+    const check = el('span', { class: 'gx-check', 'aria-hidden': 'true' }, UI.icon('check', 16));
+    const heart = el('button', {
+      type: 'button', class: 'gx-fav', 'aria-pressed': String(!!v.fav), 'aria-label': UI.T(v.fav ? 'fav_del' : 'fav_add'), onclick: () => toggleFav(v),
+    }, UI.icon('heart', 18));
+
+    if (done) {
+      if (v.preview_url) { frame.append(...UI.thumb(v.preview_url)); UI.watch(frame, frame.querySelector('.gx-img')); } else frameOf(frame, v.video_url);
+      frame.append(
+        el('button', { type: 'button', class: 'gx-open', 'aria-label': UI.T('open_vid') + ': ' + videoTitle(v), onclick: () => (vSelecting ? togglePick(v) : openVideo(v)) }),
+        el('span', { class: 'gx-play', 'aria-hidden': 'true' }, UI.icon('play', 22)),
+        heart, check,
+        el('span', { class: 'gx-tag', text: modelInfo(v.model).tag }),
+        el('span', { class: 'gx-badge', text: fmtTime(v.seconds * 1000) }),
+      );
+    } else if (failed) {
+      frame.append(
+        el('div', { class: 'gx-failed' }, UI.icon('alert', 26), el('strong', { text: UI.T('v_failed') }), el('small', { text: UI.T('v_failed_sub') })),
+        el('button', { type: 'button', class: 'gx-open', 'aria-label': UI.T('v_failed'), onclick: () => (vSelecting ? togglePick(v) : videoMenu(v)) }),
+        check,
+      );
+    } else {
+      if (v.preview_url) frame.append(...UI.thumb(v.preview_url));
+      const play = window.LamsaGames ? el('button', { type: 'button', class: 'btn btn-ghost btn-sm vd-play', onclick: () => LamsaGames.open() }, ico('play'), el('span', { text: T('play') })) : null;
+      frame.append(el('div', { class: 'gx-making', role: 'status' },
+        el('span', { class: 'vd-spin', 'aria-hidden': 'true' }), el('strong', { text: UI.T('v_making') }),
+        el('span', { class: 'vd-timer', 'data-start': v.created_at, text: fmtTime(Date.now() - v.created_at) }),
+        el('small', { text: T('making_hint') }), play));
+    }
+
+    card.append(el('div', { class: 'gx-foot' },
+      el('div', { class: 'gx-cap' }, el('span', { class: 'gx-title', dir: 'auto', text: videoTitle(v) }),
+        line([modelInfo(v.model).tag, levelText(v), shapeText(v)].filter((x, i) => (done ? i > 0 : true)))),
+      done || failed ? el('button', { type: 'button', class: 'gx-ibtn', 'aria-label': UI.T('more'), onclick: () => videoMenu(v) }, UI.icon('more', 20)) : null));
+    return card;
+  }
+
+  // note: a short message shown at the bottom. force: draw again even when nothing changed.
+  function renderList(note, force) {
     const box = hooks.list;
     if (!box) return;
-    box.innerHTML = '';
     if (hooks.onList) hooks.onList(videos);
+    if (note) UI.toast(note);
+    const sig = JSON.stringify([videos.map((v) => [v.id, v.status, !!v.fav]), vFilter, vSelecting]);
+    if (!force && sig === lastSig && box.childElementCount) return;   // the 5-second check changed nothing: do not flash the page
+    lastSig = sig;
+    if (lazy) lazy.disconnect();
     if (!videos.length) {
-      box.append(el('p', { class: 'hint vd-empty', text: T('no_videos') }));
+      vSelecting = false;
+      renderSelBar();
+      box.replaceChildren(el('div', { class: 'gx-empty' }, el('p', { class: 'hint', text: T('no_videos') }),
+        hooks.showMake ? el('button', { type: 'button', class: 'btn btn-primary', text: T('tab_make'), onclick: () => hooks.showMake() }) : null));
       return;
     }
-    if (note) box.append(el('div', { class: 'alert ok', role: 'status', text: note }));
-    const grid = el('div', { class: 'vd-grid' });
-    videos.forEach((v) => {
-      const card = el('article', { class: 'vd-card vd-' + v.status, 'data-id': v.id });
-      const meta = [v.model ? modelInfo(v.model).tag : '', `${T('lv_' + v.level)} ${resLabel(v.resolution || '')}`.trim(), T('secs', { n: v.seconds }), v.aspect === 'auto' ? T('auto') : v.aspect].filter(Boolean).join(' · ');
-      if (v.status === 'done') {
-        const vid = el('video', { class: 'vd-video', controls: true, playsinline: true, preload: 'metadata', src: v.video_url, poster: v.preview_url || undefined });
-        if (v.aspect !== 'auto') vid.style.aspectRatio = v.aspect.replace(':', '/');
-        card.append(vid, el('div', { class: 'vd-meta' }, el('span', { class: 'hint', text: meta }),
-          el('div', { class: 'vd-actions' },
-            el('a', { class: 'btn btn-primary btn-sm', href: v.video_url + '?download=1', download: '', text: T('download') }),
-            el('button', { type: 'button', class: 'btn btn-ghost btn-sm', text: T('del'), onclick: () => remove(v) }))));
-      } else if (v.status === 'failed') {
-        card.append(el('div', { class: 'vd-wait vd-fail' }, el('strong', { text: T('failed') }), el('span', { class: 'hint', text: meta })),
-          el('div', { class: 'vd-actions' }, el('button', { type: 'button', class: 'btn btn-ghost btn-sm', text: T('del'), onclick: () => remove(v) })));
-      } else {
-        const wait = el('div', { class: 'vd-wait', role: 'status' });
-        if (v.preview_url) wait.style.backgroundImage = `url("${v.preview_url}")`;
-        const play = window.LamsaGames ? el('button', { type: 'button', class: 'btn btn-ghost btn-sm vd-play', onclick: () => LamsaGames.open() }, ico('play'), el('span', { text: T('play') })) : null;
-        wait.append(el('div', { class: 'vd-wait-in' }, el('span', { class: 'vd-spin', 'aria-hidden': 'true' }),
-          el('strong', { text: T('making') }), el('span', { class: 'vd-timer', 'data-start': v.created_at, text: fmtTime(Date.now() - v.created_at) }),
-          el('small', { text: T('making_hint') }), play));
-        card.append(wait, el('div', { class: 'vd-meta' }, el('span', { class: 'hint', text: meta })));
-      }
-      grid.append(card);
+    const parts = [el('div', { class: 'gx-bar' })];
+    const list = visibleVideos();
+    if (!list.length) parts.push(el('p', { class: 'gx-note', text: UI.T('no_favs_vid') }));
+    UI.groupByDay(list, (v) => v.created_at).forEach((grp) => {
+      parts.push(el('h3', { class: 'gx-day', text: grp.label }), el('div', { class: 'gx-grid' }, ...grp.items.map(videoTile)));
     });
-    box.append(grid);
+    const wrap = el('div', { class: vSelecting ? 'is-select' : '' }, ...parts);
+    box.replaceChildren(wrap);
+    renderBar();
+    renderSelBar();
+  }
+
+  // ----- "…" menu, delete, make another -----
+  const remixable = (v) => v.status === 'done' && !['refs', 'frames'].includes(v.motion) && (v.motion === 'text' || (!!v.generation_id && !!v.preview_url));
+
+  async function videoMenu(v, fromViewer) {
+    const done = v.status === 'done';
+    const id = await UI.menu({
+      title: videoTitle(v),
+      items: [
+        !fromViewer && done && CAN_SHARE_VIDEO ? { id: 'share', icon: 'share', label: T('share') } : null,
+        !fromViewer && done ? { id: 'download', icon: 'download', label: T('download'), href: v.video_url + '?download=1' } : null,
+        remixable(v) ? { id: 'again', icon: 'video', label: UI.T('v_again') } : null,
+        { id: 'delete', icon: 'trash', label: T('del'), danger: true },
+      ],
+    });
+    if (id === 'share') shareVideo(v);
+    else if (id === 'again') again(v);
+    else if (id === 'delete' && (await UI.confirm({ title: T('del'), text: T('del_q'), yes: T('del'), danger: true }))) remove(v);
   }
 
   async function remove(v) {
-    if (!confirm(T('del_q'))) return;
     try {
       await api(`/api/videos/${v.id}`, { method: 'DELETE' });
       videos = videos.filter((x) => x.id !== v.id);
-      renderList();
-    } catch (err) { alert(err.message); }
+      vPicked.delete(v.id);
+      if (vViewer) vViewer.remove(v.id);
+      renderList(null, true);
+    } catch (err) { UI.toast(err.message); }
+  }
+
+  // Opens the Make tab with this video's settings (and its picture or words) already chosen.
+  async function again(v) {
+    if (vViewer) vViewer.close();
+    const product = v.motion !== 'text';
+    try {
+      await startStudio({
+        kind: product ? 'product' : 'text',
+        slots: product ? [{ gen: v.generation_id, url: v.preview_url, product: true }] : [],
+        prompt: product ? '' : v.idea || '',
+        choice: { model: v.model, level: v.level, seconds: v.seconds, aspect: v.aspect, sound: v.sound, motion: product ? v.motion : null, note: product ? v.idea : '' },
+      });
+      if (hooks.showMake) hooks.showMake();
+    } catch (err) { UI.toast(err.message); }
+  }
+
+  function downloadVideo(v) {
+    const a = el('a', { href: v.video_url + '?download=1', download: '' });
+    document.body.append(a);
+    a.click();
+    a.remove();
+  }
+  async function shareVideo(v) {
+    try {
+      UI.toast(UI.T('preparing'));
+      const res = await fetch(v.video_url, { credentials: 'same-origin' });
+      if (!res.ok) throw new Error('fetch');
+      const file = new File([await res.blob()], `lamsa-video-${v.id.slice(0, 8)}.mp4`, { type: 'video/mp4' });
+      await navigator.share({ files: [file] });
+    } catch (err) {
+      if (err && err.name === 'AbortError') return;
+      downloadVideo(v);
+    }
+  }
+
+  // ----- Full-screen player -----
+  function openVideo(v) {
+    const list = visibleVideos().filter((x) => x.status === 'done');
+    vViewer = UI.viewer({
+      label: T('mine'),
+      items: list,
+      index: Math.max(0, list.findIndex((x) => x.id === v.id)),
+      title: videoTitle,
+      sub: (x) => [modelInfo(x.model).tag, levelText(x), shapeText(x)],
+      render: playerSlide,
+      actions: (x) => [
+        { id: 'main', icon: CAN_SHARE_VIDEO ? 'share' : 'download', label: T(CAN_SHARE_VIDEO ? 'share' : 'download'), primary: true, onClick: () => (CAN_SHARE_VIDEO ? shareVideo(x) : downloadVideo(x)) },
+        { id: 'fav', icon: 'heart', label: UI.T(x.fav ? 'fav_del' : 'fav_add'), pressed: !!x.fav, onClick: () => toggleFav(x) },
+        CAN_SHARE_VIDEO ? { id: 'dl', icon: 'download', label: T('download'), onClick: () => downloadVideo(x) } : null,
+        { id: 'more', icon: 'more', label: UI.T('more'), onClick: () => videoMenu(x, true) },
+      ],
+      onClose: () => { vViewer = null; },
+    });
+  }
+
+  function playerSlide(v, slide, ctl) {
+    const wrap = el('div', { class: 'lx-player' });
+    const video = el('video', { class: 'lx-video', preload: 'auto', poster: v.preview_url || undefined, src: v.video_url });
+    video.setAttribute('playsinline', '');
+    video.muted = !!ctl.state.muted;
+    const playBtn = el('button', { type: 'button' });
+    const cur = el('span', { class: 'lx-time', text: '0:00' });
+    const total = el('span', { class: 'lx-time', text: fmtTime(v.seconds * 1000) });
+    const scrub = el('input', { type: 'range', class: 'lx-scrub', min: '0', max: '1000', step: '1', value: '0', 'aria-label': UI.T('v_seek') });
+    const muteBtn = el('button', { type: 'button' });
+    const fsBtn = el('button', { type: 'button', 'aria-label': UI.T('v_full') }, UI.icon('expand', 20));
+    wrap.append(
+      el('div', { class: 'lx-vbox' }, video, el('span', { class: 'lx-bigplay', 'aria-hidden': 'true' }, UI.icon('play', 30))),
+      el('div', { class: 'lx-ctl', 'data-noswipe': '' }, playBtn, cur, scrub, total, muteBtn, fsBtn));
+    slide.append(wrap);
+
+    const paintPlay = () => {
+      const playing = !video.paused && !video.ended;
+      wrap.classList.toggle('is-playing', playing);
+      playBtn.replaceChildren(UI.icon(playing ? 'pause' : 'play', 22));
+      playBtn.setAttribute('aria-label', UI.T(playing ? 'v_pause' : 'v_play'));
+    };
+    const paintMute = () => {
+      muteBtn.replaceChildren(UI.icon(video.muted ? 'muted' : 'volume', 20));
+      muteBtn.setAttribute('aria-label', UI.T(video.muted ? 'v_unmute' : 'v_mute'));
+    };
+    const toggle = () => { if (video.paused || video.ended) video.play().catch(() => paintPlay()); else video.pause(); };
+    let scrubbing = false;
+    const paintScrub = (p) => { scrub.value = String(p); scrub.style.setProperty('--p', (p / 10) + '%'); };
+
+    ['play', 'pause', 'ended'].forEach((ev) => video.addEventListener(ev, paintPlay));
+    video.addEventListener('timeupdate', () => {
+      const d = video.duration || v.seconds;
+      if (!scrubbing && d) paintScrub(Math.min(1000, Math.round((video.currentTime / d) * 1000)));
+      cur.textContent = fmtTime(video.currentTime * 1000);
+    });
+    video.addEventListener('loadedmetadata', () => { if (isFinite(video.duration)) total.textContent = fmtTime(video.duration * 1000); });
+    scrub.addEventListener('input', () => {
+      scrubbing = true;
+      paintScrub(Number(scrub.value));
+      if (video.duration) video.currentTime = (Number(scrub.value) / 1000) * video.duration;
+    });
+    scrub.addEventListener('change', () => { scrubbing = false; });
+    playBtn.addEventListener('click', toggle);
+    muteBtn.addEventListener('click', () => { video.muted = !video.muted; ctl.state.muted = video.muted; paintMute(); });
+    fsBtn.addEventListener('click', () => {
+      if (document.fullscreenElement) document.exitFullscreen();
+      else if (wrap.requestFullscreen) wrap.requestFullscreen().catch(() => {});
+      else if (video.webkitEnterFullscreen) video.webkitEnterFullscreen();
+    });
+    // A tap plays or pauses; a swipe to the next video must not.
+    let downX = 0;
+    video.addEventListener('pointerdown', (e) => { downX = e.clientX; });
+    video.addEventListener('click', (e) => { if (Math.abs(e.clientX - downX) < 10) toggle(); });
+    const onKey = (e) => {
+      if (e.code !== 'Space' || /^(BUTTON|INPUT|TEXTAREA|SELECT|A)$/.test(e.target.tagName) || document.querySelector('.lx-sheet')) return;
+      e.preventDefault();
+      toggle();
+    };
+    document.addEventListener('keydown', onKey);
+    paintPlay();
+    paintMute();
+    video.play().catch(() => paintPlay());   // blocked autoplay: the big play button is there
+
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      if (document.fullscreenElement === wrap) document.exitFullscreen();
+      video.pause();
+      video.removeAttribute('src');
+      video.load();   // lets go of the download
+    };
+  }
+
+  // ----- Select several to delete -----
+  function setSelecting(on) {
+    vSelecting = on;
+    vPicked.clear();
+    renderList(null, true);
+  }
+  function togglePick(v) {
+    if (vPicked.has(v.id)) vPicked.delete(v.id); else vPicked.add(v.id);
+    const c = cardOf(v.id);
+    if (c) c.classList.toggle('is-picked', vPicked.has(v.id));
+    renderSelBar();
+  }
+  function renderSelBar() {
+    let bar = document.getElementById('vSelBar');
+    if (!bar) { bar = el('div', { class: 'gx-selbar', id: 'vSelBar', hidden: true }); document.body.append(bar); }
+    const show = vSelecting && hooks.list && !hooks.list.hidden;
+    document.body.classList.toggle('gx-selecting', !!show);
+    bar.hidden = !show;
+    if (!show) { bar.replaceChildren(); return; }
+    const n = vPicked.size;
+    bar.replaceChildren(
+      el('span', { class: 'gx-count', text: n ? UI.T('selected', { n }) : UI.T('sel_vid') }),
+      el('button', { type: 'button', class: 'btn btn-ghost lx-danger-text', disabled: n === 0 || undefined, onclick: deleteMany }, UI.icon('trash', 18), el('span', { class: 'gx-lbl', text: T('del') })));
+  }
+  async function deleteMany() {
+    const list = videos.filter((v) => vPicked.has(v.id));
+    if (!list.length) return;
+    if (!(await UI.confirm({ title: T('del'), text: UI.T('del_vids', { n: list.length }), yes: T('del'), danger: true }))) return;
+    let failed = 0;
+    for (const v of list) {
+      try { await api(`/api/videos/${v.id}`, { method: 'DELETE' }); videos = videos.filter((x) => x.id !== v.id); } catch (e) { failed += 1; }
+    }
+    vPicked.clear();
+    vSelecting = false;
+    renderList(null, true);
+    UI.toast(failed ? UI.T('failed_n', { n: failed }) : UI.T('deleted_n', { n: list.length }));
   }
 
   async function refresh() {
     try {
       const r = await api('/api/videos');
-      const wasBusy = videos.filter((v) => v.status === 'running' || v.status === 'starting' || v.status === 'saving').map((v) => v.id);
+      const wasBusy = videos.filter(isBusy).map((v) => v.id);
       videos = r.videos;
       hooks.setCredits(r.credits);
       renderList();
@@ -791,14 +1094,13 @@
 
   function schedulePoll() {
     clearTimeout(pollTimer);
-    const busy = videos.some((v) => v.status === 'running' || v.status === 'starting' || v.status === 'saving');
-    if (busy) pollTimer = setTimeout(() => { if (!document.hidden) refresh(); else schedulePoll(); }, 5000);
+    if (videos.some(isBusy)) pollTimer = setTimeout(() => { if (!document.hidden) refresh(); else schedulePoll(); }, 5000);
   }
   setInterval(() => {
     document.querySelectorAll('.vd-timer').forEach((t) => { t.textContent = fmtTime(Date.now() - Number(t.dataset.start)); });
   }, 1000);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && videos.some((v) => ['starting', 'running', 'saving'].includes(v.status))) refresh(); });
-  document.addEventListener('i18n:change', () => { renderList(); renderEntry(); if (creator) renderForm(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && videos.some(isBusy)) refresh(); });
+  document.addEventListener('i18n:change', () => { renderList(null, true); renderEntry(); if (creator) renderForm(); });
 
 
   // Images | Video switch at the top of both studios (only shown to accounts that can see videos).
@@ -836,12 +1138,7 @@
       document.addEventListener('i18n:change', draw);
     },
     enabled: () => !!access,
-    // The 🎬 link under a picture: opens the video studio with this picture chosen.
-    cardButton(g) {
-      if (!access) return null;
-      return el('a', {
-        class: 'btn btn-ghost btn-sm vd-card-btn', href: 'video.html?pic=' + encodeURIComponent(g.id), title: T('title'),
-      }, ico('video'), el('span', { text: T('btn') }));
-    },
+    // Leaving "My videos" ends select mode.
+    tabChanged(mine) { if (!mine && vSelecting) setSelecting(false); else renderSelBar(); },
   };
 })();

@@ -979,6 +979,7 @@ async function adminDeletePicture(request, env, id) {
 async function removeGeneration(env, gen) {
   const user = { id: gen.user_id };
   await env.DB.prepare('DELETE FROM generations WHERE id = ?').bind(gen.id).run();
+  await forgetFavorite(env, gen.id);
 
   // The picture is gone from the account at this point. Removing its files is best effort: a
   // failure is logged for the admin page and does not turn the delete into an error.
@@ -1118,13 +1119,56 @@ async function listPending(request, env) {
 
 async function listGenerations(request, env) {
   const user = await requireUser(request, env);
-  const rows = await env.DB.prepare(
-    `SELECT id, batch_id, kind, style, size, input_key, output_key, status, created_at
-       FROM generations WHERE user_id = ? AND status = 'done' ORDER BY created_at DESC LIMIT 60`
-  )
-    .bind(user.id)
-    .all();
-  return json(rows.results.map(itemFromRow));
+  const [rows, favs] = await Promise.all([
+    env.DB.prepare(
+      `SELECT id, batch_id, kind, style, size, input_key, output_key, status, created_at
+         FROM generations WHERE user_id = ? AND status = 'done' ORDER BY created_at DESC LIMIT ${GALLERY_MAX}`
+    )
+      .bind(user.id)
+      .all(),
+    favoriteIds(env, user.id),
+  ]);
+  return json(rows.results.map((r) => ({ ...itemFromRow(r), fav: favs.has(r.id) })));
+}
+
+// ---------- Favorites: the heart on a picture or a video ----------
+const GALLERY_MAX = 120;   // pictures shown in "My pictures"
+
+let favoritesReady = false;
+async function ensureFavorites(env) {
+  if (favoritesReady) return;
+  await env.DB.prepare(
+    'CREATE TABLE IF NOT EXISTS favorites (user_id INTEGER NOT NULL, item_id TEXT NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY (user_id, item_id))'
+  ).run();
+  favoritesReady = true;
+}
+
+async function favoriteIds(env, userId) {
+  await ensureFavorites(env);
+  const rows = await env.DB.prepare('SELECT item_id FROM favorites WHERE user_id = ?').bind(userId).all();
+  return new Set(rows.results.map((r) => r.item_id));
+}
+
+async function setFavorite(request, env, id, on) {
+  const user = await requireUser(request, env);
+  await ensureFavorites(env);
+  if (on) {
+    await ensureVideoTables(env);
+    const own = (await env.DB.prepare("SELECT 1 AS ok FROM generations WHERE id = ? AND user_id = ? AND status = 'done'").bind(id, user.id).first())
+      || (await env.DB.prepare('SELECT 1 AS ok FROM videos WHERE id = ? AND user_id = ?').bind(id, user.id).first());
+    if (!own) fail(404, 'Not found.');
+    await env.DB.prepare('INSERT OR IGNORE INTO favorites (user_id, item_id, created_at) VALUES (?, ?, ?)').bind(user.id, id, Date.now()).run();
+  } else {
+    await env.DB.prepare('DELETE FROM favorites WHERE user_id = ? AND item_id = ?').bind(user.id, id).run();
+  }
+  return json({ ok: true, fav: on });
+}
+
+async function forgetFavorite(env, id) {
+  try {
+    await ensureFavorites(env);
+    await env.DB.prepare('DELETE FROM favorites WHERE item_id = ?').bind(id).run();
+  } catch (err) { /* not important: the heart of a deleted item is never shown */ }
 }
 
 // ---------- Improve my description (Cloudflare Workers AI) ----------
@@ -2154,6 +2198,11 @@ async function ensureVideoTables(env) {
     env.DB.prepare('CREATE INDEX IF NOT EXISTS videos_status ON videos (status, updated_at)'),
     env.DB.prepare('CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at INTEGER NOT NULL)'),
   ]);
+  // "idea" is what the customer typed (shown under the video and reused by "Make another"). Older databases get it here.
+  const cols = await env.DB.prepare("SELECT name FROM pragma_table_info('videos')").all();
+  if (!cols.results.some((c) => c.name === 'idea')) {
+    try { await env.DB.prepare('ALTER TABLE videos ADD COLUMN idea TEXT').run(); } catch (err) { /* another request added it first */ }
+  }
   videoTablesReady = true;
 }
 
@@ -2209,7 +2258,7 @@ const VIDEO_FAILED = ['failed', 'failure', 'fail', 'error', 'cancelled', 'cancel
 function videoRow(v) {
   return {
     id: v.id, generation_id: v.generation_id, model: v.model, level: v.level, resolution: v.resolution, aspect: v.aspect,
-    seconds: v.seconds, sound: !!v.sound, motion: v.motion, credits: v.credits, status: v.status,
+    seconds: v.seconds, sound: !!v.sound, motion: v.motion, idea: v.idea || '', credits: v.credits, status: v.status,
     error: v.status === 'failed' ? (v.error || 'The video could not be made.') : null,
     created_at: v.created_at, finished_at: v.finished_at,
     video_url: v.status === 'done' ? `/api/videos/${v.id}/file` : null,
@@ -2288,7 +2337,7 @@ async function startVideo(request, env) {
   const avoidLine = avoid ? `Avoid: ${avoid}.` : '';
 
   // What the video starts from, checked before anything is charged.
-  let gen = null, motion, aspect, ratio, prompt;
+  let gen = null, motion, aspect, ratio, prompt, idea = '';
   const pictures = [];   // { key } of a stored picture, or { bytes, type } of an upload (stored after the charge)
   if (kind === 'product') {
     motion = String(body.motion || '');
@@ -2303,6 +2352,7 @@ async function startVideo(request, env) {
     ratio = 'adaptive';
     const extra = String(body.note || '').replace(/\s+/g, ' ').trim().slice(0, user.is_admin ? 500 : 300);
     prompt = [VIDEO_MOTIONS[motion](seconds), speed, extra, look, light, avoidLine, VIDEO_KEEP, soundLine].filter(Boolean).join(' ');
+    idea = extra;
     pictures.push({ key: gen.output_key });
   } else {
     motion = kind;
@@ -2334,6 +2384,7 @@ async function startVideo(request, env) {
     if (kind === 'frames' && !pictures.some((p) => p.slot === 0)) fail(400, 'Add the first frame.');
     const camera = VIDEO_CAMERAS[oneOf(VIDEO_CAMERAS, String(body.camera || ''), 'auto')](seconds);
     prompt = [text, camera, speed, look, light, avoidLine, soundLine].filter(Boolean).join(' ');
+    idea = text;
   }
 
   // The price shown on the phone is only a display: the server decides, and asks again if it changed.
@@ -2358,10 +2409,10 @@ async function startVideo(request, env) {
   const id = crypto.randomUUID();
   await env.DB.prepare(
     `INSERT INTO videos (id, user_id, generation_id, model, level, resolution, aspect, seconds, sound, motion, prompt,
-                         credits, quote, cost_usd, status, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'starting', ?, ?)`
+                         credits, quote, cost_usd, status, created_at, updated_at, idea)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'starting', ?, ?, ?)`
   ).bind(id, user.id, gen ? gen.id : '', svc.model, level, l.resolution, aspect, seconds, sound ? 1 : 0, motion, prompt,
-    credits, quote.credits, quote.cost, now, now).run();
+    credits, quote.credits, quote.cost, now, now, idea.slice(0, 1500)).run();
 
   // Pictures go as private links that work for an hour (the job may wait in a queue first).
   // Uploads are kept as inputs/vid-<video id>-<n> and removed with the video.
@@ -2539,9 +2590,10 @@ async function listVideos(request, env) {
   await checkRunningVideos(env, user.id, 3);
   const rows = await env.DB.prepare(
     `SELECT v.*, g.output_key FROM videos v LEFT JOIN generations g ON g.id = v.generation_id
-      WHERE v.user_id = ? ORDER BY v.created_at DESC LIMIT 30`
+      WHERE v.user_id = ? ORDER BY v.created_at DESC LIMIT 60`
   ).bind(user.id).all();
-  return json({ videos: rows.results.map(videoRow), credits: await getCredits(env, user.id) });
+  const favs = await favoriteIds(env, user.id);
+  return json({ videos: rows.results.map((r) => ({ ...videoRow(r), fav: favs.has(r.id) })), credits: await getCredits(env, user.id) });
 }
 
 async function videoFile(request, env, id) {
@@ -2579,6 +2631,7 @@ async function deleteVideo(request, env, id) {
   if (v.video_key) await env.BUCKET.delete(v.video_key);
   await env.BUCKET.delete(videoInputKeys(id));
   await env.DB.prepare('DELETE FROM videos WHERE id = ?').bind(id).run();
+  await forgetFavorite(env, id);
   return json({ ok: true });
 }
 
@@ -2721,6 +2774,8 @@ const routes = [
   { method: 'POST', path: /^\/api\/generate$/, handler: (req, env) => generate(req, env) },
   { method: 'GET', path: /^\/api\/generations$/, handler: (req, env) => listGenerations(req, env) },
   { method: 'GET', path: /^\/api\/generations\/pending$/, handler: (req, env) => listPending(req, env) },
+  { method: 'PUT', path: /^\/api\/favorites\/([A-Za-z0-9-]+)$/, handler: (req, env, url, match) => setFavorite(req, env, match[1], true) },
+  { method: 'DELETE', path: /^\/api\/favorites\/([A-Za-z0-9-]+)$/, handler: (req, env, url, match) => setFavorite(req, env, match[1], false) },
   {
     method: 'DELETE',
     path: /^\/api\/generations\/([A-Za-z0-9-]+)$/,
