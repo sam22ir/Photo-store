@@ -1,0 +1,14 @@
+# Every night at 03:17 UTC, asks the site to clean up old sessions, free-try pictures, signup records and old videos.
+# This replaces Cloudflare's cron trigger. The site runs the cleanup at most once every 20 hours.
+name: Nightly cleanup
+on:
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+permissions: {}
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - run: curl -fsS -m 120 https://lamsa-studio.nafaa-store.workers.dev/api/cleanup/tick

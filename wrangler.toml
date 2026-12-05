@@ -27,10 +27,9 @@ binding = "AI"
 [images]
 binding = "IMAGES"
 
-# Daily cleanup of old sessions, signup records and unfinished retries.
-[triggers]
-# 3:17 every night: cleanup. Every minute: check videos being made.
-crons = ["17 3 * * *", "* * * * *"]
+# No Cloudflare cron triggers: deploys failed at the step that sets them, so the scheduled jobs run from GitHub
+# instead (.github/workflows/): the nightly cleanup calls /api/cleanup/tick and the video check calls
+# /api/videos/tick every 5 minutes. Without a [triggers] section, deploys leave the Worker's crons as they are.
 
 [vars]
 IMAGE_MODEL = "gpt-image-2"

@@ -2597,6 +2597,9 @@ const routes = [
     handler: (req, env, url, match) => tryPreview(req, env, match[1]),
   },
   { method: 'GET', path: /^\/api\/videos\/tick$/, handler: async (req, env) => { await videoTick(env, 'schedule'); return json({ ok: true }); } },
+  // Nightly cleanup, called by GitHub (.github/workflows/nightly-cleanup.yml). Runs at most once every 20 hours,
+  // so calling it more often does nothing.
+  { method: 'GET', path: /^\/api\/cleanup\/tick$/, handler: (req, env) => cleanupTick(env) },
   { method: 'GET', path: /^\/api\/public-stats$/, handler: (req, env) => publicStats(req, env) },
   { method: 'POST', path: /^\/api\/hit$/, handler: (req, env) => hit(req, env) },
   { method: 'GET', path: /^\/api\/admin\/visits$/, handler: (req, env, url) => adminVisits(req, env, url) },
@@ -2752,6 +2755,19 @@ async function cleanup(env) {
     env.DB.prepare('DELETE FROM app_errors WHERE created_at < ?').bind(now - 30 * 24 * 3600 * 1000),
     env.DB.prepare('DELETE FROM visits WHERE created_at < ?').bind(now - 120 * 24 * 3600 * 1000),
   ]);
+}
+
+// ---------- Nightly cleanup ----------
+// Cloudflare cron triggers are not used any more (deploys failed when setting them), so GitHub calls this every night.
+const CLEANUP_EVERY_MS = 20 * 3600 * 1000;
+async function cleanupTick(env) {
+  const row = await env.DB.prepare("SELECT updated_at FROM settings WHERE key = 'cleanup_run'").first();
+  const now = Date.now();
+  if (row && now - Number(row.updated_at) < CLEANUP_EVERY_MS) return json({ ok: true, skipped: true });
+  await env.DB.prepare("INSERT INTO settings (key, value, updated_at) VALUES ('cleanup_run', 'github', ?1) ON CONFLICT(key) DO UPDATE SET value = 'github', updated_at = ?1")
+    .bind(now).run();
+  await Promise.all([cleanup(env), cleanupVideos(env)]);
+  return json({ ok: true });
 }
 
 // ---------- Background check for videos ----------
