@@ -154,3 +154,6 @@ CREATE TABLE IF NOT EXISTS favorites (
   user_id INTEGER NOT NULL, item_id TEXT NOT NULL, created_at INTEGER NOT NULL,
   PRIMARY KEY (user_id, item_id)
 );
+
+-- Migration 2026-12-06: admins can block a customer (the Worker adds this column on first use too).
+ALTER TABLE users ADD COLUMN blocked_at INTEGER;
