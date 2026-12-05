@@ -131,6 +131,7 @@
       setCredits: (c) => { if (typeof c === 'number') { credits = c; $('credits').textContent = T('credits_pill', { n: credits }); } },
       onStarted: () => show('mine'),
       showMake: () => show('make'),
+      showMine: () => show('mine'),
       onList: (v) => {
         const busy = v.filter((x) => ['starting', 'running', 'saving'].includes(x.status)).length;
         $('vidCount').hidden = !v.length;

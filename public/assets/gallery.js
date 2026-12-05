@@ -451,5 +451,5 @@
     }, d.icon ? icon(d.icon, 15) : null, el('span', { dir: 'auto', text: d.label }))));
   }
 
-  window.LamsaUI = { T, el, icon, ago, groupByDay, toast, chips, thumb, watch, reload, favorite, menu, confirm: confirmBox, ask, viewer, recent, pills };
+  window.LamsaUI = { T, el, icon, ago, groupByDay, toast, chips, thumb, watch, reload, favorite, menu, confirm: confirmBox, ask, viewer, recent, pills, sheet: openSheet };
 })();
