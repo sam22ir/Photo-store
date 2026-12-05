@@ -501,7 +501,11 @@ async function readImages(res, env, kind, svc) {
     }
   }
   if (out.length === 0) {
-    await logError(env, kind, res.status, `${svc.name}: answer had no picture. Keys: ` + Object.keys(data || {}).join(','));
+    // codex-relay answers slow pictures with HTTP 200 first, so a later error arrives as {"error": {...}} on a 200.
+    const err = data && data.error;
+    await logError(env, kind, res.status, `${svc.name}: answer had no picture. ` + (err
+      ? `Error ${err.code || ''}: ${String(err.message || JSON.stringify(err)).slice(0, 300)}`
+      : 'Keys: ' + Object.keys(data || {}).join(',')));
     fail(502, 'The image service returned no picture. You were not charged.');
   }
   return out;
