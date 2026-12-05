@@ -1192,6 +1192,22 @@ label.vd-h { display: block; }
 .vd-pick:focus-visible, .vd-pick:hover { border-color: var(--accent); }
 @media (min-width: 640px) { .vd-slots-refs { grid-template-columns: repeat(4, 1fr); } .vd-pick-grid { grid-template-columns: repeat(4, 1fr); } }
 
+/* Video studio page */
+.vd-studio-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.vd-studio-top { margin-top: 16px; }
+.vd-studio .vd-studio-top .studio-title { display: block; margin: 0; font-size: 1.35rem; }
+.vd-studio .vd-studio-top .studio-title::before { content: '🎬 '; }
+.vd-studio .studio-tabs { margin: 14px 0 16px; }
+.vd-form { padding: 16px 18px 20px; }
+.vd-form .vd-h-first { margin-top: 0; }
+.vd-form .vd-thumb { width: 120px; height: 120px; }
+.vd-confirm-prompt { margin: 0 0 8px; color: var(--text2); overflow-wrap: anywhere; }
+.vd-tip { margin: 6px 0 0; }
+.vd-empty { padding: 28px 12px; text-align: center; }
+a.vd-entry { text-decoration: none; }
+a.vd-card-btn { text-decoration: none; display: inline-flex; align-items: center; justify-content: center; }
+@media (min-width: 900px) { .vd-studio { max-width: 760px; } }
+
 /* Admin: videos */
 .vd-mode { margin: 10px 0; padding: 0; display: flex; flex-direction: column; align-items: stretch; flex-wrap: nowrap; overflow: visible; gap: 6px; }
 .vd-mode .a-chip { justify-content: flex-start; text-align: start; min-height: 44px; }
