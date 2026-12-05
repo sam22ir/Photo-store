@@ -453,6 +453,9 @@
       start.dataset.i18n = 'my_studio';
       start.textContent = t('my_studio');
       document.querySelectorAll('[data-try-only]').forEach((el) => { el.hidden = true; });
+      // The free try button is gone, so the studio button becomes the main one.
+      const heroSignup = $('heroSignup');
+      if (heroSignup) heroSignup.classList.replace('btn-ghost', 'btn-primary');
     })
     .catch(() => restoreTry());
 

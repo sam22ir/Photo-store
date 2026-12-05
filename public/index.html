@@ -81,11 +81,10 @@
         <h1 data-i18n="l3_title">One touch turns your phone photo into a picture that sells</h1>
         <p class="lead" data-i18n="l3_sub">Snap your product anywhere. Lamsa turns it into studio shots, posters and seasonal offers in about a minute.</p>
         <div class="cta-row">
-          <a class="btn btn-primary lp-btn-lg" href="login.html?mode=signup" data-i18n="hero_try" data-cta>Try 3 pictures free</a>
-          <a class="btn btn-ghost lp-btn-lg" href="#try" data-i18n="l3_try_now" data-try-only>Try it now, free</a>
+          <a class="btn btn-primary lp-btn-lg" href="#try" data-i18n="l4_try_photo" data-try-only>Try it with your photo, free</a>
+          <a class="btn btn-ghost lp-btn-lg" href="login.html?mode=signup" data-i18n="hero_try" data-cta id="heroSignup">Try 3 pictures free</a>
         </div>
-        <p class="hint lp-fine" data-i18n="l2_fine">3 free pictures to start. No card needed.</p>
-        <p class="lp-counter" id="counter" hidden><i aria-hidden="true"></i><span id="counterText"></span></p>
+        <p class="hint lp-fine" data-i18n="l4_fine" data-try-only>No account needed. Sign up after and get 3 more free pictures.</p>        <p class="lp-counter" id="counter" hidden><i aria-hidden="true"></i><span id="counterText"></span></p>
       </div>
 
       <div class="lp-show">
@@ -106,26 +105,8 @@
     </div>
   </section>
 
-  <!-- IN THE FEED -->
-  <section class="section alt" id="feed">
-    <div class="wrap lp-feed-in">
-      <div>
-        <p class="lp-eyebrow" data-i18n="l3_feed_eyebrow">Where it lands</p>
-        <h2 data-i18n="l3_feed_title">See it where your customers scroll</h2>
-        <p data-i18n="l3_feed_sub">The same picture as a post, a status and a listing.</p>
-        <div class="lp-tabs" role="tablist">
-          <button type="button" role="tab" class="lp-cat" data-feed="post" data-i18n="fd_post">Instagram post</button>
-          <button type="button" role="tab" class="lp-cat" data-feed="status" data-i18n="fd_status">WhatsApp status</button>
-          <button type="button" role="tab" class="lp-cat" data-feed="market" data-i18n="fd_market">Marketplace listing</button>
-        </div>
-        <p class="hint lp-feed-note" data-i18n="fd_note">Example post. Name and price are made up.</p>
-      </div>
-      <div class="lp-phone" aria-hidden="true"><div class="lp-screen" id="feedScreen"></div></div>
-    </div>
-  </section>
-
   <!-- FREE TRY, NO ACCOUNT -->
-  <section class="section" id="try" data-try-only>
+  <section class="section alt" id="try" data-try-only>
     <div class="wrap lp-try">
       <div>
         <p class="lp-eyebrow" data-i18n="l3_try_eyebrow">Free try</p>
@@ -176,6 +157,24 @@
           <p class="hint" data-i18n="try_plus">You also get 3 free pictures to start.</p>
         </div>
       </div>
+    </div>
+  </section>
+
+  <!-- IN THE FEED -->
+  <section class="section" id="feed">
+    <div class="wrap lp-feed-in">
+      <div>
+        <p class="lp-eyebrow" data-i18n="l3_feed_eyebrow">Where it lands</p>
+        <h2 data-i18n="l3_feed_title">See it where your customers scroll</h2>
+        <p data-i18n="l3_feed_sub">The same picture as a post, a status and a listing.</p>
+        <div class="lp-tabs" role="tablist">
+          <button type="button" role="tab" class="lp-cat" data-feed="post" data-i18n="fd_post">Instagram post</button>
+          <button type="button" role="tab" class="lp-cat" data-feed="status" data-i18n="fd_status">WhatsApp status</button>
+          <button type="button" role="tab" class="lp-cat" data-feed="market" data-i18n="fd_market">Marketplace listing</button>
+        </div>
+        <p class="hint lp-feed-note" data-i18n="fd_note">Example post. Name and price are made up.</p>
+      </div>
+      <div class="lp-phone" aria-hidden="true"><div class="lp-screen" id="feedScreen"></div></div>
     </div>
   </section>
 
