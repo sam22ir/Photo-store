@@ -22,9 +22,9 @@
 <meta name="twitter:image" content="https://lamsa-studio.nafaa-store.workers.dev/assets/og.jpg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;700&display=swap">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;700&display=swap" media="print" onload="this.media='all'">
-<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;700&display=swap"></noscript>
+<link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..700&display=swap" media="print" onload="this.media='all'">
+<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..700&display=swap"></noscript>
 <link rel="stylesheet" href="assets/fonts.css">
 <link rel="stylesheet" href="assets/style.css">
 </head>
@@ -57,9 +57,9 @@
 </header>
 
 <main class="wrap studio vd-studio">
-  <div class="vd-studio-top">
+  <div class="studio-head vd-studio-top">
     <h1 class="studio-title" id="vsTitle">Video studio</h1>
-    <a class="btn btn-ghost btn-sm" href="app.html" id="vsBack">🖼 <span id="vsBackText">Image studio</span></a>
+    <div id="vsSwitch" hidden></div>
   </div>
   <div class="tabs studio-tabs" role="tablist">
     <button type="button" class="tab" role="tab" id="tabMake" aria-selected="true" aria-controls="vsForm">Make a video</button>
@@ -86,7 +86,6 @@
     $('vsTitle').textContent = T('studio_title');
     $('tabMake').textContent = T('tab_make');
     $('tabMineText').textContent = T('tab_mine');
-    $('vsBackText').textContent = T('image_studio');
     $('imageStudio').textContent = T('image_studio');
     $('credits').textContent = T('credits_pill', { n: credits });
   }
@@ -113,6 +112,7 @@
     if (user.is_admin) $('adminLink').hidden = false;
     document.body.classList.remove('auth-wait');
     texts();
+    LamsaVideo.renderSwitch($('vsSwitch'));
     // Opened from a picture's 🎬 button: start from that picture.
     let preset = null;
     const pic = new URLSearchParams(location.search).get('pic');
@@ -131,7 +131,8 @@
       onList: (v) => {
         const busy = v.filter((x) => ['starting', 'running', 'saving'].includes(x.status)).length;
         $('vidCount').hidden = !v.length;
-        $('vidCount').textContent = busy ? '⏳ ' + busy : v.length;
+        $('vidCount').textContent = busy || v.length;
+        $('vidCount').classList.toggle('tab-count-busy', !!busy);
       },
     }, preset);
     if (location.hash === '#mine') show('mine');

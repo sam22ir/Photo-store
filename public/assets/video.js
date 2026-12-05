@@ -36,7 +36,7 @@
       shape_auto: 'The video keeps the shape of the picture.', auto: 'auto',
       need_prompt: 'Please describe the video in a few words.', need_pic: 'Add at least one picture.', need_first: 'Add the first frame.',
       reading: 'Preparing the picture…',
-      studio_title: 'Video studio', tab_make: 'Make a video', tab_mine: 'My videos', image_studio: 'Image studio',
+      sw_images: 'Images', sw_video: 'Video', studio_title: 'Video studio', tab_make: 'Make a video', tab_mine: 'My videos', image_studio: 'Image studio',
       no_videos: 'No videos yet. Make your first one in "Make a video".', credits_pill: '{n} credits',
       k_product: 'Product picture', pic_product: 'Product picture',
       k_product_hint: 'Choose one of your product pictures and a motion. The product stays exactly as it is.',
@@ -74,7 +74,7 @@
       shape_auto: 'La vidéo garde le format de l\'image.', auto: 'auto',
       need_prompt: 'Décrivez la vidéo en quelques mots.', need_pic: 'Ajoutez au moins une image.', need_first: 'Ajoutez la première image.',
       reading: 'Préparation de l\'image…',
-      studio_title: 'Studio vidéo', tab_make: 'Créer une vidéo', tab_mine: 'Mes vidéos', image_studio: 'Studio images',
+      sw_images: 'Images', sw_video: 'Vidéo', studio_title: 'Studio vidéo', tab_make: 'Créer une vidéo', tab_mine: 'Mes vidéos', image_studio: 'Studio images',
       no_videos: 'Pas encore de vidéos. Créez la première dans « Créer une vidéo ».', credits_pill: '{n} crédits',
       k_product: 'Image produit', pic_product: 'Image produit',
       k_product_hint: 'Choisissez une de vos images produit et un mouvement. Le produit reste exactement tel quel.',
@@ -112,7 +112,7 @@
       shape_auto: 'يحافظ الفيديو على شكل الصورة.', auto: 'تلقائي',
       need_prompt: 'صف الفيديو ببضع كلمات.', need_pic: 'أضف صورة واحدة على الأقل.', need_first: 'أضف الصورة الأولى.',
       reading: 'جارٍ تجهيز الصورة…',
-      studio_title: 'استوديو الفيديو', tab_make: 'إنشاء فيديو', tab_mine: 'فيديوهاتي', image_studio: 'استوديو الصور',
+      sw_images: 'الصور', sw_video: 'الفيديو', studio_title: 'استوديو الفيديو', tab_make: 'إنشاء فيديو', tab_mine: 'فيديوهاتي', image_studio: 'استوديو الصور',
       no_videos: 'لا توجد فيديوهات بعد. أنشئ أول فيديو من «إنشاء فيديو».', credits_pill: '{n} رصيد',
       k_product: 'صورة منتج', pic_product: 'صورة المنتج',
       k_product_hint: 'اختر إحدى صور منتجاتك وحركة. يبقى المنتج كما هو تمامًا.',
@@ -127,7 +127,32 @@
     return s;
   };
   const ASPECT_LABEL = { '9:16': 's_916', '1:1': 's_11', '16:9': 's_169', '3:4': 's_34' };
-  const ICON = { orbit: '⟳', push: '⤢', light: '☀', reveal: '◎', spin: '↻', float: '✦' };
+  // Line icons (fixed markup, never user text). Motion and start-kind names map onto these.
+  const SVG = {
+    product: '<path d="M5 8h14l-1.2 12H6.2z"/><path d="M9 8V6.5a3 3 0 0 1 6 0V8"/>',
+    text: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13 7l4 4"/>',
+    refs: '<rect x="3" y="5" width="18" height="14" rx="2.5"/><circle cx="9" cy="10" r="1.6"/><path d="M21 16l-5-5-8.5 8"/>',
+    frames: '<rect x="2.5" y="6" width="7" height="12" rx="1.5"/><rect x="14.5" y="6" width="7" height="12" rx="1.5"/><path d="M10.8 12h2.4"/>',
+    orbit: '<ellipse cx="12" cy="12" rx="9.5" ry="4"/><circle cx="12" cy="12" r="2.2"/>',
+    push: '<path d="M4 9V4h5M20 15v5h-5M4 4l6 6M20 20l-6-6"/>',
+    light: '<circle cx="12" cy="12" r="3.8"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6L6 6M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4L6 18M18 6l1.4-1.4"/>',
+    reveal: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/>',
+    spin: '<path d="M20 12a8 8 0 1 1-2.4-5.7"/><path d="M20 4v4h-4"/>',
+    float: '<path d="M12 3l1.9 4.7 4.6 1.8-4.6 1.9L12 16l-1.9-4.6-4.6-1.9 4.6-1.8z"/><path d="M6 18l.7 1.6 1.6.7-1.6.6L6 22.5l-.7-1.6-1.6-.6 1.6-.7z"/>',
+    upload: '<path d="M12 16V4M7 9l5-5 5 5M4 20h16"/>',
+    image: '<rect x="3" y="5" width="18" height="14" rx="2.5"/><circle cx="9" cy="10" r="1.6"/><path d="M21 16l-5-5-8.5 8"/>',
+    video: '<rect x="2.5" y="6" width="13.5" height="12" rx="2.5"/><path d="M16 10.2l5.5-3.2v10l-5.5-3.2z"/>',
+    play: '<circle cx="12" cy="12" r="9"/><path d="M10 8.8v6.4l5.2-3.2z"/>',
+    back: '<path d="M14.5 6l-6 6 6 6"/>',
+  };
+  function ico(name, size) {
+    const n = document.createElement('span');
+    n.className = 'vd-ico';
+    n.setAttribute('aria-hidden', 'true');
+    if (SVG[name]) n.innerHTML = `<svg viewBox="0 0 24 24" width="${size || 16}" height="${size || 16}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${SVG[name]}</svg>`;
+    return n;
+  }
+  const ICON = { orbit: 'orbit', push: 'push', light: 'light', reveal: 'reveal', spin: 'spin', float: 'float' };
 
   function el(tag, attrs, ...kids) {
     const n = document.createElement(tag);
@@ -169,7 +194,7 @@
       row.append(el('button', {
         type: 'button', role: 'radio', class: 'vd-chip', 'aria-checked': String(v === value), 'data-v': v,
         onclick: () => { row.querySelectorAll('.vd-chip').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.v === v))); onPick(v); },
-      }, icon ? el('span', { class: 'vd-ico', 'aria-hidden': 'true', text: icon }) : null, el('span', { text: label })));
+      }, icon ? ico(icon) : null, el('span', { text: label })));
     });
     return row;
   }
@@ -314,7 +339,7 @@
   }
 
   // ---------- Ways to start: product picture / description / your pictures / first & last frame ----------
-  const KINDS = [['product', '📦'], ['text', '✍'], ['refs', '🖼'], ['frames', '⏭']];
+  const KINDS = [['product', 'product'], ['text', 'text'], ['refs', 'refs'], ['frames', 'frames']];
   const slotCount = () => ({ product: 1, refs: opts.max_refs || 4, frames: 2 }[creator.kind] || 0);
 
   function renderCreatorTop(b) {
@@ -380,9 +405,9 @@
           renderForm();
         } catch (err) { renderForm(err.message); }
       });
-      box.append(input, el('button', { type: 'button', class: 'btn btn-ghost btn-sm', text: '⬆ ' + T('upload'), onclick: () => input.click() }));
+      box.append(input, el('button', { type: 'button', class: 'btn btn-ghost btn-sm', onclick: () => input.click() }, ico('upload'), el('span', { text: T('upload') })));
     }
-    box.append(el('button', { type: 'button', class: 'btn btn-ghost btn-sm', text: '🖼 ' + T('from_mine'), onclick: () => renderPicker(i) }));
+    box.append(el('button', { type: 'button', class: 'btn btn-ghost btn-sm', onclick: () => renderPicker(i) }, ico('image'), el('span', { text: T('from_mine') })));
     return box;
   }
 
@@ -415,7 +440,7 @@
     const b = body();
     b.innerHTML = '';
     b.append(el('div', { class: 'vd-pick-head' },
-      el('button', { type: 'button', class: 'btn btn-ghost btn-sm', text: '‹ ' + T('back'), onclick: () => renderForm() }),
+      el('button', { type: 'button', class: 'btn btn-ghost btn-sm', onclick: () => renderForm() }, ico('back'), el('span', { text: T('back') })),
       el('h3', { class: 'vd-h', text: T('pick_title') })));
     const grid = el('div', { class: 'vd-pick-grid' }, el('span', { class: 'vd-spin', 'aria-hidden': 'true' }));
     b.append(grid);
@@ -518,7 +543,7 @@
       } else {
         const wait = el('div', { class: 'vd-wait', role: 'status' });
         if (v.preview_url) wait.style.backgroundImage = `url("${v.preview_url}")`;
-        const play = window.LamsaGames ? el('button', { type: 'button', class: 'btn btn-ghost btn-sm vd-play', text: '🎮 ' + T('play'), onclick: () => LamsaGames.open() }) : null;
+        const play = window.LamsaGames ? el('button', { type: 'button', class: 'btn btn-ghost btn-sm vd-play', onclick: () => LamsaGames.open() }, ico('play'), el('span', { text: T('play') })) : null;
         wait.append(el('div', { class: 'vd-wait-in' }, el('span', { class: 'vd-spin', 'aria-hidden': 'true' }),
           el('strong', { text: T('making') }), el('span', { class: 'vd-timer', 'data-start': v.created_at, text: fmtTime(Date.now() - v.created_at) }),
           el('small', { text: T('making_hint') }), play));
@@ -564,16 +589,18 @@
   document.addEventListener('i18n:change', () => { renderList(); renderEntry(); if (creator) renderForm(); });
 
 
-  // The "Make a video" card at the top of the image studio's Create tab: a link to the video studio.
+  // Images | Video switch at the top of both studios (only shown to accounts that can see videos).
+  function studioSwitch(active) {
+    const link = (key, href, icon, on) => el('a', { class: 'studio-switch-opt', href, 'aria-current': on ? 'page' : null }, ico(icon, 16), el('span', { text: T(key) }));
+    return el('nav', { class: 'studio-switch', 'aria-label': T('studio_title') + ' / ' + T('image_studio') },
+      link('sw_images', 'app.html', 'image', active === 'images'),
+      link('sw_video', 'video.html', 'video', active === 'video'));
+  }
   function renderEntry() {
     const slot = hooks.entry;
     if (!slot) return;
-    slot.innerHTML = '';
+    slot.replaceChildren(studioSwitch(hooks.active || 'images'));
     slot.hidden = false;
-    slot.append(el('a', { class: 'vd-entry', href: 'video.html' },
-      el('span', { class: 'vd-entry-ico', 'aria-hidden': 'true', text: '🎬' }),
-      el('span', { class: 'vd-entry-text' }, el('strong', { text: T('studio_title') }), el('span', { class: 'hint', text: T('entry_sub') })),
-      el('span', { class: 'vd-entry-go', 'aria-hidden': 'true', text: '›' })));
   }
 
   window.LamsaVideo = {
@@ -589,13 +616,20 @@
       access = a; hooks = h || {};
       renderEntry();
     },
+    // The Images | Video switch on the video studio page.
+    renderSwitch(slot) {
+      if (!slot) return;
+      const draw = () => { slot.replaceChildren(studioSwitch('video')); slot.hidden = false; };
+      draw();
+      document.addEventListener('i18n:change', draw);
+    },
     enabled: () => !!access,
     // The 🎬 link under a picture: opens the video studio with this picture chosen.
     cardButton(g) {
       if (!access) return null;
       return el('a', {
         class: 'btn btn-ghost btn-sm vd-card-btn', href: 'video.html?pic=' + encodeURIComponent(g.id), title: T('title'),
-      }, el('span', { 'aria-hidden': 'true', text: '🎬' }), el('span', { text: ' ' + T('btn') }));
+      }, ico('video'), el('span', { text: T('btn') }));
     },
   };
 })();

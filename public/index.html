@@ -23,9 +23,9 @@
 <meta name="twitter:image" content="https://lamsa-studio.nafaa-store.workers.dev/assets/og.jpg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;700&display=swap">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;700&display=swap" media="print" onload="this.media='all'">
-<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;700&display=swap"></noscript>
+<link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..700&display=swap" media="print" onload="this.media='all'">
+<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..700&display=swap"></noscript>
 <link rel="stylesheet" href="assets/fonts.css">
 <link rel="stylesheet" href="assets/style.css">
 <link rel="stylesheet" href="assets/landing.css">
@@ -40,10 +40,8 @@
       <span class="logo-mark" aria-hidden="true"></span><span class="lp-logo-word">Lamsa Studio</span>
     </a>
     <nav class="nav-links lp-links" aria-label="Main">
-      <a href="#try" data-i18n="nav_try" data-try-only>Free try</a>
       <a href="#studios" data-i18n="l2_studios_eyebrow">Two studios</a>
       <a href="#examples" data-i18n="l2_nav_examples">Examples</a>
-      <a href="#how" data-i18n="nav_how">How it works</a>
       <a href="#pricing" data-i18n="nav_pricing">Pricing</a>
       <a href="#faq" data-i18n="nav_faq">FAQ</a>
     </nav>
@@ -61,47 +59,32 @@
 </header>
 
 <main id="main">
-  <!-- SEASON: changes by itself with the calendar -->
-  <aside class="lp-season" id="season" hidden>
-    <div class="wrap lp-season-in">
-      <img id="seasonImg" src="" alt="" width="44" height="44">
-      <p><strong id="seasonTitle"></strong> <span id="seasonText"></span></p>
-      <a class="btn btn-primary btn-sm" href="login.html?mode=signup" data-i18n="ss_cta" data-cta>Make yours</a>
-      <button class="lp-season-x" id="seasonClose" type="button" aria-label="Hide this message">
-        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-      </button>
-    </div>
-  </aside>
-
-  <!-- HERO: touch the picture -->
+  <!-- HERO -->
   <section class="lp-hero" data-enter>
     <div class="wrap lp-hero-in">
       <div class="lp-hero-copy">
-        <a class="badge lp-badge" href="#try" data-try-only><span data-i18n="l3_badge">New: try it free, no account needed</span> <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
+        <a class="lp-badge" href="#try" data-try-only><span class="lp-badge-dot" aria-hidden="true"></span><span data-i18n="l3_badge">New: try it free, no account needed</span> <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
         <h1 data-i18n="l3_title">One touch turns your phone photo into a picture that sells</h1>
         <p class="lead" data-i18n="l3_sub">Snap your product anywhere. Lamsa turns it into studio shots, posters and seasonal offers in about a minute.</p>
         <div class="cta-row">
           <a class="btn btn-primary lp-btn-lg" href="#try" data-i18n="l4_try_photo" data-try-only>Try it with your photo, free</a>
           <a class="btn btn-ghost lp-btn-lg" href="login.html?mode=signup" data-i18n="hero_try" data-cta id="heroSignup">Try 3 pictures free</a>
         </div>
-        <p class="hint lp-fine" data-i18n="l4_fine" data-try-only>No account needed. Sign up after and get 3 more free pictures.</p>        <p class="lp-counter" id="counter" hidden><i aria-hidden="true"></i><span id="counterText"></span></p>
+        <p class="lp-fine" data-i18n="l4_fine" data-try-only>No account needed. Sign up after and get 3 more free pictures.</p>
+        <p class="lp-counter" id="counter" hidden><i aria-hidden="true"></i><span id="counterText"></span></p>
       </div>
 
       <div class="lp-show">
-        <div class="lp-sell">
-          <span class="lp-sell-label" data-i18n="l3_sell">I sell</span>
-          <div class="lp-sell-chips" id="sellChips" role="group"></div>
-        </div>
         <button class="lp-stage" id="stage" type="button" aria-label="Show the next version of this product photo">
           <span class="lp-stage-tag" id="stageTag" aria-live="polite"></span>
           <span class="lp-stage-dots" id="stageDots" aria-hidden="true"></span>
           <span class="lp-stage-hint" aria-hidden="true"><span class="lp-hint-ring"></span><span data-i18n="l3_tap">Tap the picture</span></span>
         </button>
+        <div class="lp-sell">
+          <span class="lp-sell-label" data-i18n="l3_sell">I sell</span>
+          <div class="lp-sell-chips" id="sellChips" role="group"></div>
+        </div>
       </div>
-    </div>
-    <div class="wrap lp-share">
-      <span data-i18n="l2_share_to">Share straight to</span>
-      <ul><li>Instagram</li><li>Facebook</li><li>TikTok</li><li>WhatsApp</li><li>Pinterest</li></ul>
     </div>
   </section>
 
@@ -160,28 +143,10 @@
     </div>
   </section>
 
-  <!-- IN THE FEED -->
-  <section class="section" id="feed">
-    <div class="wrap lp-feed-in">
-      <div>
-        <p class="lp-eyebrow" data-i18n="l3_feed_eyebrow">Where it lands</p>
-        <h2 data-i18n="l3_feed_title">See it where your customers scroll</h2>
-        <p data-i18n="l3_feed_sub">The same picture as a post, a status and a listing.</p>
-        <div class="lp-tabs" role="tablist">
-          <button type="button" role="tab" class="lp-cat" data-feed="post" data-i18n="fd_post">Instagram post</button>
-          <button type="button" role="tab" class="lp-cat" data-feed="status" data-i18n="fd_status">WhatsApp status</button>
-          <button type="button" role="tab" class="lp-cat" data-feed="market" data-i18n="fd_market">Marketplace listing</button>
-        </div>
-        <p class="hint lp-feed-note" data-i18n="fd_note">Example post. Name and price are made up.</p>
-      </div>
-      <div class="lp-phone" aria-hidden="true"><div class="lp-screen" id="feedScreen"></div></div>
-    </div>
-  </section>
-
   <!-- TWO STUDIOS -->
-  <section class="section alt" id="studios">
+  <section class="section" id="studios">
     <div class="wrap">
-      <div class="section-head">
+      <div class="section-head lp-center">
         <p class="lp-eyebrow" data-i18n="l2_studios_eyebrow">Two studios</p>
         <h2 data-i18n="l2_studios_title">Pick the studio that fits you</h2>
         <p data-i18n="l2_studios_sub">Choose when you sign up. Switch any time from the menu.</p>
@@ -195,22 +160,12 @@
           </div>
           <h3 data-i18n="l2_biz_title">For your business</h3>
           <p data-i18n="l2_biz_text">Snap your product on any table. Get studio photos, ads and posts, with the product kept exactly as it is.</p>
-          <ul class="lp-checks">
-            <li data-i18n="l2_biz_1">Your product stays the same: shape, colors, label</li>
-            <li data-i18n="l2_biz_2">Ready ideas: studio, luxury, sale posters, seasonal offers</li>
-            <li data-i18n="l2_biz_3">Your logo and brand colors on every picture</li>
-          </ul>
           <a class="btn btn-ghost" href="login.html?mode=signup" data-i18n="l2_biz_cta" data-cta>Start as a business</a>
         </article>
         <article class="card lp-studio">
           <div class="lp-studio-art"><img src="assets/showcase/p-fantasy.webp" alt="" loading="lazy" width="720" height="480"></div>
           <h3 data-i18n="l2_me_title">Just for you</h3>
           <p data-i18n="l2_me_text">Type an idea in any language. Art, portraits, posters, stickers, or a new look for your own photos.</p>
-          <ul class="lp-checks">
-            <li data-i18n="l2_me_1">Any style: photo, watercolor, anime, 3D, pixel art</li>
-            <li data-i18n="l2_me_2">Add up to 4 of your own photos to edit or combine</li>
-            <li data-i18n="l2_me_3">Posters and cards with your text written in</li>
-          </ul>
           <a class="btn btn-primary" href="login.html?mode=signup" data-i18n="l2_me_cta" data-cta>Start creating</a>
         </article>
       </div>
@@ -218,7 +173,7 @@
   </section>
 
   <!-- BUSINESS: product stays the same -->
-  <section class="section">
+  <section class="section lp-sec-tight">
     <div class="wrap lp-split">
       <div class="lp-demo">
         <div class="lp-demo-head">
@@ -241,45 +196,10 @@
     </div>
   </section>
 
-  <!-- PRICE CALCULATOR -->
-  <section class="section" id="calc">
-    <div class="wrap lp-calc">
-      <div>
-        <p class="lp-eyebrow" data-i18n="l3_calc_eyebrow">Compare</p>
-        <h2 data-i18n="l3_calc_title">What would your pictures cost?</h2>
-        <p data-i18n="l3_calc_sub">Move the sliders, and enter what a photographer near you charges per photo.</p>
-        <div class="lp-calc-field">
-          <label for="calcProducts"><span data-i18n="calc_products">Products</span> <strong id="calcProductsOut">20</strong></label>
-          <input type="range" id="calcProducts" min="1" max="200" value="20">
-        </div>
-        <div class="lp-calc-field">
-          <span class="lp-calc-l" data-i18n="calc_per">Pictures per product</span>
-          <div class="lp-per" role="group">
-            <button type="button" class="lp-cat" data-per="1">1</button><button type="button" class="lp-cat" data-per="2">2</button><button type="button" class="lp-cat" data-per="3">3</button><button type="button" class="lp-cat" data-per="4">4</button><button type="button" class="lp-cat" data-per="5">5</button>
-          </div>
-        </div>
-        <div class="lp-calc-field">
-          <label for="calcPrice" data-i18n="calc_photog">Photographer price per photo (DZD)</label>
-          <input type="number" id="calcPrice" min="0" step="100" value="1000" inputmode="numeric">
-          <small class="hint" data-i18n="calc_example">Example price. Change it to a real quote.</small>
-        </div>
-      </div>
-      <div class="card lp-calc-out" aria-live="polite">
-        <p class="lp-calc-pics" id="calcPics"></p>
-        <div class="lp-cbar"><span data-i18n="calc_with_photog">With a photographer</span><strong id="calcPhotog"></strong><i><b id="calcBarP" class="p"></b></i></div>
-        <div class="lp-cbar"><span data-i18n="calc_with_lamsa">With Lamsa</span><strong id="calcLamsa"></strong><i><b id="calcBarL"></b></i></div>
-        <p class="lp-save" id="calcSave" hidden></p>
-        <p class="hint" id="calcMix"></p>
-        <p class="hint lp-calc-fine" data-i18n="calc_fine">The Lamsa price uses the cheapest mix of packs.</p>
-        <a class="btn btn-primary" href="login.html?mode=signup" data-i18n="hero_try" data-cta>Try 3 pictures free</a>
-      </div>
-    </div>
-  </section>
-
   <!-- EXAMPLES -->
-  <section class="section alt" id="examples">
+  <section class="section" id="examples">
     <div class="wrap">
-      <div class="section-head">
+      <div class="section-head lp-center">
         <p class="lp-eyebrow" data-i18n="l2_ex_eyebrow">Examples</p>
         <h2 data-i18n="l2_ex_title">Made with Lamsa, from one line of text</h2>
         <p data-i18n="l2_ex_sub">Each picture came from one prompt, shortened under it. No editing afterwards.</p>
@@ -295,54 +215,10 @@
     </div>
   </section>
 
-  <!-- HOW IT WORKS -->
-  <section class="section" id="how">
-    <div class="wrap">
-      <div class="section-head">
-        <p class="lp-eyebrow" data-i18n="nav_how">How it works</p>
-        <h2 data-i18n="steps_title">Three steps. One minute.</h2>
-      </div>
-      <ol class="lp-steps">
-        <li class="card">
-          <span class="step-num">1</span>
-          <h3 data-i18n="l2_s1_t">Choose your studio</h3>
-          <p data-i18n="l2_s1_d">Business for product photos, or personal for anything else.</p>
-          <div class="s-art s-art-1" aria-hidden="true">
-            <span class="s-pick"><span data-i18n="l2_biz_title">For your business</span></span>
-            <span class="s-pick on"><span data-i18n="l2_me_title">Just for you</span></span>
-          </div>
-        </li>
-        <li class="card">
-          <span class="step-num">2</span>
-          <h3 data-i18n="l2_s2_t">Describe it, or add a photo</h3>
-          <p data-i18n="l2_s2_d">Write in Arabic, French, English or any language, or tap a ready idea.</p>
-          <div class="s-art s-art-2" aria-hidden="true">
-            <p class="s-prompt" data-i18n="l2_ex_3">A bold poster for a summer jazz night with a big JAZZ NIGHT title</p>
-            <span class="s-send"><svg viewBox="0 0 24 24" width="16" height="16"><path d="M12 19V5M6 11l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
-          </div>
-        </li>
-        <li class="card">
-          <span class="step-num">3</span>
-          <h3 data-i18n="l2_s3_t">Share it anywhere</h3>
-          <p data-i18n="l2_s3_d">Pick the best version and share it to WhatsApp, Instagram or TikTok in one tap.</p>
-          <div class="s-art s-art-3" aria-hidden="true">
-            <img src="assets/showcase/p-poster.webp" alt="" loading="lazy" width="360" height="540">
-            <div class="s-share"><span>WhatsApp</span><span>Instagram</span><span>TikTok</span></div>
-          </div>
-        </li>
-      </ol>
-      <dl class="lp-facts">
-        <div><dt data-i18n="lp_f1_v">~1 min</dt><dd data-i18n="lp_f1_l">For each picture</dd></div>
-        <div><dt data-i18n="lp_f2_v">3</dt><dd data-i18n="lp_f2_l">Free pictures to start</dd></div>
-        <div><dt data-i18n="lp_f3_v">~23 DZD</dt><dd data-i18n="lp_f3_l">Per picture, in the Pro pack</dd></div>
-      </dl>
-    </div>
-  </section>
-
   <!-- PRICING -->
   <section class="section alt" id="pricing">
     <div class="wrap">
-      <div class="section-head">
+      <div class="section-head lp-center">
         <p class="lp-eyebrow" data-i18n="nav_pricing">Pricing</p>
         <h2 data-i18n="pricing_title">Credit packs</h2>
         <p data-i18n="pricing_sub">One credit makes one picture. Pay once, use them when you need them.</p>
@@ -390,10 +266,10 @@
 
   <!-- FINAL CALL -->
   <section class="lp-final">
-    <div class="wrap lp-final-in">
+    <div class="wrap"><div class="lp-final-in">
       <h2 data-i18n="l2_final_title">Make your next picture today.</h2>
       <a class="btn btn-primary lp-btn-lg" href="login.html?mode=signup" data-i18n="final_btn" data-cta>Start with 3 free pictures</a>
-    </div>
+    </div></div>
   </section>
 </main>
 

@@ -1,5 +1,5 @@
-// Lamsa Studio landing page: tap-to-touch hero, "I sell…" switcher, feed preview, free try,
-// price calculator, seasonal banner and live counter.
+// Lamsa Studio landing page: tap-to-touch hero, "I sell…" switcher, before/after, free try and live counter.
+// The current season only picks which product the hero shows first.
 (function () {
   const t = (k) => window.i18n.t(k);
   const $ = (id) => document.getElementById(id);
@@ -58,19 +58,6 @@
   }
   const season = currentSeason();
 
-  function renderSeason() {
-    const box = $('season');
-    if (!season || sessionStorage.getItem('lamsa_season_hide') === season.id) { box.hidden = true; return; }
-    box.hidden = false;
-    $('seasonImg').src = season.img;
-    $('seasonTitle').textContent = t(`ss_${season.id}_t`);
-    $('seasonText').textContent = t(`ss_${season.id}_d`);
-  }
-  $('seasonClose').addEventListener('click', () => {
-    try { sessionStorage.setItem('lamsa_season_hide', season.id); } catch (e) {}
-    $('season').hidden = true;
-  });
-
   // ---------- Hero: tap the picture, it ripples into the next version ----------
   let cat = store.get('lamsa_cat');
   if (!CATS[cat]) cat = season ? season.cat : 'perfume';
@@ -88,6 +75,12 @@
       b.addEventListener('click', () => setCat(c, true));
       return b;
     }));
+    const fade = () => {
+      const left = Math.abs(box.scrollLeft);
+      box.classList.toggle('fade-end', box.scrollWidth - box.clientWidth - left > 4);
+    };
+    if (!box.dataset.fadeOn) { box.dataset.fadeOn = '1'; box.addEventListener('scroll', fade, { passive: true }); window.addEventListener('resize', fade); }
+    requestAnimationFrame(fade);
     const on = box.querySelector('[aria-pressed="true"]');
     if (on) box.scrollLeft += on.getBoundingClientRect().left - box.getBoundingClientRect().left - (box.clientWidth - on.offsetWidth) / 2;
   }
@@ -152,7 +145,6 @@
     preload(c);
     renderSell();
     showFrame(50, 50, false);
-    renderFeed();
     renderDemo();
     restartAuto();
   }
@@ -195,56 +187,6 @@
     $('counter').hidden = false;
     $('counterText').textContent = fill(t('l3_counter'), { n: fmt(counter) });
   }
-
-  // ---------- See it in the feed ----------
-  let feedKind = 'post';
-  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const ICON = {
-    heart: '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>',
-    chat: '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M20 12a8 8 0 0 1-11.7 7.1L4 20l1-4A8 8 0 1 1 20 12z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>',
-    send: '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M21 3L10 14M21 3l-7 18-4-7-7-4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>',
-    save: '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>',
-  };
-  function renderFeed() {
-    document.querySelectorAll('[data-feed]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.feed === feedKind)));
-    const c = CATS[cat];
-    const img = esc(c.scenes[c.feed][1]);
-    const name = esc(t('fdn_' + cat));
-    const price = `${fmt(c.price)} ${esc(t('fd_dzd'))}`;
-    const shop = esc(t('fd_shop'));
-    const avatar = '<span class="fd-av"><span class="logo-mark"></span></span>';
-    let html;
-    if (feedKind === 'post') {
-      html = `<div class="fd-post">
-        <div class="fd-head">${avatar}<div><b>${shop}</b><small>${esc(t('fd_city'))}</small></div></div>
-        <img src="${img}" alt="">
-        <div class="fd-acts">${ICON.heart}${ICON.chat}${ICON.send}<span class="fd-sp"></span>${ICON.save}</div>
-        <p class="fd-cap"><b>${shop}</b> ${esc(t('fd_new'))} ${name} · ${price}</p>
-      </div>`;
-    } else if (feedKind === 'status') {
-      html = `<div class="fd-status">
-        <div class="fd-bars"><i class="on"></i><i></i><i></i></div>
-        <div class="fd-head">${avatar}<div><b>${shop}</b><small>${esc(t('fd_now'))}</small></div></div>
-        <div class="fd-st-img" style="--bg:url('${img}')"><img src="${img}" alt=""></div>
-        <p class="fd-st-cap">${name} · ${price}</p>
-        <div class="fd-reply">${esc(t('fd_reply'))}</div>
-      </div>`;
-    } else {
-      html = `<div class="fd-market">
-        <img src="${img}" alt="">
-        <div class="fd-m-body">
-          <p class="fd-price">${price}</p>
-          <p class="fd-title">${name}</p>
-          <p class="fd-city">${esc(t('fd_city'))}</p>
-          <span class="btn btn-primary btn-sm fd-btn">${esc(t('fd_msg'))}</span>
-        </div>
-      </div>`;
-    }
-    $('feedScreen').innerHTML = html;
-  }
-  document.querySelectorAll('[data-feed]').forEach((b) => {
-    b.addEventListener('click', () => { feedKind = b.dataset.feed; renderFeed(); });
-  });
 
   // ---------- Before / after slider follows the chosen category ----------
   function renderDemo() {
@@ -393,54 +335,6 @@
     else { store.del('lamsa_try'); tryState('form'); setupTurnstile(); }
   }
 
-  // ---------- Price calculator ----------
-  let PACKS = [{ id: 'starter', credits: 10, dzd: 350 }, { id: 'shop', credits: 35, dzd: 900 }, { id: 'pro', credits: 120, dzd: 2800 }];
-  const PACK_NAMES = { starter: 'Starter', shop: 'Shop', pro: 'Pro' };
-  fetch('/api/packs').then((r) => (r.ok ? r.json() : null)).then((p) => { if (Array.isArray(p) && p.length) { PACKS = p; renderCalc(); } }).catch(() => {});
-  let perProduct = 3;
-
-  // Cheapest mix of packs giving at least `need` credits.
-  function cheapest(need) {
-    const max = need + Math.max(...PACKS.map((p) => p.credits));
-    const cost = new Array(max + 1).fill(Infinity);
-    const pick = new Array(max + 1).fill(-1);
-    cost[0] = 0;
-    for (let i = 1; i <= max; i++) {
-      for (let j = 0; j < PACKS.length; j++) {
-        const c = cost[Math.max(0, i - PACKS[j].credits)] + PACKS[j].dzd;
-        if (c < cost[i]) { cost[i] = c; pick[i] = j; }
-      }
-    }
-    let best = need;
-    for (let i = need; i <= max; i++) if (cost[i] < cost[best]) best = i;
-    const count = {};
-    for (let i = best; i > 0;) { const j = pick[i]; count[PACKS[j].id] = (count[PACKS[j].id] || 0) + 1; i = Math.max(0, i - PACKS[j].credits); }
-    return { dzd: cost[best], count };
-  }
-
-  function renderCalc() {
-    const products = +$('calcProducts').value;
-    const price = Math.max(0, +$('calcPrice').value || 0);
-    const pics = products * perProduct;
-    $('calcProductsOut').textContent = fmt(products);
-    document.querySelectorAll('[data-per]').forEach((b) => b.setAttribute('aria-pressed', String(+b.dataset.per === perProduct)));
-    const photog = pics * price;
-    const mix = cheapest(pics);
-    const max = Math.max(photog, mix.dzd, 1);
-    $('calcPics').textContent = fill(t('calc_pics'), { n: fmt(pics) });
-    $('calcPhotog').textContent = `${fmt(photog)} ${t('fd_dzd')}`;
-    $('calcLamsa').textContent = `${fmt(mix.dzd)} ${t('fd_dzd')}`;
-    $('calcBarP').style.width = (photog / max) * 100 + '%';
-    $('calcBarL').style.width = Math.max(2, (mix.dzd / max) * 100) + '%';
-    const save = photog > mix.dzd ? Math.round((1 - mix.dzd / photog) * 100) : 0;
-    $('calcSave').hidden = save <= 0;
-    $('calcSave').textContent = fill(t('calc_save'), { p: save });
-    $('calcMix').textContent = t('calc_packs') + ' ' + PACKS.filter((p) => mix.count[p.id]).map((p) => `${mix.count[p.id]} × ${PACK_NAMES[p.id] || p.id}`).join(' + ');
-  }
-  $('calcProducts').addEventListener('input', renderCalc);
-  $('calcPrice').addEventListener('input', renderCalc);
-  document.querySelectorAll('[data-per]').forEach((b) => b.addEventListener('click', () => { perProduct = +b.dataset.per; renderCalc(); }));
-
   // ---------- Signed in? Calls to action go to the studio, and the free try is hidden ----------
   fetch('/api/me', { credentials: 'same-origin' })
     .then((r) => (r.ok ? r.json() : null))
@@ -461,15 +355,11 @@
 
   // ---------- Language ----------
   function renderAll() {
-    renderSeason();
     renderSell();
     renderStageMeta();
     renderCounter();
-    renderFeed();
     renderDemo();
-    renderCalc();
     stage.setAttribute('aria-label', t('l3_stage_label'));
-    $('seasonClose').setAttribute('aria-label', t('ss_close'));
   }
   let first = true;
   document.addEventListener('i18n:change', () => {

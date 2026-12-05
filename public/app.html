@@ -22,9 +22,9 @@
 <meta name="twitter:image" content="https://lamsa-studio.nafaa-store.workers.dev/assets/og.jpg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;700&display=swap">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;700&display=swap" media="print" onload="this.media='all'">
-<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;700&display=swap"></noscript>
+<link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..700&display=swap" media="print" onload="this.media='all'">
+<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..700&display=swap"></noscript>
 <link rel="stylesheet" href="assets/fonts.css">
 <link rel="stylesheet" href="assets/style.css">
 </head>
@@ -50,7 +50,7 @@
             <option value="ar">العربية</option>
           </select>
           <p class="menu-retries hint" id="retriesFull"></p>
-          <a class="menu-item" href="video.html" id="videoLink" hidden>🎬 <span id="videoLinkText">Video studio</span></a>
+          <a class="menu-item" href="video.html" id="videoLink" hidden><span id="videoLinkText">Video studio</span></a>
           <a class="menu-item" href="buy.html" data-i18n="buy_more">Buy credits</a>
           <a class="menu-item" href="welcome.html" id="switchStudio" data-i18n="switch_studio">Switch studio</a>
           <a class="menu-item" id="adminLink" href="admin.html" data-i18n="admin_link" hidden>Admin</a>
@@ -62,7 +62,10 @@
 </header>
 
 <main class="wrap studio">
-  <h1 class="studio-title" id="studioTitle" data-i18n="dash_title">Make a product picture</h1>
+  <div class="studio-head">
+    <h1 class="studio-title" id="studioTitle" data-i18n="dash_title">Make a product picture</h1>
+    <div id="videoEntry" hidden></div>
+  </div>
   <div id="notice" class="alert" role="status" hidden></div>
 
   <div class="tabs studio-tabs" role="tablist">
@@ -73,7 +76,6 @@
   </div>
 
   <section class="card" id="createPanel" role="tabpanel" aria-labelledby="tabCreate">
-    <div id="videoEntry" hidden></div>
     <div id="upSection">
     <h2 class="section-title step-h"><span id="upTitle" data-i18n="upload_title3">1. Your product photo</span><span class="badge badge-muted" data-i18n="opt_tag">Optional</span></h2>
     <div class="upload-box" id="drop">
@@ -261,7 +263,7 @@
       </ol>
       <p class="hint" id="progTime"></p>
       <button type="button" class="btn btn-ghost play-btn" id="playBtn">
-        <span aria-hidden="true">🎮</span> <span data-i18n="play_wait">Play while you wait</span>
+        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M10 8.8v6.4l5.2-3.2z"/></svg> <span data-i18n="play_wait">Play while you wait</span>
       </button>
     </div>
     <div id="emptyRes" class="empty-res">
@@ -333,7 +335,6 @@
       $('upSection').after($('promptSection'));
       $('promptSection').insertBefore(ideas, document.querySelector('#promptSection .prompt-main'));
     }
-    panel.insertBefore($('videoEntry'), panel.firstElementChild);  // the 🎬 video card stays on top
     document.body.classList.toggle('studio-personal', free);
     MODE_TEXT.forEach(([id, pk, fk, attr]) => {
       const el = $(id);
@@ -735,7 +736,7 @@
         const play = document.createElement('button');
         play.type = 'button';
         play.className = 'btn btn-ghost btn-sm gen-work-play';
-        play.textContent = '🎮 ' + t('play_wait');
+        play.textContent = t('play_wait');
         play.addEventListener('click', (e) => { e.stopPropagation(); LamsaGames.open(); });
         // The before/after slider under it listens for presses: keep this button's press to itself.
         ['pointerdown', 'mousedown', 'touchstart'].forEach((ev) => over.addEventListener(ev, (e) => e.stopPropagation()));
