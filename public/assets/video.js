@@ -42,6 +42,19 @@
       k_product_hint: 'Choose one of your product pictures and a motion. The product stays exactly as it is.',
       need_product: 'Choose one of your product pictures.',
       refs_tip: 'Tip: name the pictures by their order, for example "the bottle from image 1".',
+      ks_product: 'Animate a product photo', ks_text: 'From your words only', ks_refs: 'Keeps what is in them', ks_frames: 'From one picture to another',
+      camera: 'Camera', settings: 'Settings', per_sec: '{n} credits a second', no_music: 'No music',
+      c_auto: 'Auto', c_push: 'Push in', c_orbit: 'Orbit', c_pan: 'Pan', c_pull: 'Pull back', c_crane: 'Rise up', c_handheld: 'Handheld', c_static: 'Still',
+      cd_auto: 'Your description decides how the camera moves.', cd_push: 'Moves slowly closer to the subject.', cd_orbit: 'Circles around the subject.',
+      cd_pan: 'Glides across the scene from left to right.', cd_pull: 'Starts on the details, then moves back to show everything.',
+      cd_crane: 'Rises up and ends looking down on the scene.', cd_handheld: 'Small natural shakes, like a phone video on social media.', cd_static: 'The camera does not move; only the scene does.',
+      director: 'Director controls', director_sub: 'Speed, look, light, music and what to avoid', changed_n: '{n} changed', reset: 'Reset to default',
+      speed: 'Camera speed', sp_gentle: 'Gentle', sp_normal: 'Normal', sp_dynamic: 'Dynamic',
+      look: 'Look', lk_auto: 'Auto', lk_bright: 'Bright', lk_luxury: 'Luxury', lk_cinematic: 'Cinematic', lk_soft: 'Soft pastel', lk_night: 'Neon night',
+      light: 'Light', lt_auto: 'Auto', lt_daylight: 'Daylight', lt_golden: 'Golden hour', lt_studio: 'Studio', lt_dramatic: 'Dramatic',
+      music_style: 'Music style', mu_calm: 'Calm', mu_upbeat: 'Upbeat', mu_luxury: 'Elegant', mu_energetic: 'Energetic',
+      details: 'Extra details (optional)', ph_details: 'Example: water drops on the bottle, a few rose petals falling',
+      avoid: 'Avoid (optional)', ph_avoid: 'Example: people, text, fast cuts', improve: 'Improve', improving: 'Improving…',
     },
     fr: {
       btn: 'Vidéo', title: 'Créer une vidéo', motion: 'Mouvement', level: 'Qualité', length: 'Durée', shape: 'Format',
@@ -80,6 +93,19 @@
       k_product_hint: 'Choisissez une de vos images produit et un mouvement. Le produit reste exactement tel quel.',
       need_product: 'Choisissez une de vos images produit.',
       refs_tip: 'Astuce : nommez les images par leur ordre, par exemple « le flacon de l\'image 1 ».',
+      ks_product: 'Animer une photo produit', ks_text: 'Seulement avec vos mots', ks_refs: 'Garde ce qu\'elles montrent', ks_frames: 'D\'une image à l\'autre',
+      camera: 'Caméra', settings: 'Réglages', per_sec: '{n} crédits la seconde', no_music: 'Sans musique',
+      c_auto: 'Auto', c_push: 'Avancer', c_orbit: 'Tourner autour', c_pan: 'Panoramique', c_pull: 'Reculer', c_crane: 'Monter', c_handheld: 'À la main', c_static: 'Fixe',
+      cd_auto: 'Votre description décide du mouvement de la caméra.', cd_push: 'S\'approche lentement du sujet.', cd_orbit: 'Tourne autour du sujet.',
+      cd_pan: 'Glisse sur la scène de gauche à droite.', cd_pull: 'Commence sur les détails, puis recule pour tout montrer.',
+      cd_crane: 'Monte et finit en regardant la scène d\'en haut.', cd_handheld: 'Légers mouvements naturels, comme une vidéo au téléphone.', cd_static: 'La caméra ne bouge pas ; seule la scène bouge.',
+      director: 'Réglages du réalisateur', director_sub: 'Vitesse, ambiance, lumière, musique et ce qu\'il faut éviter', changed_n: '{n} modifiés', reset: 'Revenir aux réglages de base',
+      speed: 'Vitesse de la caméra', sp_gentle: 'Douce', sp_normal: 'Normale', sp_dynamic: 'Dynamique',
+      look: 'Ambiance', lk_auto: 'Auto', lk_bright: 'Lumineuse', lk_luxury: 'Luxe', lk_cinematic: 'Cinéma', lk_soft: 'Pastel', lk_night: 'Néon de nuit',
+      light: 'Lumière', lt_auto: 'Auto', lt_daylight: 'Jour', lt_golden: 'Heure dorée', lt_studio: 'Studio', lt_dramatic: 'Dramatique',
+      music_style: 'Style de musique', mu_calm: 'Calme', mu_upbeat: 'Entraînante', mu_luxury: 'Élégante', mu_energetic: 'Énergique',
+      details: 'Détails en plus (facultatif)', ph_details: 'Exemple : gouttes d\'eau sur le flacon, quelques pétales de rose qui tombent',
+      avoid: 'À éviter (facultatif)', ph_avoid: 'Exemple : personnes, texte, coupes rapides', improve: 'Améliorer', improving: 'Amélioration…',
     },
     ar: {
       btn: 'فيديو', title: 'إنشاء فيديو', motion: 'الحركة', level: 'الجودة', length: 'المدة', shape: 'الشكل',
@@ -118,6 +144,19 @@
       k_product_hint: 'اختر إحدى صور منتجاتك وحركة. يبقى المنتج كما هو تمامًا.',
       need_product: 'اختر إحدى صور منتجاتك.',
       refs_tip: 'نصيحة: سمِّ الصور حسب ترتيبها، مثلًا «القارورة من الصورة 1».',
+      ks_product: 'حرّك صورة منتج', ks_text: 'من كلماتك فقط', ks_refs: 'يحافظ على ما فيها', ks_frames: 'من صورة إلى أخرى',
+      camera: 'الكاميرا', settings: 'الإعدادات', per_sec: '{n} رصيد للثانية', no_music: 'بدون موسيقى',
+      c_auto: 'تلقائي', c_push: 'اقتراب', c_orbit: 'دوران', c_pan: 'تحريك أفقي', c_pull: 'ابتعاد', c_crane: 'صعود', c_handheld: 'باليد', c_static: 'ثابتة',
+      cd_auto: 'وصفك يحدّد حركة الكاميرا.', cd_push: 'تقترب ببطء من الموضوع.', cd_orbit: 'تدور حول الموضوع.',
+      cd_pan: 'تنساب عبر المشهد من اليسار إلى اليمين.', cd_pull: 'تبدأ بالتفاصيل ثم تبتعد لتُظهر كل شيء.',
+      cd_crane: 'ترتفع وتنتهي بنظرة على المشهد من الأعلى.', cd_handheld: 'اهتزازات خفيفة طبيعية، مثل فيديو هاتف على مواقع التواصل.', cd_static: 'الكاميرا لا تتحرك؛ المشهد وحده يتحرك.',
+      director: 'تحكم المخرج', director_sub: 'السرعة، الطابع، الإضاءة، الموسيقى وما يجب تجنّبه', changed_n: '{n} معدّلة', reset: 'العودة إلى الإعدادات الأصلية',
+      speed: 'سرعة الكاميرا', sp_gentle: 'هادئة', sp_normal: 'عادية', sp_dynamic: 'سريعة',
+      look: 'الطابع', lk_auto: 'تلقائي', lk_bright: 'مشرق', lk_luxury: 'فاخر', lk_cinematic: 'سينمائي', lk_soft: 'ألوان ناعمة', lk_night: 'نيون ليلي',
+      light: 'الإضاءة', lt_auto: 'تلقائي', lt_daylight: 'ضوء النهار', lt_golden: 'الساعة الذهبية', lt_studio: 'استوديو', lt_dramatic: 'درامية',
+      music_style: 'نوع الموسيقى', mu_calm: 'هادئة', mu_upbeat: 'مرحة', mu_luxury: 'أنيقة', mu_energetic: 'حماسية',
+      details: 'تفاصيل إضافية (اختياري)', ph_details: 'مثال: قطرات ماء على القارورة، بتلات ورد تتساقط',
+      avoid: 'تجنّب (اختياري)', ph_avoid: 'مثال: أشخاص، نصوص، لقطات سريعة', improve: 'تحسين', improving: 'جارٍ التحسين…',
     },
   };
   const lang = () => { const l = (document.documentElement.lang || 'en').slice(0, 2); return TEXT[l] ? l : 'en'; };
@@ -144,6 +183,11 @@
     video: '<rect x="2.5" y="6" width="13.5" height="12" rx="2.5"/><path d="M16 10.2l5.5-3.2v10l-5.5-3.2z"/>',
     play: '<circle cx="12" cy="12" r="9"/><path d="M10 8.8v6.4l5.2-3.2z"/>',
     back: '<path d="M14.5 6l-6 6 6 6"/>',
+    wand: '<path d="M4 20L15 9"/><path d="M14 4v3M12.5 5.5h3M19 9v3M17.5 10.5h3M18 3.5l1 1"/><path d="M13.5 8.5l2 2"/>',
+    pan: '<path d="M3 12h18M7 8l-4 4 4 4M17 8l4 4-4 4"/>',
+    crane: '<path d="M12 20V5M7 10l5-5 5 5"/><path d="M5 20h14"/>',
+    hand: '<path d="M8 13V6.5a1.5 1.5 0 0 1 3 0V12M11 11V5a1.5 1.5 0 0 1 3 0v6M14 11V6.5a1.5 1.5 0 0 1 3 0V14c0 3.9-2.7 7-6.5 7-2.3 0-3.9-1.2-5.1-3L4 15.4a1.5 1.5 0 0 1 2.5-1.6L8 15.5"/>',
+    tripod: '<rect x="8" y="3" width="8" height="6" rx="1.5"/><path d="M12 9v3M12 12l-6 9M12 12l6 9M12 12v9"/>',
   };
   function ico(name, size) {
     const n = document.createElement('span');
@@ -222,6 +266,72 @@
   const body = () => hooks.form;
   const topOfForm = () => { const b = body(); if (b && b.getBoundingClientRect().top < 60) b.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
 
+  // ---------- Studio form ----------
+  // Simple on top (how to start, the pictures or words, the camera, quality/length/shape), deeper control in
+  // the "Director" panel, and price + Make video in a bar that stays at the bottom of the screen.
+  const CAMERA_ICON = { auto: 'wand', push: 'push', orbit: 'orbit', pan: 'pan', pull: 'reveal', crane: 'crane', handheld: 'hand', static: 'tripod' };
+  const KIND_SUB = { product: 'ks_product', text: 'ks_text', refs: 'ks_refs', frames: 'ks_frames' };
+  const DIRECTOR_DEFAULTS = { speed: 'normal', look: 'auto', light: 'auto', music: 'calm' };
+
+  function section(title, ...kids) {
+    return el('section', { class: 'vd-sec' }, title ? el('h3', { class: 'vd-h' }, el('span', { text: title })) : null, ...kids);
+  }
+
+  function kindCards() {
+    const grid = el('div', { class: 'vd-kinds', role: 'radiogroup', 'aria-label': T('start') });
+    KINDS.forEach(([k, icon]) => {
+      grid.append(el('button', {
+        type: 'button', role: 'radio', class: 'vd-kind', 'aria-checked': String(creator.kind === k),
+        onclick: () => {
+          if (creator.kind === k) return;
+          // A picture chosen in one way carries over to the next (except into "description", which has none).
+          const keep = creator.slots.filter(Boolean).slice(0, 1);
+          creator.kind = k;
+          creator.slots = k === 'product' ? keep.filter((x) => x.gen && x.product !== false) : keep;
+          save('kind', k);
+          renderForm();
+        },
+      }, el('span', { class: 'vd-kind-ico' }, ico(icon, 20)), el('strong', { text: T('k_' + k) }), el('small', { text: T(KIND_SUB[k]) })));
+    });
+    return grid;
+  }
+
+  // Picture tiles: camera moves (or product motions) with an icon each, plus one line saying what it does.
+  function tiles(name, items, value, onPick, descOf) {
+    const desc = el('p', { class: 'hint vd-tile-desc', 'aria-live': 'polite', text: descOf(value) });
+    const grid = el('div', { class: 'vd-tiles', role: 'radiogroup', 'aria-label': name });
+    items.forEach(([v, label, icon]) => {
+      grid.append(el('button', {
+        type: 'button', role: 'radio', class: 'vd-tile', 'aria-checked': String(v === value), 'data-v': v,
+        onclick: () => {
+          grid.querySelectorAll('.vd-tile').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.v === v)));
+          desc.textContent = descOf(v);
+          onPick(v);
+        },
+      }, el('span', { class: 'vd-tile-ico' }, ico(icon, 22)), el('span', { text: label })));
+    });
+    return [grid, desc];
+  }
+
+  function field(label, control) {
+    return el('div', { class: 'vd-field' }, el('span', { class: 'vd-field-label', text: label }), control);
+  }
+
+  function lengths() {
+    const { min, max } = opts.seconds;
+    const base = opts.admin ? [2, 5, 10, 15, 30] : [5, 8, 10, 15];
+    return [...new Set(base.map((n) => Math.min(max, Math.max(min, n))))];
+  }
+
+  function directorChanged() {
+    let n = 0;
+    ['speed', 'look', 'light'].forEach((k) => { if (choice[k] !== DIRECTOR_DEFAULTS[k]) n++; });
+    if (choice.sound && choice.music !== DIRECTOR_DEFAULTS.music) n++;
+    if ((choice.avoid || '').trim()) n++;
+    if ((choice.note || '').trim()) n++;
+    return n;
+  }
+
   function renderForm(message) {
     const b = body();
     if (!b || !opts) return;
@@ -231,48 +341,99 @@
       return;
     }
     if (message) b.append(el('div', { class: 'alert vd-alert', role: 'alert', text: message }));
-    renderCreatorTop(b);
 
-    b.append(el('h3', { class: 'vd-h', text: T('level') }),
-      chips(T('level'), opts.levels.map((l) => [l.id, T('l_' + l.id)]), choice.level, (v) => { choice.level = v; remember(); refreshPrice(); }));
-
-    const val = el('strong', { class: 'vd-len', text: T('secs', { n: choice.seconds }) });
-    const slider = el('input', {
-      type: 'range', min: opts.seconds.min, max: opts.seconds.max, step: 1, value: choice.seconds, class: 'vd-range',
-      'aria-label': T('length'), 'aria-valuetext': T('secs', { n: choice.seconds }),
-    });
-    slider.addEventListener('input', () => {
-      choice.seconds = parseInt(slider.value, 10);
-      val.textContent = T('secs', { n: choice.seconds });
-      slider.setAttribute('aria-valuetext', val.textContent);
-      remember(); refreshPrice();
-    });
-    b.append(el('div', { class: 'vd-h vd-h-row' }, el('span', { text: T('length') }), val), slider,
-      el('div', { class: 'vd-range-ends', 'aria-hidden': 'true' }, el('span', { text: T('secs', { n: opts.seconds.min }) }), el('span', { text: T('secs', { n: opts.seconds.max }) })));
-
-    // A start picture decides the shape of the video; only description and reference videos choose one.
-    b.append(el('h3', { class: 'vd-h', text: T('shape') }));
-    if (creator.kind === 'text' || creator.kind === 'refs') {
-      b.append(chips(T('shape'), opts.aspects.map((x) => [x, `${x} · ${T(ASPECT_LABEL[x] || x)}`]), choice.aspect, (v) => { choice.aspect = v; remember(); }));
-    } else {
-      b.append(el('p', { class: 'hint vd-shape-auto', text: T('shape_auto') }));
+    // 1. How to start + what it starts from
+    b.append(section(T('start'), kindCards(), el('p', { class: 'hint vd-kind-hint', text: T('k_' + creator.kind + '_hint') })));
+    const input = el('div', { class: 'vd-input' });
+    if (creator.kind !== 'text') {
+      const grid = el('div', { class: 'vd-slots vd-slots-' + creator.kind });
+      const n = slotCount();
+      // Reference pictures fill in order: show the filled ones plus one empty slot.
+      const shown = creator.kind === 'refs' ? Math.min(n, creator.slots.filter(Boolean).length + 1) : n;
+      for (let i = 0; i < shown; i++) grid.append(slotView(i));
+      input.append(grid);
     }
+    if (creator.kind !== 'product') {
+      const label = creator.kind === 'frames' ? T('prompt_opt') : T('prompt');
+      const ta = el('textarea', { class: 'input vd-prompt', id: 'vdPrompt', rows: 3, maxlength: 1500, placeholder: T('ph_' + creator.kind), dir: 'auto' });
+      ta.value = creator.prompt || '';
+      ta.addEventListener('input', () => { creator.prompt = ta.value; });
+      const imp = el('button', { type: 'button', class: 'improve-in vd-improve' }, ico('float', 15), el('span', { text: T('improve') }));
+      imp.addEventListener('click', async () => {
+        const text = (creator.prompt || '').trim();
+        if (text.length < 2) { ta.focus(); return; }
+        imp.disabled = true; imp.lastChild.textContent = T('improving');
+        try {
+          const r = await api('/api/improve-prompt', { method: 'POST', body: { prompt: text, mode: 'video' } });
+          creator.prompt = r.prompt; ta.value = r.prompt;
+        } catch (err) { renderForm(err.message); return; }
+        imp.disabled = false; imp.lastChild.textContent = T('improve');
+      });
+      input.append(el('label', { class: 'vd-field-label', for: 'vdPrompt', text: label }), el('div', { class: 'vd-prompt-box' }, ta, imp));
+      if (creator.kind === 'refs') input.append(el('p', { class: 'hint vd-tip', text: T('refs_tip') }));
+    }
+    b.append(input);
 
-    const sw = el('input', { type: 'checkbox', class: 'vd-switch', id: 'vdSound' });
+    // 2. Camera
+    const camera = creator.kind === 'product'
+      ? tiles(T('motion'), opts.motions.map((m) => [m, T('m_' + m), ICON[m]]), choice.motion, (v) => { choice.motion = v; remember(); }, (v) => T('d_' + v))
+      : tiles(T('camera'), (opts.cameras || ['auto']).map((c) => [c, T('c_' + c), CAMERA_ICON[c] || 'video']), choice.camera, (v) => { choice.camera = v; remember(); }, (v) => T('cd_' + v));
+    b.append(section(creator.kind === 'product' ? T('motion') : T('camera'), ...camera));
+
+    // 3. Settings: quality, length, shape, sound
+    const quality = chips(T('level'), opts.levels.map((l) => [l.id, T('l_' + l.id)]), choice.level, (v) => { choice.level = v; remember(); refreshPrice(); });
+    quality.classList.add('vd-seg');
+    const lenRow = chips(T('length'), lengths().map((n) => [String(n), T('secs', { n })]), String(choice.seconds), (v) => { choice.seconds = parseInt(v, 10); remember(); refreshPrice(); });
+    lenRow.classList.add('vd-seg');
+    const shape = creator.kind === 'text' || creator.kind === 'refs'
+      ? chips(T('shape'), opts.aspects.map((x) => [x, `${x} · ${T(ASPECT_LABEL[x] || x)}`]), choice.aspect, (v) => { choice.aspect = v; remember(); })
+      : el('p', { class: 'hint vd-shape-auto', text: T('shape_auto') });
+    const sw = el('input', { type: 'checkbox', class: 'vd-switch', id: 'vdSound', role: 'switch' });
     sw.checked = choice.sound;
-    sw.addEventListener('change', () => { choice.sound = sw.checked; remember(); });
-    b.append(el('label', { class: 'vd-sound', for: 'vdSound' }, sw, el('span', { text: T('sound') })));
+    b.append(section(T('settings'),
+      field(T('level'), quality),
+      el('p', { class: 'hint vd-per-sec', text: opts.levels.map((l) => `${T('l_' + l.id)}: ${T('per_sec', { n: l.credits_per_second })}`).join(' · ') }),
+      field(T('length'), lenRow),
+      field(T('shape'), shape),
+      el('label', { class: 'vd-sound', for: 'vdSound' }, el('span', { text: T('sound') }), sw)));
 
-    if (opts.admin && creator.kind === 'product') {
-      const note = el('textarea', { class: 'input vd-note', rows: 2, maxlength: 500, placeholder: T('note') });
+    // 4. Director (optional): more control for those who want it
+    const det = el('details', { class: 'more vd-director' });
+    if (load('director_open', false)) det.open = true;
+    det.addEventListener('toggle', () => save('director_open', det.open));
+    const count = el('span', { class: 'vd-dir-count' });
+    const updateCount = () => { const n = directorChanged(); count.textContent = n ? T('changed_n', { n }) : ''; count.hidden = !n; };
+    const pick = (key, list, prefix) => chips(T(key), list.map((v) => [v, T(prefix + v)]), choice[key], (v) => { choice[key] = v; remember(); updateCount(); });
+    const musicRow = field(T('music_style'), pick('music', opts.music || ['calm'], 'mu_'));
+    musicRow.hidden = !choice.sound;
+    sw.addEventListener('change', () => { choice.sound = sw.checked; musicRow.hidden = !sw.checked; remember(); updateCount(); });
+    const inner = el('div', { class: 'vd-director-in' },
+      field(T('speed'), pick('speed', opts.speeds || ['normal'], 'sp_')),
+      field(T('look'), pick('look', opts.looks || ['auto'], 'lk_')),
+      field(T('light'), pick('light', opts.lights || ['auto'], 'lt_')),
+      musicRow);
+    if (creator.kind === 'product') {
+      const note = el('textarea', { class: 'input vd-note', id: 'vdNote', rows: 2, maxlength: opts.admin ? 500 : 300, placeholder: T('ph_details'), dir: 'auto' });
       note.value = choice.note || '';
-      note.addEventListener('input', () => { choice.note = note.value; });
-      b.append(note);
+      note.addEventListener('input', () => { choice.note = note.value; updateCount(); });
+      inner.append(el('label', { class: 'vd-field-label', for: 'vdNote', text: T('details') }), note);
     }
+    const avoid = el('input', { type: 'text', class: 'input vd-avoid', id: 'vdAvoid', maxlength: 200, placeholder: T('ph_avoid'), dir: 'auto' });
+    avoid.value = choice.avoid || '';
+    avoid.addEventListener('input', () => { choice.avoid = avoid.value; updateCount(); });
+    inner.append(el('label', { class: 'vd-field-label', for: 'vdAvoid', text: T('avoid') }), avoid,
+      el('button', { type: 'button', class: 'vd-reset', text: T('reset'), onclick: () => {
+        Object.assign(choice, DIRECTOR_DEFAULTS, { avoid: '', note: '' }); remember(); renderForm();
+      } }));
+    det.append(el('summary', {}, el('span', { class: 'vd-dir-title' }, ico('wand', 18), el('span', {}, el('strong', { class: 'more-title', text: T('director') }),
+      el('small', { class: 'hint', text: T('director_sub') }))), count), inner);
+    updateCount();
+    b.append(det);
 
-    const priceSlot = el('div', { class: 'vd-price-slot' });
-    const go = el('button', { type: 'button', class: 'btn btn-primary btn-block vd-go' });
-    b.append(priceSlot, go);
+    // 5. Price + Make video, always in reach
+    const priceSlot = el('div', { class: 'vd-bar-price' });
+    const go = el('button', { type: 'button', class: 'btn btn-primary vd-go' });
+    b.append(el('div', { class: 'vd-bar' }, priceSlot, go));
     function refreshPrice() {
       const { box, ok } = priceBox();
       priceSlot.innerHTML = ''; priceSlot.append(box);
@@ -288,7 +449,12 @@
     refreshPrice();
   }
 
-  function remember() { save('choice', { motion: choice.motion, level: choice.level, seconds: choice.seconds, aspect: choice.aspect, sound: choice.sound }); }
+  function remember() {
+    save('choice', {
+      motion: choice.motion, camera: choice.camera, level: choice.level, seconds: choice.seconds, aspect: choice.aspect, sound: choice.sound,
+      speed: choice.speed, look: choice.look, light: choice.light, music: choice.music,
+    });
+  }
 
   function renderConfirm() {
     const b = body();
@@ -298,7 +464,7 @@
     b.innerHTML = '';
     const yes = el('button', { type: 'button', class: 'btn btn-primary', text: T('confirm_yes') });
     const pic = creator.slots[0];
-    b.append(
+    b.append(...[
       el('h3', { class: 'vd-confirm-title', text: T('confirm_title') }),
       pic && pic.url ? el('img', { class: 'vd-thumb', src: pic.url, alt: '' }) : null,
       el('p', { class: 'vd-summary', text: summaryLine(lvl) }),
@@ -309,7 +475,7 @@
         : el('p', { text: T('confirm_used', { c, m: credits - c }) }),
       el('p', { class: 'hint', text: T('confirm_wait') }),
       el('div', { class: 'vd-confirm-actions' }, el('button', { type: 'button', class: 'btn btn-ghost', text: T('cancel'), onclick: () => renderForm() }), yes),
-    );
+    ].filter(Boolean));
     topOfForm();
     yes.addEventListener('click', async () => {
       // Lock at once: a second tap cannot start a second video.
@@ -320,13 +486,16 @@
         const r = creator.kind === 'product'
           ? await api('/api/videos', {
             method: 'POST',
-            body: { generation_id: pic.gen, level: choice.level, seconds: choice.seconds, motion: choice.motion, sound: choice.sound, credits: c, note: choice.note || '' },
+            body: {
+              generation_id: pic.gen, level: choice.level, seconds: choice.seconds, motion: choice.motion, sound: choice.sound, credits: c,
+              note: choice.note || '', avoid: choice.avoid || '', speed: choice.speed, look: choice.look, light: choice.light, music: choice.music,
+            },
           })
           : await api('/api/videos', { method: 'POST', form: creatorForm(c) });
         hooks.setCredits(r.credits);
         videos.unshift(r.video);
         creator = { kind: creator.kind, prompt: '', slots: [] };   // ready for the next one
-        choice.note = '';
+        choice.note = ''; choice.avoid = '';
         renderForm();
         renderList(T('started'));
         schedulePoll();
@@ -341,42 +510,6 @@
   // ---------- Ways to start: product picture / description / your pictures / first & last frame ----------
   const KINDS = [['product', 'product'], ['text', 'text'], ['refs', 'refs'], ['frames', 'frames']];
   const slotCount = () => ({ product: 1, refs: opts.max_refs || 4, frames: 2 }[creator.kind] || 0);
-
-  function renderCreatorTop(b) {
-    b.append(el('h3', { class: 'vd-h vd-h-first', text: T('start') }),
-      chips(T('start'), KINDS.map(([k, icon]) => [k, T('k_' + k), icon]), creator.kind, (v) => {
-        // A picture chosen in one way carries over to the next (except into "description", which has none).
-        const keep = creator.slots.filter(Boolean).slice(0, 1);
-        creator.kind = v;
-        creator.slots = v === 'product' ? keep.filter((x) => x.gen && x.product !== false) : keep;
-        save('kind', v);
-        renderForm();
-      }),
-      el('p', { class: 'hint vd-kind-hint', text: T('k_' + creator.kind + '_hint') }));
-
-    if (creator.kind !== 'text') {
-      const grid = el('div', { class: 'vd-slots vd-slots-' + creator.kind });
-      const n = slotCount();
-      // Reference pictures fill in order: show the filled ones plus one empty slot.
-      const shown = creator.kind === 'refs' ? Math.min(n, creator.slots.filter(Boolean).length + 1) : n;
-      for (let i = 0; i < shown; i++) grid.append(slotView(i));
-      b.append(grid);
-    }
-
-    if (creator.kind === 'product') {
-      const desc = el('p', { class: 'hint vd-motion-desc', 'aria-live': 'polite', text: T('d_' + choice.motion) });
-      b.append(el('h3', { class: 'vd-h', text: T('motion') }),
-        chips(T('motion'), opts.motions.map((m) => [m, T('m_' + m), ICON[m]]), choice.motion, (v) => { choice.motion = v; desc.textContent = T('d_' + v); remember(); }),
-        desc);
-      return;
-    }
-    const label = creator.kind === 'frames' ? T('prompt_opt') : T('prompt');
-    const ta = el('textarea', { class: 'input vd-prompt', id: 'vdPrompt', rows: 3, maxlength: 1500, placeholder: T('ph_' + creator.kind) });
-    ta.value = creator.prompt || '';
-    ta.addEventListener('input', () => { creator.prompt = ta.value; });
-    b.append(el('label', { class: 'vd-h', for: 'vdPrompt', text: label }), ta);
-    if (creator.kind === 'refs') b.append(el('p', { class: 'hint vd-tip', text: T('refs_tip') }));
-  }
 
   function slotView(i) {
     const item = creator.slots[i];
@@ -476,6 +609,7 @@
     f.append('seconds', String(choice.seconds));
     f.append('aspect', choice.aspect);
     f.append('sound', choice.sound ? '1' : '0');
+    ['camera', 'speed', 'look', 'light', 'music', 'avoid'].forEach((k) => f.append(k, choice[k] || ''));
     f.append('credits', String(credits));
     creator.slots.slice(0, slotCount()).forEach((item, i) => {
       if (!item) return;
@@ -487,8 +621,14 @@
 
   function summaryLine(lvl) {
     const shape = creator.kind === 'text' || creator.kind === 'refs' ? choice.aspect : T('auto');
-    const how = creator.kind === 'product' ? `${T('k_product')} · ${T('m_' + choice.motion)}` : T('k_' + creator.kind);
-    return [how, lvl, T('secs', { n: choice.seconds }), shape].join(' · ');
+    const how = creator.kind === 'product' ? `${T('k_product')} · ${T('m_' + choice.motion)}` : `${T('k_' + creator.kind)} · ${T('c_' + choice.camera)}`;
+    const extra = [
+      choice.speed !== 'normal' ? T('sp_' + choice.speed) : '',
+      choice.look !== 'auto' ? T('lk_' + choice.look) : '',
+      choice.light !== 'auto' ? T('lt_' + choice.light) : '',
+      choice.sound ? T('mu_' + choice.music) : T('no_music'),
+    ].filter(Boolean);
+    return [how, lvl, T('secs', { n: choice.seconds }), shape, ...extra].join(' · ');
   }
 
   // Opens the video studio's form; preset = { kind, slots } (e.g. from a picture's 🎬 button).
@@ -496,13 +636,21 @@
     opts = await api('/api/videos/options');
     const saved = load('choice', {});
     const lvlIds = opts.levels.map((l) => l.id);
+    const has = (list, v, d) => ((list || []).includes(v) ? v : d);
+    const lens = lengths();
+    const want = saved.seconds || 5;
     choice = {
-      motion: opts.motions.includes(saved.motion) ? saved.motion : opts.motions[0],
+      motion: has(opts.motions, saved.motion, opts.motions[0]),
+      camera: has(opts.cameras, saved.camera, 'auto'),
       level: lvlIds.includes(saved.level) ? saved.level : (lvlIds.includes('standard') ? 'standard' : lvlIds[0]),
-      seconds: Math.min(opts.seconds.max, Math.max(opts.seconds.min, saved.seconds || 5)),
+      seconds: lens.reduce((a, n) => (Math.abs(n - want) < Math.abs(a - want) ? n : a), lens[0]),
       aspect: opts.aspects.includes(saved.aspect) ? saved.aspect : '9:16',
       sound: saved.sound !== false,
-      note: '',
+      speed: has(opts.speeds, saved.speed, 'normal'),
+      look: has(opts.looks, saved.look, 'auto'),
+      light: has(opts.lights, saved.light, 'auto'),
+      music: has(opts.music, saved.music, 'calm'),
+      note: '', avoid: '',
     };
     const kinds = KINDS.map((k) => k[0]);
     const kind = preset && kinds.includes(preset.kind) ? preset.kind : (kinds.includes(load('kind', '')) ? load('kind', '') : 'product');
