@@ -1226,3 +1226,4 @@ a.vd-card-btn { text-decoration: none; display: inline-flex; align-items: center
 
 /* Menu: Video studio link */
 #videoLink:not([hidden]) { display: flex; align-items: center; gap: 6px; }
+.vd-motion-desc { margin: 6px 0 0; }
