@@ -78,6 +78,8 @@
   // Line icons (fixed markup, never user text).
   const PATHS = {
     close: '<path d="M6 6l12 12M18 6L6 18"/>',
+    sparkle: '<path d="M12 3l1.8 4.2L18 9l-4.2 1.8L12 15l-1.8-4.2L6 9l4.2-1.8zM19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9z"/>',
+    shuffle: '<path d="M16 4h4v4M20 4l-6.5 6.5M4 20l16-16M16 20h4v-4M20 20l-5.2-5.2M4 4l5 5"/>',
     left: '<path d="M14.5 6l-6 6 6 6"/>',
     right: '<path d="M9.5 6l6 6-6 6"/>',
     heart: '<path d="M12 20.3s-7.6-4.7-9.3-9.5C1.5 7.4 3.6 4.4 6.9 4.4c2 0 3.5 1 5.1 2.9 1.6-1.9 3.1-2.9 5.1-2.9 3.3 0 5.4 3 4.2 6.4-1.7 4.8-9.3 9.5-9.3 9.5z"/>',
@@ -424,5 +426,30 @@
     return ctl;
   }
 
-  window.LamsaUI = { T, el, icon, ago, groupByDay, toast, chips, thumb, watch, reload, favorite, menu, confirm: confirmBox, ask, viewer };
+  // ---------- Recent prompts (kept on this device only) ----------
+  // recent('img') -> { list(), add(text), clear() }: the last few things the customer asked for, newest first.
+  function recent(key, max) {
+    const k = 'lamsa_recent_' + key;
+    const cap = max || 6;
+    const read = () => { try { const v = JSON.parse(localStorage.getItem(k)); return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []; } catch (e) { return []; } };
+    const write = (v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* private mode */ } };
+    return {
+      list: read,
+      add(text) {
+        const t = String(text || '').trim().slice(0, 400);
+        if (t.length < 3) return;
+        write([t, ...read().filter((x) => x !== t)].slice(0, cap));
+      },
+      clear() { write([]); },
+    };
+  }
+
+  // A row of small pills: items = [{ label, onclick, icon?, title? }]. Used for ideas and recent prompts.
+  function pills(items, cls) {
+    return el('div', { class: 'gx-pills ' + (cls || ''), role: 'group' }, items.map((d) => el('button', {
+      type: 'button', class: 'gx-pill', title: d.title || '', onclick: d.onclick,
+    }, d.icon ? icon(d.icon, 15) : null, el('span', { dir: 'auto', text: d.label }))));
+  }
+
+  window.LamsaUI = { T, el, icon, ago, groupByDay, toast, chips, thumb, watch, reload, favorite, menu, confirm: confirmBox, ask, viewer, recent, pills };
 })();
