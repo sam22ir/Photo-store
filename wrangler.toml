@@ -29,7 +29,8 @@ binding = "IMAGES"
 
 # Daily cleanup of old sessions, signup records and unfinished retries.
 [triggers]
-crons = ["17 3 * * *"]
+# 3:17 every night: cleanup. Every minute: check videos being made.
+crons = ["17 3 * * *", "* * * * *"]
 
 [vars]
 IMAGE_MODEL = "gpt-image-2"

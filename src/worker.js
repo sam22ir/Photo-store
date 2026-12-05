@@ -269,6 +269,7 @@ async function me(request, env) {
     is_admin: !!user.is_admin,
     account_type: user.account_type || null,
     free_retries_left: await freeRetriesLeft(env, user.id),
+    video: await videoAccess(env, user),
   });
 }
 
@@ -346,11 +347,12 @@ async function logError(env, kind, status, detail) {
 // Some image services (codex-relay with gpt-image-2) only take pictures as https:// links. We give them a
 // link that works for 10 minutes and only for that one file, signed with a key derived from IMAGE_API_KEY.
 const LINK_MINUTES = 10;
+const LINK_MAX_MINUTES = 60;  // video jobs can wait in a queue before the service fetches the picture
 const linkSecret = (env) => 'lamsa-link:' + (env.IMAGE_API_KEY || env.IMAGE_API_KEY_2 || '');
 let ORIGIN = '';  // set from each request; the site's own address
 
-async function signedLink(env, key) {
-  const exp = Date.now() + LINK_MINUTES * 60 * 1000;
+async function signedLink(env, key, minutes = LINK_MINUTES) {
+  const exp = Date.now() + Math.min(minutes, LINK_MAX_MINUTES) * 60 * 1000;
   const sig = await hmacHex(linkSecret(env), `${key}.${exp}`);
   return `${env.PUBLIC_URL || ORIGIN}/pub/${key}?e=${exp}&s=${sig}`;
 }
@@ -359,7 +361,7 @@ async function signedLink(env, key) {
 async function servePublicLink(env, key, url) {
   const exp = Number(url.searchParams.get('e'));
   const sig = String(url.searchParams.get('s') || '');
-  if (!(env.IMAGE_API_KEY || env.IMAGE_API_KEY_2) || !exp || exp < Date.now() || exp > Date.now() + 2 * LINK_MINUTES * 60 * 1000) fail(404, 'Not found.');
+  if (!(env.IMAGE_API_KEY || env.IMAGE_API_KEY_2) || !exp || exp < Date.now() || exp > Date.now() + (LINK_MAX_MINUTES + 1) * 60 * 1000) fail(404, 'Not found.');
   if (!safeEqual(sig, await hmacHex(linkSecret(env), `${key}.${exp}`))) fail(404, 'Not found.');
   const object = await env.BUCKET.get(key);
   if (!object) fail(404, 'Not found.');
@@ -2014,6 +2016,469 @@ async function publicStats(request, env) {
   return json({ week: (row && row.n) || 0, show_from: parseInt(env.COUNTER_MIN || '100', 10) }, 200, { 'Cache-Control': 'public, max-age=600' });
 }
 
+// ---------- Videos (hidden behind a switch while we test) ----------
+// A customer turns one of their product pictures into a short video. Videos take minutes, so each
+// one is a job: we take the credits, send the picture to the video service (codex-relay, new-api
+// format), then check on it from the page and from a cron every minute. When it is ready we copy the
+// mp4 into our storage (the service's links expire). If it fails or takes too long, the credits come back.
+//
+// Who can see it is set on the admin page: off (admins only), beta (chosen accounts) or on (everyone
+// who has bought a pack: free sign-up credits cannot pay for videos).
+
+const VIDEO_MODEL = 'wan-3.0';
+// Cost at codex-relay (US dollars per second) and our price (credits per second), per level.
+const VIDEO_LEVELS = {
+  test: { resolution: '480p', short: 480, usdPerSec: 0.0411, creditsPerSec: 1, adminOnly: true },
+  standard: { resolution: '720p', short: 720, usdPerSec: 0.0822, creditsPerSec: 2 },
+  premium: { resolution: '1080p', short: 1080, usdPerSec: 0.1644, creditsPerSec: 3 },
+};
+const VIDEO_SECONDS = { min: 5, max: 15, adminMin: 2, adminMax: 30 };
+const VIDEO_ASPECTS = { '9:16': [9, 16], '1:1': [1, 1], '16:9': [16, 9], '3:4': [3, 4] };
+const VIDEO_MOTIONS = {
+  orbit: 'The camera slowly orbits around the product, showing it from different angles.',
+  push: 'Slow cinematic camera push-in toward the product.',
+  light: 'The camera stays still while soft light sweeps slowly across the product, with gentle reflections.',
+  reveal: 'Start close on the product details, then the camera slowly pulls back to show the whole product.',
+};
+const VIDEO_KEEP =
+  'Professional product video with smooth, stable motion. Keep the product exactly as in the image: ' +
+  'same shape, proportions, colors, logo, label and text. Do not add new objects, people, hands or text. No morphing.';
+const VIDEO_DAILY = 5;          // videos per account per 24 hours (admins: 30)
+const VIDEO_AT_ONCE = 2;        // videos being made at the same time per account
+const VIDEO_TIMEOUT_MS = 30 * 60 * 1000;
+const VIDEO_KEEP_DAYS = 60;
+const VIDEO_MAX_BYTES = 200 * 1024 * 1024;
+
+let videoTablesReady = false;
+async function ensureVideoTables(env) {
+  if (videoTablesReady) return;
+  await env.DB.batch([
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS videos (
+      id TEXT PRIMARY KEY, user_id INTEGER NOT NULL, generation_id TEXT NOT NULL,
+      model TEXT NOT NULL, level TEXT NOT NULL, resolution TEXT NOT NULL, aspect TEXT NOT NULL,
+      seconds INTEGER NOT NULL, sound INTEGER NOT NULL DEFAULT 1, motion TEXT NOT NULL, prompt TEXT NOT NULL,
+      credits INTEGER NOT NULL DEFAULT 0, quote INTEGER NOT NULL DEFAULT 0, cost_usd REAL NOT NULL DEFAULT 0,
+      status TEXT NOT NULL, task_id TEXT, video_key TEXT, error TEXT, raw TEXT,
+      created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, finished_at INTEGER)`),
+    env.DB.prepare('CREATE INDEX IF NOT EXISTS videos_user ON videos (user_id, created_at)'),
+    env.DB.prepare('CREATE INDEX IF NOT EXISTS videos_status ON videos (status, updated_at)'),
+    env.DB.prepare('CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at INTEGER NOT NULL)'),
+  ]);
+  videoTablesReady = true;
+}
+
+async function videoSettings(env) {
+  await ensureVideoTables(env);
+  const row = await env.DB.prepare("SELECT value FROM settings WHERE key = 'video'").first();
+  let s = {};
+  try { s = row ? JSON.parse(row.value) : {}; } catch { s = {}; }
+  const mode = ['off', 'beta', 'on'].includes(s.mode) ? s.mode : 'off';
+  const beta = Array.isArray(s.beta) ? s.beta.map(Number).filter(Boolean) : [];
+  return { mode, beta };
+}
+
+// 'yes': can make videos. 'buy': would see videos but must buy a pack first. null: hidden.
+async function videoAccess(env, user) {
+  if (!user) return null;
+  if (user.is_admin) return 'yes';
+  const { mode, beta } = await videoSettings(env);
+  if (mode === 'beta' && beta.includes(user.id)) return 'yes';
+  if (mode !== 'on') return null;
+  const paid = await env.DB.prepare("SELECT 1 FROM payments WHERE user_id = ? AND status = 'approved' LIMIT 1").bind(user.id).first();
+  return paid ? 'yes' : 'buy';
+}
+
+function videoQuote(level, seconds) {
+  const l = VIDEO_LEVELS[level];
+  return { credits: Math.ceil(l.creditsPerSec * seconds), cost: Math.round(l.usdPerSec * seconds * 10000) / 10000 };
+}
+
+function videoService(env) {
+  const base = env.VIDEO_API_BASE || env.IMAGE_API_BASE;
+  const key = env.VIDEO_API_KEY || env.IMAGE_API_KEY;
+  if (!base || !key) fail(503, 'The video service is not set up.');
+  return { base: base.replace(/\/+$/, ''), key, model: env.VIDEO_MODEL || VIDEO_MODEL };
+}
+
+// Reads a value from the first of several places an answer may keep it.
+function pick(obj, paths) {
+  for (const p of paths) {
+    const v = p.split('.').reduce((o, k) => (o == null ? undefined : o[k]), obj);
+    if (v !== undefined && v !== null && v !== '') return v;
+  }
+  return undefined;
+}
+const VIDEO_DONE = ['completed', 'succeeded', 'success', 'succeed', 'finished', 'done'];
+const VIDEO_FAILED = ['failed', 'failure', 'fail', 'error', 'cancelled', 'canceled', 'expired', 'rejected'];
+
+function videoRow(v) {
+  return {
+    id: v.id, generation_id: v.generation_id, level: v.level, resolution: v.resolution, aspect: v.aspect,
+    seconds: v.seconds, sound: !!v.sound, motion: v.motion, credits: v.credits, status: v.status,
+    error: v.status === 'failed' ? (v.error || 'The video could not be made.') : null,
+    created_at: v.created_at, finished_at: v.finished_at,
+    video_url: v.status === 'done' ? `/api/videos/${v.id}/file` : null,
+    preview_url: v.output_key ? `/files/p/${v.output_key}` : null,
+  };
+}
+
+async function videoOptions(request, env) {
+  const user = await requireUser(request, env);
+  const access = await videoAccess(env, user);
+  if (!access) fail(404, 'Not found.');
+  const levels = Object.entries(VIDEO_LEVELS)
+    .filter(([, l]) => !l.adminOnly || user.is_admin)
+    .map(([id, l]) => ({ id, resolution: l.resolution, credits_per_second: l.creditsPerSec }));
+  const perCredit = PACKS.map((p) => p.dzd / p.credits);
+  return json({
+    access, admin: !!user.is_admin, credits: user.credits, levels,
+    seconds: user.is_admin ? { min: VIDEO_SECONDS.adminMin, max: VIDEO_SECONDS.adminMax } : { min: VIDEO_SECONDS.min, max: VIDEO_SECONDS.max },
+    aspects: Object.keys(VIDEO_ASPECTS), motions: Object.keys(VIDEO_MOTIONS),
+    dzd_per_credit: { low: Math.min(...perCredit), high: Math.max(...perCredit) },
+    daily: user.is_admin ? 30 : VIDEO_DAILY,
+  });
+}
+
+async function startVideo(request, env) {
+  const user = await requireUser(request, env);
+  const access = await videoAccess(env, user);
+  if (!access) fail(404, 'Not found.');
+  if (access === 'buy') fail(402, 'Videos are for customers who have bought a pack. Buy a pack to make videos.');
+  const body = await readJson(request);
+  const level = String(body.level || '');
+  const l = VIDEO_LEVELS[level];
+  if (!l || (l.adminOnly && !user.is_admin)) fail(400, 'Please choose a level.');
+  const seconds = parseInt(body.seconds, 10);
+  const range = user.is_admin ? [VIDEO_SECONDS.adminMin, VIDEO_SECONDS.adminMax] : [VIDEO_SECONDS.min, VIDEO_SECONDS.max];
+  if (!(seconds >= range[0] && seconds <= range[1])) fail(400, `Choose a length from ${range[0]} to ${range[1]} seconds.`);
+  const aspect = String(body.aspect || '');
+  if (!VIDEO_ASPECTS[aspect]) fail(400, 'Please choose a shape.');
+  const motion = String(body.motion || '');
+  if (!VIDEO_MOTIONS[motion]) fail(400, 'Please choose a motion.');
+  const sound = body.sound !== false;
+
+  const gen = await env.DB.prepare(
+    "SELECT id, user_id, style, output_key FROM generations WHERE id = ? AND status = 'done'"
+  ).bind(String(body.generation_id || '')).first();
+  if (!gen || (gen.user_id !== user.id && !user.is_admin)) fail(404, 'Picture not found.');
+  if (gen.style === 'free' && !user.is_admin) fail(400, 'Videos are made from product pictures.');
+
+  // The price shown on the phone is only a display: the server decides, and asks again if it changed.
+  const quote = videoQuote(level, seconds);
+  if (parseInt(body.credits, 10) !== quote.credits) {
+    return json({ error: 'The price has changed. Please check it and confirm again.', credits: quote.credits }, 409);
+  }
+
+  const now = Date.now();
+  const counts = await env.DB.prepare(
+    `SELECT SUM(CASE WHEN created_at > ?2 AND status != 'failed' THEN 1 ELSE 0 END) AS today,
+            SUM(CASE WHEN status IN ('starting', 'running', 'saving') THEN 1 ELSE 0 END) AS busy
+       FROM videos WHERE user_id = ?1`
+  ).bind(user.id, now - 24 * 3600 * 1000).first();
+  if ((counts.busy || 0) >= VIDEO_AT_ONCE) fail(429, 'You already have videos being made. Please wait for them to finish.');
+  if ((counts.today || 0) >= (user.is_admin ? 30 : VIDEO_DAILY)) fail(429, 'You reached today\'s video limit. Please try again tomorrow.');
+
+  const svc = videoService(env);
+  const credits = user.is_admin ? 0 : quote.credits;  // admins test for free (codex-relay still bills you)
+  if (credits) await charge(env, user.id, credits);
+
+  const id = crypto.randomUUID();
+  const extra = user.is_admin ? String(body.note || '').trim().slice(0, 500) : '';
+  const prompt = [VIDEO_MOTIONS[motion], extra, VIDEO_KEEP, sound ? 'Soft, modern background music, no voice.' : 'No sound.']
+    .filter(Boolean).join(' ');
+  await env.DB.prepare(
+    `INSERT INTO videos (id, user_id, generation_id, model, level, resolution, aspect, seconds, sound, motion, prompt,
+                         credits, quote, cost_usd, status, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'starting', ?, ?)`
+  ).bind(id, user.id, gen.id, svc.model, level, l.resolution, aspect, seconds, sound ? 1 : 0, motion, prompt,
+    credits, quote.credits, quote.cost, now, now).run();
+
+  // The picture goes as a private link that works for an hour (the job may wait in a queue first).
+  const [aw, ah] = VIDEO_ASPECTS[aspect];
+  const short = l.short;
+  const width = aw >= ah ? Math.round((short * aw) / ah / 2) * 2 : short;
+  const height = aw >= ah ? short : Math.round((short * ah) / aw / 2) * 2;
+  const request_ = {
+    model: svc.model,
+    prompt,
+    image: await signedLink(env, gen.output_key, 60),
+    duration: seconds,
+    width, height,
+    resolution: l.resolution.toUpperCase(),
+    aspect_ratio: aspect,
+    metadata: { resolution: l.resolution.toUpperCase(), aspect_ratio: aspect, audio: sound, generate_audio: sound },
+  };
+  let res, text = '', data = null;
+  try {
+    res = await fetch(`${svc.base}/video/generations`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${svc.key}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(request_),
+    });
+    text = await res.text();
+    try { data = JSON.parse(text); } catch { data = null; }
+  } catch (err) {
+    text = `Could not reach the video service: ${err && err.message}`;
+  }
+  const taskId = data && pick(data, ['task_id', 'id', 'data.task_id', 'data.id', 'output.task_id']);
+  if (!res || !res.ok || !taskId) {
+    const reason = (data && pick(data, ['error.message', 'message', 'error', 'msg'])) || text.slice(0, 200) || 'no answer';
+    await failVideo(env, { id, user_id: user.id, credits }, `Start failed (${res ? res.status : 'network'}): ${reason}`,
+      JSON.stringify({ request: { ...request_, image: '(private link)' }, answer: text.slice(0, 1500) }));
+    fail(502, 'The video service did not accept the video. Your credits were given back. Please try again later.');
+  }
+  await env.DB.prepare("UPDATE videos SET status = 'running', task_id = ?, raw = ?, updated_at = ? WHERE id = ?")
+    .bind(String(taskId), text.slice(0, 1500), Date.now(), id).run();
+  const row = await env.DB.prepare(
+    'SELECT v.*, g.output_key FROM videos v JOIN generations g ON g.id = v.generation_id WHERE v.id = ?'
+  ).bind(id).first();
+  return json({ video: videoRow(row), credits: await getCredits(env, user.id) }, 201);
+}
+
+// Marks a job failed once, gives the credits back and logs it for the admin.
+async function failVideo(env, v, reason, raw) {
+  const row = await env.DB.prepare(
+    "UPDATE videos SET status = 'failed', error = ?, raw = COALESCE(?, raw), updated_at = ?, finished_at = ? WHERE id = ? AND status != 'failed' AND status != 'done' RETURNING id"
+  ).bind(String(reason).slice(0, 500), raw ? String(raw).slice(0, 3000) : null, Date.now(), Date.now(), v.id).first();
+  if (row) {
+    await refund(env, v.user_id, v.credits || 0);
+    await logError(env, 'video', 0, `video ${v.id}: ${reason}`);
+  }
+}
+
+// Asks the service about one running job and moves it on: still working, failed, or done (saved to storage).
+async function checkVideo(env, v) {
+  const svc = videoService(env);
+  if (Date.now() - v.created_at > VIDEO_TIMEOUT_MS) {
+    return failVideo(env, v, 'Took more than 30 minutes.');
+  }
+  // Only one checker at a time: claim the job by touching updated_at.
+  const claimed = await env.DB.prepare("UPDATE videos SET updated_at = ? WHERE id = ? AND status = 'running' AND updated_at = ? RETURNING id")
+    .bind(Date.now(), v.id, v.updated_at).first();
+  if (!claimed) return;
+  let res, text = '', data = null;
+  try {
+    res = await fetch(`${svc.base}/video/generations/${encodeURIComponent(v.task_id)}`, { headers: { Authorization: `Bearer ${svc.key}` } });
+    text = await res.text();
+    try { data = JSON.parse(text); } catch { data = null; }
+  } catch { return; }  // the service is unreachable for a moment: try again next time
+  if (!res.ok || !data) {
+    if (res.status === 404) return failVideo(env, v, 'The video service lost the job (404).', text);
+    return;
+  }
+  const status = String(pick(data, ['status', 'data.status', 'state', 'task_status', 'output.task_status', 'data.task_status']) || '').toLowerCase();
+  if (VIDEO_FAILED.includes(status)) {
+    const reason = pick(data, ['error.message', 'fail_reason', 'data.fail_reason', 'error', 'message', 'output.message', 'data.error']) || status;
+    return failVideo(env, v, `The video service said: ${typeof reason === 'string' ? reason : JSON.stringify(reason)}`, text);
+  }
+  if (!VIDEO_DONE.includes(status)) {
+    await env.DB.prepare('UPDATE videos SET raw = ? WHERE id = ?').bind(text.slice(0, 1500), v.id).run();
+    return;
+  }
+  // Done: find the video, copy it into our storage.
+  let url = pick(data, ['url', 'video_url', 'data.url', 'data.video_url', 'output.video_url', 'data.output.video_url',
+    'video.url', 'data.video.url', 'result.video_url', 'data.result.video_url', 'metadata.url', 'data.videos.0.url', 'videos.0.url']);
+  if (!url) {
+    const m = text.match(/https?:\/\/[^"'\s]+\.mp4[^"'\s]*/i);
+    if (m) url = m[0].replace(/\\u0026/g, '&').replace(/\\\//g, '/');
+  }
+  const claim = await env.DB.prepare("UPDATE videos SET status = 'saving', raw = ?, updated_at = ? WHERE id = ? AND status = 'running' RETURNING id")
+    .bind(text.slice(0, 1500), Date.now(), v.id).first();
+  if (!claim) return;
+  try {
+    const target = url ? new URL(String(url), svc.base) : new URL(`${svc.base}/videos/${encodeURIComponent(v.task_id)}/content`);
+    const sameHost = target.host === new URL(svc.base).host;
+    const file = await fetch(target, sameHost ? { headers: { Authorization: `Bearer ${svc.key}` } } : {});
+    const type = (file.headers.get('Content-Type') || '').toLowerCase();
+    if (!file.ok || type.includes('json') || type.includes('html')) throw new Error(`download answered ${file.status} ${type}`);
+    const bytes = await file.arrayBuffer();
+    if (bytes.byteLength < 1000 || bytes.byteLength > VIDEO_MAX_BYTES) throw new Error(`video size ${bytes.byteLength} bytes`);
+    const key = `videos/${v.id}.mp4`;
+    await env.BUCKET.put(key, bytes, { httpMetadata: { contentType: 'video/mp4' } });
+    await env.DB.prepare("UPDATE videos SET status = 'done', video_key = ?, updated_at = ?, finished_at = ? WHERE id = ?")
+      .bind(key, Date.now(), Date.now(), v.id).run();
+  } catch (err) {
+    // Could not save it this time: back to 'running' so the next check tries again (until the time limit).
+    await env.DB.prepare("UPDATE videos SET status = 'running', error = ?, updated_at = ? WHERE id = ? AND status = 'saving'")
+      .bind(`Saving: ${err && err.message}`.slice(0, 300), Date.now(), v.id).run();
+    if (Date.now() - v.created_at > 10 * 60 * 1000) await logError(env, 'video', 0, `video ${v.id} saving: ${err && err.message}`);
+  }
+}
+
+// Checks the jobs still being made (at most `limit`, oldest check first). Used by the cron and by pages.
+async function checkRunningVideos(env, userId = null, limit = 10) {
+  await ensureVideoTables(env);
+  const rows = await env.DB.prepare(
+    `SELECT * FROM videos WHERE status = 'running' AND (?1 IS NULL OR user_id = ?1) AND updated_at < ?2
+      ORDER BY updated_at ASC LIMIT ?3`
+  ).bind(userId, Date.now() - 6000, limit).all();
+  for (const v of rows.results) {
+    try { await checkVideo(env, v); } catch (err) { console.error('video check', v.id, err); }
+  }
+  // Jobs stuck between steps (the Worker stopped mid-way) for more than 10 minutes.
+  const stuck = await env.DB.prepare(
+    "SELECT * FROM videos WHERE status IN ('starting', 'saving') AND updated_at < ?"
+  ).bind(Date.now() - 10 * 60 * 1000).all();
+  for (const v of stuck.results) {
+    if (v.status === 'saving') {
+      await env.DB.prepare("UPDATE videos SET status = 'running' WHERE id = ? AND status = 'saving'").bind(v.id).run();
+    } else {
+      await failVideo(env, v, 'The video never started.');
+    }
+  }
+}
+
+async function listVideos(request, env) {
+  const user = await requireUser(request, env);
+  if (!(await videoAccess(env, user))) fail(404, 'Not found.');
+  await checkRunningVideos(env, user.id, 3);
+  const rows = await env.DB.prepare(
+    `SELECT v.*, g.output_key FROM videos v JOIN generations g ON g.id = v.generation_id
+      WHERE v.user_id = ? ORDER BY v.created_at DESC LIMIT 30`
+  ).bind(user.id).all();
+  return json({ videos: rows.results.map(videoRow), credits: await getCredits(env, user.id) });
+}
+
+async function videoFile(request, env, id) {
+  const user = await requireUser(request, env);
+  await ensureVideoTables(env);
+  const v = await env.DB.prepare("SELECT user_id, video_key FROM videos WHERE id = ? AND status = 'done'").bind(id).first();
+  if (!v || (v.user_id !== user.id && !user.is_admin)) fail(404, 'Not found.');
+  // Phones play videos in pieces (Range requests); R2 serves exactly the piece asked for.
+  const object = await env.BUCKET.get(v.video_key, { range: request.headers });
+  if (!object) fail(404, 'Not found.');
+  const headers = {
+    'Content-Type': 'video/mp4', 'Accept-Ranges': 'bytes', 'Cache-Control': 'private, max-age=86400',
+    'X-Content-Type-Options': 'nosniff',
+  };
+  const download = new URL(request.url).searchParams.get('download');
+  if (download) headers['Content-Disposition'] = `attachment; filename="lamsa-video-${id.slice(0, 8)}.mp4"`;
+  const r = object.range;
+  if (r && request.headers.get('Range') && object.size) {
+    const start = r.offset != null ? r.offset : Math.max(0, object.size - r.suffix);
+    const length = r.length != null ? r.length : object.size - start;
+    headers['Content-Range'] = `bytes ${start}-${start + length - 1}/${object.size}`;
+    headers['Content-Length'] = String(length);
+    return new Response(object.body, { status: 206, headers });
+  }
+  if (object.size) headers['Content-Length'] = String(object.size);
+  return new Response(object.body, { headers });
+}
+
+async function deleteVideo(request, env, id) {
+  const user = await requireUser(request, env);
+  await ensureVideoTables(env);
+  const v = await env.DB.prepare("SELECT user_id, video_key, status FROM videos WHERE id = ?").bind(id).first();
+  if (!v || (v.user_id !== user.id && !user.is_admin)) fail(404, 'Not found.');
+  if (!['done', 'failed'].includes(v.status)) fail(409, 'This video is still being made.');
+  if (v.video_key) await env.BUCKET.delete(v.video_key);
+  await env.DB.prepare('DELETE FROM videos WHERE id = ?').bind(id).run();
+  return json({ ok: true });
+}
+
+// ----- Admin: the switch, numbers per level, and every job with the service's raw answers -----
+async function adminVideos(request, env) {
+  await requireAdmin(request, env);
+  const settings = await videoSettings(env);
+  await checkRunningVideos(env, null, 5);
+  const [jobs, stats, beta] = await env.DB.batch([
+    env.DB.prepare(
+      `SELECT v.id, v.user_id, v.model, v.level, v.resolution, v.aspect, v.seconds, v.sound, v.motion, v.credits, v.quote,
+              v.cost_usd, v.status, v.task_id, v.error, v.raw, v.created_at, v.finished_at, u.email, g.output_key
+         FROM videos v JOIN users u ON u.id = v.user_id LEFT JOIN generations g ON g.id = v.generation_id
+        ORDER BY v.created_at DESC LIMIT 40`),
+    env.DB.prepare(
+      `SELECT model, level, COUNT(*) AS total, SUM(status = 'done') AS done, SUM(status = 'failed') AS failed,
+              AVG(CASE WHEN status = 'done' THEN finished_at - created_at END) AS avg_ms,
+              SUM(CASE WHEN status = 'done' THEN cost_usd ELSE 0 END) AS cost, SUM(CASE WHEN status = 'done' THEN credits ELSE 0 END) AS credits
+         FROM videos GROUP BY model, level ORDER BY total DESC`),
+    settings.beta.length
+      ? env.DB.prepare(`SELECT id, email FROM users WHERE id IN (${settings.beta.map(() => '?').join(',')})`).bind(...settings.beta)
+      : env.DB.prepare('SELECT id, email FROM users WHERE 0'),
+  ]);
+  return json({
+    mode: settings.mode,
+    beta: beta.results,
+    stats: stats.results,
+    balance: await videoKeyBalance(env),
+    levels: VIDEO_LEVELS,
+    jobs: jobs.results.map((j) => ({
+      ...j, video_url: j.status === 'done' ? `/api/videos/${j.id}/file` : null,
+      preview_url: j.output_key ? `/files/p/${j.output_key}` : null,
+    })),
+  });
+}
+
+// What is left on the codex-relay key (new-api answers the OpenAI billing addresses). Best effort.
+async function videoKeyBalance(env) {
+  try {
+    const svc = videoService(env);
+    const get = async (p) => {
+      const r = await fetch(`${svc.base}${p}`, { headers: { Authorization: `Bearer ${svc.key}` }, signal: AbortSignal.timeout(5000) });
+      return r.ok ? r.json() : null;
+    };
+    const [sub, usage] = await Promise.all([get('/dashboard/billing/subscription'), get('/dashboard/billing/usage')]);
+    if (!sub || typeof sub.hard_limit_usd !== 'number') return null;
+    const used = usage && typeof usage.total_usage === 'number' ? usage.total_usage / 100 : 0;
+    return { limit: sub.hard_limit_usd, used, left: Math.round((sub.hard_limit_usd - used) * 100) / 100 };
+  } catch {
+    return null;
+  }
+}
+
+async function adminVideoSettings(request, env) {
+  const admin = await requireAdmin(request, env);
+  await ensureVideoTables(env);
+  const body = await readJson(request);
+  const mode = String(body.mode || '');
+  if (!['off', 'beta', 'on'].includes(mode)) fail(400, 'Choose off, beta or on.');
+  const emails = (Array.isArray(body.beta_emails) ? body.beta_emails : String(body.beta_emails || '').split(/[\s,;]+/))
+    .map((e) => String(e).trim().toLowerCase()).filter(Boolean).slice(0, 50);
+  // The beta list only matters (and is only checked) in beta mode; otherwise the saved one is kept for later.
+  let beta = mode === 'beta' ? [] : (await videoSettings(env)).beta;
+  if (mode === 'beta' && emails.length) {
+    const rows = await env.DB.prepare(`SELECT id, email FROM users WHERE lower(email) IN (${emails.map(() => '?').join(',')})`)
+      .bind(...emails).all();
+    beta = rows.results.map((r) => r.id);
+    const found = new Set(rows.results.map((r) => r.email.toLowerCase()));
+    const missing = emails.filter((e) => !found.has(e));
+    if (missing.length) fail(400, `No account found for: ${missing.join(', ')}`);
+  }
+  await env.DB.prepare("INSERT INTO settings (key, value, updated_at) VALUES ('video', ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at")
+    .bind(JSON.stringify({ mode, beta }), Date.now()).run();
+  await env.DB.prepare('INSERT INTO admin_actions (created_at, admin_id, action, target_user, detail) VALUES (?, ?, ?, ?, ?)')
+    .bind(Date.now(), admin.id, 'video_access', null, `videos: ${mode}${mode === 'beta' ? ` (beta: ${emails.join(', ') || 'nobody'})` : ''}`).run();
+  return json({ mode, beta: mode === 'beta' ? emails : [] });
+}
+
+async function adminCheckVideo(request, env, id) {
+  await requireAdmin(request, env);
+  await ensureVideoTables(env);
+  const v = await env.DB.prepare('SELECT * FROM videos WHERE id = ?').bind(id).first();
+  if (!v) fail(404, 'Not found.');
+  if (v.status === 'running') {
+    await env.DB.prepare('UPDATE videos SET updated_at = 0 WHERE id = ?').bind(id).run();
+    await checkVideo(env, { ...v, updated_at: 0 });
+  }
+  const after = await env.DB.prepare('SELECT status, error, raw FROM videos WHERE id = ?').bind(id).first();
+  return json(after);
+}
+
+// Old videos are removed with their files, like pictures.
+async function cleanupVideos(env) {
+  try {
+    await ensureVideoTables(env);
+    const old = await env.DB.prepare('SELECT id, video_key FROM videos WHERE created_at < ? LIMIT 200')
+      .bind(Date.now() - VIDEO_KEEP_DAYS * 24 * 3600 * 1000).all();
+    for (const v of old.results) {
+      if (v.video_key) await env.BUCKET.delete(v.video_key);
+      await env.DB.prepare('DELETE FROM videos WHERE id = ?').bind(v.id).run();
+    }
+  } catch (err) {
+    console.error('video cleanup', err);
+  }
+}
+
 const routes = [
   { method: 'POST', path: /^\/api\/try$/, handler: (req, env) => createTry(req, env) },
   {
@@ -2083,6 +2548,14 @@ const routes = [
     handler: (req, env, url, match) => adminReview(req, env, match[1], match[2]),
   },
   { method: 'GET', path: /^\/api\/admin\/models$/, handler: (req, env) => adminModels(req, env) },
+  { method: 'GET', path: /^\/api\/admin\/videos$/, handler: (req, env) => adminVideos(req, env) },
+  { method: 'POST', path: /^\/api\/admin\/videos\/settings$/, handler: (req, env) => adminVideoSettings(req, env) },
+  { method: 'POST', path: /^\/api\/admin\/videos\/([A-Za-z0-9-]{36})\/check$/, handler: (req, env, url, m) => adminCheckVideo(req, env, m[1]) },
+  { method: 'GET', path: /^\/api\/videos\/options$/, handler: (req, env) => videoOptions(req, env) },
+  { method: 'GET', path: /^\/api\/videos$/, handler: (req, env) => listVideos(req, env) },
+  { method: 'POST', path: /^\/api\/videos$/, handler: (req, env) => startVideo(req, env) },
+  { method: 'GET', path: /^\/api\/videos\/([A-Za-z0-9-]{36})\/file$/, handler: (req, env, url, m) => videoFile(req, env, m[1]) },
+  { method: 'DELETE', path: /^\/api\/videos\/([A-Za-z0-9-]{36})$/, handler: (req, env, url, m) => deleteVideo(req, env, m[1]) },
   { method: 'GET', path: /^\/api\/admin\/stats$/, handler: (req, env) => adminStats(req, env) },
   { method: 'GET', path: /^\/api\/admin\/users$/, handler: (req, env, url) => adminUsers(req, env, url) },
   { method: 'GET', path: /^\/api\/admin\/users\/(\d+)$/, handler: (req, env, url, match) => adminUserDetail(req, env, Number(match[1])) },
@@ -2172,7 +2645,13 @@ async function cleanup(env) {
 
 export default {
   async scheduled(event, env, ctx) {
-    ctx.waitUntil(cleanup(withStorage(env)));
+    const e = withStorage(env);
+    if (event.cron === '* * * * *') {
+      // Every minute: move videos on (most minutes there is nothing to do, so this is one quick query).
+      ctx.waitUntil(checkRunningVideos(e).catch((err) => console.error('video cron', err)));
+      return;
+    }
+    ctx.waitUntil(Promise.all([cleanup(e), cleanupVideos(e)]));
   },
 
   async fetch(request, env, ctx) {
