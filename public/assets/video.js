@@ -35,6 +35,12 @@
       shape_auto: 'The video keeps the shape of the picture.', auto: 'auto',
       need_prompt: 'Please describe the video in a few words.', need_pic: 'Add at least one picture.', need_first: 'Add the first frame.',
       reading: 'Preparing the picture…',
+      studio_title: 'Video studio', tab_make: 'Make a video', tab_mine: 'My videos', image_studio: 'Image studio',
+      no_videos: 'No videos yet. Make your first one in "Make a video".', credits_pill: '{n} credits',
+      k_product: 'Product picture', pic_product: 'Product picture',
+      k_product_hint: 'Choose one of your product pictures and a motion. The product stays exactly as it is.',
+      need_product: 'Choose one of your product pictures.',
+      refs_tip: 'Tip: name the pictures by their order, for example "the bottle from image 1".',
     },
     fr: {
       btn: 'Vidéo', title: 'Créer une vidéo', motion: 'Mouvement', level: 'Qualité', length: 'Durée', shape: 'Format',
@@ -66,6 +72,12 @@
       shape_auto: 'La vidéo garde le format de l\'image.', auto: 'auto',
       need_prompt: 'Décrivez la vidéo en quelques mots.', need_pic: 'Ajoutez au moins une image.', need_first: 'Ajoutez la première image.',
       reading: 'Préparation de l\'image…',
+      studio_title: 'Studio vidéo', tab_make: 'Créer une vidéo', tab_mine: 'Mes vidéos', image_studio: 'Studio images',
+      no_videos: 'Pas encore de vidéos. Créez la première dans « Créer une vidéo ».', credits_pill: '{n} crédits',
+      k_product: 'Image produit', pic_product: 'Image produit',
+      k_product_hint: 'Choisissez une de vos images produit et un mouvement. Le produit reste exactement tel quel.',
+      need_product: 'Choisissez une de vos images produit.',
+      refs_tip: 'Astuce : nommez les images par leur ordre, par exemple « le flacon de l\'image 1 ».',
     },
     ar: {
       btn: 'فيديو', title: 'إنشاء فيديو', motion: 'الحركة', level: 'الجودة', length: 'المدة', shape: 'الشكل',
@@ -97,6 +109,12 @@
       shape_auto: 'يحافظ الفيديو على شكل الصورة.', auto: 'تلقائي',
       need_prompt: 'صف الفيديو ببضع كلمات.', need_pic: 'أضف صورة واحدة على الأقل.', need_first: 'أضف الصورة الأولى.',
       reading: 'جارٍ تجهيز الصورة…',
+      studio_title: 'استوديو الفيديو', tab_make: 'إنشاء فيديو', tab_mine: 'فيديوهاتي', image_studio: 'استوديو الصور',
+      no_videos: 'لا توجد فيديوهات بعد. أنشئ أول فيديو من «إنشاء فيديو».', credits_pill: '{n} رصيد',
+      k_product: 'صورة منتج', pic_product: 'صورة المنتج',
+      k_product_hint: 'اختر إحدى صور منتجاتك وحركة. يبقى المنتج كما هو تمامًا.',
+      need_product: 'اختر إحدى صور منتجاتك.',
+      refs_tip: 'نصيحة: سمِّ الصور حسب ترتيبها، مثلًا «القارورة من الصورة 1».',
     },
   };
   const lang = () => { const l = (document.documentElement.lang || 'en').slice(0, 2); return TEXT[l] ? l : 'en'; };
@@ -126,10 +144,8 @@
   let hooks = {};           // { getCredits, setCredits, list (element) }
   let videos = [];
   let pollTimer = null;
-  let sheet = null;
   let choice = null;
-  let current = null;       // picture being animated (product panel), or null in the creator
-  let creator = null;       // { kind, prompt, slots: [{ file, gen, url }] } while the creator is open
+  let creator = null;       // { kind, prompt, slots: [{ file, gen, url }] }
   let myPictures = null;    // the user's pictures, for "My pictures" in the creator
 
   function load(key, fallback) { try { return JSON.parse(localStorage.getItem('lamsa_video_' + key)) || fallback; } catch (e) { return fallback; } }
@@ -174,22 +190,22 @@
     return { box, ok };
   }
 
+  // The form is drawn into the video studio page (hooks.form).
+  const body = () => hooks.form;
+  const topOfForm = () => { const b = body(); if (b && b.getBoundingClientRect().top < 60) b.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+
   function renderForm(message) {
-    const body = sheet.querySelector('.vd-body');
-    body.innerHTML = '';
+    const b = body();
+    if (!b || !opts) return;
+    b.innerHTML = '';
     if (access === 'buy') {
-      body.append(el('p', { class: 'vd-msg', text: T('paid_only') }), el('a', { class: 'btn btn-primary btn-block', href: 'buy.html', text: T('buy') }));
+      b.append(el('p', { class: 'vd-msg', text: T('paid_only') }), el('a', { class: 'btn btn-primary btn-block', href: 'buy.html', text: T('buy') }));
       return;
     }
-    if (message) body.append(el('div', { class: 'alert vd-alert', role: 'alert', text: message }));
-    if (creator) {
-      renderCreatorTop(body);
-    } else {
-      if (current && current.preview_url) body.append(el('img', { class: 'vd-thumb', src: current.preview_url, alt: '' }));
-      body.append(el('h3', { class: 'vd-h', text: T('motion') }),
-        chips(T('motion'), opts.motions.map((m) => [m, T('m_' + m), ICON[m]]), choice.motion, (v) => { choice.motion = v; remember(); }));
-    }
-    body.append(el('h3', { class: 'vd-h', text: T('level') }),
+    if (message) b.append(el('div', { class: 'alert vd-alert', role: 'alert', text: message }));
+    renderCreatorTop(b);
+
+    b.append(el('h3', { class: 'vd-h', text: T('level') }),
       chips(T('level'), opts.levels.map((l) => [l.id, T('l_' + l.id)]), choice.level, (v) => { choice.level = v; remember(); refreshPrice(); }));
 
     const val = el('strong', { class: 'vd-len', text: T('secs', { n: choice.seconds }) });
@@ -203,32 +219,32 @@
       slider.setAttribute('aria-valuetext', val.textContent);
       remember(); refreshPrice();
     });
-    body.append(el('div', { class: 'vd-h vd-h-row' }, el('span', { text: T('length') }), val), slider,
+    b.append(el('div', { class: 'vd-h vd-h-row' }, el('span', { text: T('length') }), val), slider,
       el('div', { class: 'vd-range-ends', 'aria-hidden': 'true' }, el('span', { text: T('secs', { n: opts.seconds.min }) }), el('span', { text: T('secs', { n: opts.seconds.max }) })));
 
-    // A first frame decides the shape of the video; only description and reference videos choose one.
-    body.append(el('h3', { class: 'vd-h', text: T('shape') }));
-    if (creator && creator.kind !== 'frames') {
-      body.append(chips(T('shape'), opts.aspects.map((a) => [a, `${a} · ${T(ASPECT_LABEL[a] || a)}`]), choice.aspect, (v) => { choice.aspect = v; remember(); }));
+    // A start picture decides the shape of the video; only description and reference videos choose one.
+    b.append(el('h3', { class: 'vd-h', text: T('shape') }));
+    if (creator.kind === 'text' || creator.kind === 'refs') {
+      b.append(chips(T('shape'), opts.aspects.map((x) => [x, `${x} · ${T(ASPECT_LABEL[x] || x)}`]), choice.aspect, (v) => { choice.aspect = v; remember(); }));
     } else {
-      body.append(el('p', { class: 'hint vd-shape-auto', text: T('shape_auto') }));
+      b.append(el('p', { class: 'hint vd-shape-auto', text: T('shape_auto') }));
     }
 
     const sw = el('input', { type: 'checkbox', class: 'vd-switch', id: 'vdSound' });
     sw.checked = choice.sound;
     sw.addEventListener('change', () => { choice.sound = sw.checked; remember(); });
-    body.append(el('label', { class: 'vd-sound', for: 'vdSound' }, sw, el('span', { text: T('sound') })));
+    b.append(el('label', { class: 'vd-sound', for: 'vdSound' }, sw, el('span', { text: T('sound') })));
 
-    if (opts.admin && !creator) {
+    if (opts.admin && creator.kind === 'product') {
       const note = el('textarea', { class: 'input vd-note', rows: 2, maxlength: 500, placeholder: T('note') });
       note.value = choice.note || '';
       note.addEventListener('input', () => { choice.note = note.value; });
-      body.append(note);
+      b.append(note);
     }
 
     const priceSlot = el('div', { class: 'vd-price-slot' });
     const go = el('button', { type: 'button', class: 'btn btn-primary btn-block vd-go' });
-    body.append(priceSlot, go);
+    b.append(priceSlot, go);
     function refreshPrice() {
       const { box, ok } = priceBox();
       priceSlot.innerHTML = ''; priceSlot.append(box);
@@ -236,11 +252,10 @@
         go.textContent = T('make');
         go.onclick = () => {
           const problem = creatorProblem();
-          if (problem) { renderForm(problem); sheet.querySelector('.vd-body').scrollTop = 0; return; }
+          if (problem) { renderForm(problem); topOfForm(); return; }
           renderConfirm();
         };
-      }
-      else { go.textContent = T('buy'); go.onclick = () => { location.href = 'buy.html'; }; }
+      } else { go.textContent = T('buy'); go.onclick = () => { location.href = 'buy.html'; }; }
     }
     refreshPrice();
   }
@@ -248,15 +263,18 @@
   function remember() { save('choice', { motion: choice.motion, level: choice.level, seconds: choice.seconds, aspect: choice.aspect, sound: choice.sound }); }
 
   function renderConfirm() {
-    const body = sheet.querySelector('.vd-body');
+    const b = body();
     const c = quote();
     const credits = hooks.getCredits();
     const lvl = T('l_' + choice.level);
-    body.innerHTML = '';
+    b.innerHTML = '';
     const yes = el('button', { type: 'button', class: 'btn btn-primary', text: T('confirm_yes') });
-    body.append(
+    const pic = creator.slots[0];
+    b.append(
       el('h3', { class: 'vd-confirm-title', text: T('confirm_title') }),
+      pic && pic.url ? el('img', { class: 'vd-thumb', src: pic.url, alt: '' }) : null,
       el('p', { class: 'vd-summary', text: summaryLine(lvl) }),
+      creator.kind !== 'product' && (creator.prompt || '').trim() ? el('p', { class: 'vd-confirm-prompt', dir: 'auto', text: '“' + creator.prompt.trim() + '”' }) : null,
       el('p', { class: 'vd-confirm-price' }, el('strong', { text: T('price', { c }) }),
         opts.admin ? null : document.createTextNode(' ' + T('approx', { a: round10(c * opts.dzd_per_credit.low), b: round10(c * opts.dzd_per_credit.high) }))),
       opts.admin ? el('p', { class: 'hint', text: T('admin_free', { usd: (USD[choice.level] * choice.seconds).toFixed(2) }) })
@@ -264,74 +282,46 @@
       el('p', { class: 'hint', text: T('confirm_wait') }),
       el('div', { class: 'vd-confirm-actions' }, el('button', { type: 'button', class: 'btn btn-ghost', text: T('cancel'), onclick: () => renderForm() }), yes),
     );
+    topOfForm();
     yes.addEventListener('click', async () => {
       // Lock at once: a second tap cannot start a second video.
       if (yes.disabled) return;
       yes.disabled = true;
       yes.textContent = '…';
       try {
-        const r = creator
-          ? await api('/api/videos', { method: 'POST', form: creatorForm(c) })
-          : await api('/api/videos', {
+        const r = creator.kind === 'product'
+          ? await api('/api/videos', {
             method: 'POST',
-            body: { generation_id: current.id, level: choice.level, seconds: choice.seconds, motion: choice.motion, sound: choice.sound, credits: c, note: choice.note || '' },
-          });
-        creator = null;
+            body: { generation_id: pic.gen, level: choice.level, seconds: choice.seconds, motion: choice.motion, sound: choice.sound, credits: c, note: choice.note || '' },
+          })
+          : await api('/api/videos', { method: 'POST', form: creatorForm(c) });
         hooks.setCredits(r.credits);
         videos.unshift(r.video);
-        close();
+        creator = { kind: creator.kind, prompt: '', slots: [] };   // ready for the next one
+        choice.note = '';
+        renderForm();
         renderList(T('started'));
         schedulePoll();
-        if (hooks.list) hooks.list.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        if (hooks.onStarted) hooks.onStarted();
       } catch (err) {
         renderForm(err.status === 409 ? T('changed') : err.message);
+        topOfForm();
       }
     });
   }
 
-  function buildSheet() {
-    if (sheet) return;
-    sheet = el('dialog', { class: 'vd-sheet', 'aria-labelledby': 'vdTitle' },
-      el('div', { class: 'vd-head' }, el('h2', { id: 'vdTitle', text: T('title') }),
-        el('button', { type: 'button', class: 'vd-x', 'aria-label': T('cancel'), onclick: () => close() }, '×')),
-      el('div', { class: 'vd-body', dir: 'auto' }));
-    sheet.addEventListener('click', (e) => { if (e.target === sheet) close(); });
-    sheet.addEventListener('close', () => document.body.classList.remove('vd-open'));
-    document.body.append(sheet);
-  }
-  function close() { if (sheet && sheet.open) sheet.close(); }
+  // ---------- Ways to start: product picture / description / your pictures / first & last frame ----------
+  const KINDS = [['product', '📦'], ['text', '✍'], ['refs', '🖼'], ['frames', '⏭']];
+  const slotCount = () => ({ product: 1, refs: opts.max_refs || 4, frames: 2 }[creator.kind] || 0);
 
-  async function open(g, preset) {
-    current = preset ? null : g;
-    creator = preset || null;
-    if (!opts) {
-      try { opts = await api('/api/videos/options'); } catch (err) { alert(err.message); return; }
-    }
-    const saved = load('choice', {});
-    const lvlIds = opts.levels.map((l) => l.id);
-    choice = {
-      motion: opts.motions.includes(saved.motion) ? saved.motion : opts.motions[0],
-      level: lvlIds.includes(saved.level) ? saved.level : (lvlIds.includes('standard') ? 'standard' : lvlIds[0]),
-      seconds: Math.min(opts.seconds.max, Math.max(opts.seconds.min, saved.seconds || 5)),
-      aspect: opts.aspects.includes(saved.aspect) ? saved.aspect : '9:16',
-      sound: saved.sound !== false,
-      note: '',
-    };
-    buildSheet();
-    renderForm();
-    sheet.showModal();
-    document.body.classList.add('vd-open');
-  }
-
-
-  // ---------- Creator: description / your pictures / first & last frame ----------
-  const KINDS = [['text', '✍'], ['refs', '🖼'], ['frames', '⏭']];
-  const slotCount = () => (creator.kind === 'refs' ? (opts.max_refs || 4) : creator.kind === 'frames' ? 2 : 0);
-
-  function renderCreatorTop(body) {
-    body.append(el('h3', { class: 'vd-h', text: T('start') }),
+  function renderCreatorTop(b) {
+    b.append(el('h3', { class: 'vd-h vd-h-first', text: T('start') }),
       chips(T('start'), KINDS.map(([k, icon]) => [k, T('k_' + k), icon]), creator.kind, (v) => {
+        // A picture chosen in one way carries over to the next (except into "description", which has none).
+        const keep = creator.slots.filter(Boolean).slice(0, 1);
         creator.kind = v;
+        creator.slots = v === 'product' ? keep.filter((x) => x.gen && x.product !== false) : keep;
+        save('kind', v);
         renderForm();
       }),
       el('p', { class: 'hint vd-kind-hint', text: T('k_' + creator.kind + '_hint') }));
@@ -342,19 +332,25 @@
       // Reference pictures fill in order: show the filled ones plus one empty slot.
       const shown = creator.kind === 'refs' ? Math.min(n, creator.slots.filter(Boolean).length + 1) : n;
       for (let i = 0; i < shown; i++) grid.append(slotView(i));
-      body.append(grid);
+      b.append(grid);
     }
 
+    if (creator.kind === 'product') {
+      b.append(el('h3', { class: 'vd-h', text: T('motion') }),
+        chips(T('motion'), opts.motions.map((m) => [m, T('m_' + m), ICON[m]]), choice.motion, (v) => { choice.motion = v; remember(); }));
+      return;
+    }
     const label = creator.kind === 'frames' ? T('prompt_opt') : T('prompt');
     const ta = el('textarea', { class: 'input vd-prompt', id: 'vdPrompt', rows: 3, maxlength: 1500, placeholder: T('ph_' + creator.kind) });
     ta.value = creator.prompt || '';
     ta.addEventListener('input', () => { creator.prompt = ta.value; });
-    body.append(el('label', { class: 'vd-h', for: 'vdPrompt', text: label }), ta);
+    b.append(el('label', { class: 'vd-h', for: 'vdPrompt', text: label }), ta);
+    if (creator.kind === 'refs') b.append(el('p', { class: 'hint vd-tip', text: T('refs_tip') }));
   }
 
   function slotView(i) {
     const item = creator.slots[i];
-    const title = creator.kind === 'frames' ? T(i === 0 ? 'first' : 'last') : T('pic_n', { n: i + 1 });
+    const title = creator.kind === 'product' ? T('pic_product') : creator.kind === 'frames' ? T(i === 0 ? 'first' : 'last') : T('pic_n', { n: i + 1 });
     const box = el('div', { class: 'vd-slot' + (item ? ' vd-slot-full' : '') });
     box.append(el('span', { class: 'vd-slot-title', text: title }));
     if (item) {
@@ -364,7 +360,10 @@
           if (creator.kind === 'refs') creator.slots.splice(i, 1); else creator.slots[i] = null;
           renderForm();
         } }));
-    } else {
+      return box;
+    }
+    // Product videos are made from the user's own product pictures only (the server checks it too).
+    if (creator.kind !== 'product') {
       const input = el('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp', hidden: true });
       input.addEventListener('change', async () => {
         const f = input.files && input.files[0];
@@ -376,16 +375,15 @@
           renderForm();
         } catch (err) { renderForm(err.message); }
       });
-      box.append(input,
-        el('button', { type: 'button', class: 'btn btn-ghost btn-sm', text: '⬆ ' + T('upload'), onclick: () => input.click() }),
-        el('button', { type: 'button', class: 'btn btn-ghost btn-sm', text: '🖼 ' + T('from_mine'), onclick: () => renderPicker(i) }));
+      box.append(input, el('button', { type: 'button', class: 'btn btn-ghost btn-sm', text: '⬆ ' + T('upload'), onclick: () => input.click() }));
     }
+    box.append(el('button', { type: 'button', class: 'btn btn-ghost btn-sm', text: '🖼 ' + T('from_mine'), onclick: () => renderPicker(i) }));
     return box;
   }
 
   // Big phone photos are made smaller before upload (the server takes up to 8 MB).
   async function shrink(file) {
-    if (!/^image\/(jpeg|png|webp)$/.test(file.type) && !/^image\//.test(file.type)) throw new Error(T('need_pic'));
+    if (!/^image\//.test(file.type)) throw new Error(T('need_pic'));
     if (file.size <= 3 * 1024 * 1024 && /^image\/(jpeg|png|webp)$/.test(file.type)) return file;
     const img = await new Promise((resolve, reject) => {
       const im = new Image();
@@ -403,32 +401,37 @@
     return new File([blob], 'picture.jpg', { type: 'image/jpeg' });
   }
 
+  async function pictures() {
+    if (!myPictures) myPictures = await api('/api/generations');
+    return myPictures;
+  }
+
   async function renderPicker(i) {
-    const body = sheet.querySelector('.vd-body');
-    body.innerHTML = '';
-    body.append(el('div', { class: 'vd-pick-head' },
+    const b = body();
+    b.innerHTML = '';
+    b.append(el('div', { class: 'vd-pick-head' },
       el('button', { type: 'button', class: 'btn btn-ghost btn-sm', text: '‹ ' + T('back'), onclick: () => renderForm() }),
       el('h3', { class: 'vd-h', text: T('pick_title') })));
     const grid = el('div', { class: 'vd-pick-grid' }, el('span', { class: 'vd-spin', 'aria-hidden': 'true' }));
-    body.append(grid);
-    body.scrollTop = 0;
-    try {
-      if (!myPictures) myPictures = await api('/api/generations');
-    } catch (err) { renderForm(err.message); return; }
+    b.append(grid);
+    topOfForm();
+    let list;
+    try { list = await pictures(); } catch (err) { renderForm(err.message); return; }
+    if (creator.kind === 'product') list = list.filter((g) => g.style !== 'free');
     grid.innerHTML = '';
-    if (!myPictures.length) grid.append(el('p', { class: 'hint', text: T('pick_empty') }));
-    myPictures.forEach((g) => {
+    if (!list.length) grid.append(el('p', { class: 'hint', text: T('pick_empty') }));
+    list.forEach((g) => {
       grid.append(el('button', { type: 'button', class: 'vd-pick', onclick: () => {
-        creator.slots[i] = { gen: g.id, url: g.preview_url };
+        creator.slots[i] = { gen: g.id, url: g.preview_url, product: g.style !== 'free' };
         renderForm();
       } }, el('img', { src: g.preview_url, alt: '', loading: 'lazy' })));
     });
   }
 
-  // What is missing before the creator can go on (shown above the form), or ''.
+  // What is missing before the video can be made (shown above the form), or ''.
   function creatorProblem() {
-    if (!creator) return '';
     const text = (creator.prompt || '').trim();
+    if (creator.kind === 'product') return creator.slots[0] ? '' : T('need_product');
     if (creator.kind !== 'frames' && text.length < 5) return T('need_prompt');
     if (creator.kind === 'refs' && !creator.slots.some(Boolean)) return T('need_pic');
     if (creator.kind === 'frames' && !creator.slots[0]) return T('need_first');
@@ -453,14 +456,28 @@
   }
 
   function summaryLine(lvl) {
-    const shape = creator && creator.kind !== 'frames' ? choice.aspect : (creator ? T('auto') : '');
-    const how = creator ? T('k_' + creator.kind) : T('m_' + choice.motion);
-    return [how, lvl, T('secs', { n: choice.seconds }), shape].filter(Boolean).join(' · ');
+    const shape = creator.kind === 'text' || creator.kind === 'refs' ? choice.aspect : T('auto');
+    const how = creator.kind === 'product' ? `${T('k_product')} · ${T('m_' + choice.motion)}` : T('k_' + creator.kind);
+    return [how, lvl, T('secs', { n: choice.seconds }), shape].join(' · ');
   }
 
-  function openCreator(kind, slots) {
-    myPictures = null;  // fresh list each time (new pictures may have been made)
-    return open(null, { kind: kind || 'text', prompt: '', slots: slots || [] });
+  // Opens the video studio's form; preset = { kind, slots } (e.g. from a picture's 🎬 button).
+  async function startStudio(preset) {
+    opts = await api('/api/videos/options');
+    const saved = load('choice', {});
+    const lvlIds = opts.levels.map((l) => l.id);
+    choice = {
+      motion: opts.motions.includes(saved.motion) ? saved.motion : opts.motions[0],
+      level: lvlIds.includes(saved.level) ? saved.level : (lvlIds.includes('standard') ? 'standard' : lvlIds[0]),
+      seconds: Math.min(opts.seconds.max, Math.max(opts.seconds.min, saved.seconds || 5)),
+      aspect: opts.aspects.includes(saved.aspect) ? saved.aspect : '9:16',
+      sound: saved.sound !== false,
+      note: '',
+    };
+    const kinds = KINDS.map((k) => k[0]);
+    const kind = preset && kinds.includes(preset.kind) ? preset.kind : (kinds.includes(load('kind', '')) ? load('kind', '') : 'product');
+    creator = { kind, prompt: '', slots: (preset && preset.slots) || [] };
+    renderForm();
   }
 
   // ---------- My videos ----------
@@ -473,9 +490,11 @@
     const box = hooks.list;
     if (!box) return;
     box.innerHTML = '';
-    box.hidden = videos.length === 0;
-    if (!videos.length) return;
-    box.append(el('h2', { class: 'vd-list-title', text: T('mine') }));
+    if (hooks.onList) hooks.onList(videos);
+    if (!videos.length) {
+      box.append(el('p', { class: 'hint vd-empty', text: T('no_videos') }));
+      return;
+    }
     if (note) box.append(el('div', { class: 'alert ok', role: 'status', text: note }));
     const grid = el('div', { class: 'vd-grid' });
     videos.forEach((v) => {
@@ -537,40 +556,40 @@
     document.querySelectorAll('.vd-timer').forEach((t) => { t.textContent = fmtTime(Date.now() - Number(t.dataset.start)); });
   }, 1000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden && videos.some((v) => ['starting', 'running', 'saving'].includes(v.status))) refresh(); });
-  document.addEventListener('i18n:change', () => { renderList(); renderEntry(); if (sheet) { sheet.remove(); sheet = null; } });
+  document.addEventListener('i18n:change', () => { renderList(); renderEntry(); if (creator) renderForm(); });
 
 
-  // The "Make a video" card at the top of the Create tab.
+  // The "Make a video" card at the top of the image studio's Create tab: a link to the video studio.
   function renderEntry() {
     const slot = hooks.entry;
     if (!slot) return;
     slot.innerHTML = '';
     slot.hidden = false;
-    slot.append(el('button', { type: 'button', class: 'vd-entry', onclick: () => openCreator('text') },
+    slot.append(el('a', { class: 'vd-entry', href: 'video.html' },
       el('span', { class: 'vd-entry-ico', 'aria-hidden': 'true', text: '🎬' }),
-      el('span', { class: 'vd-entry-text' }, el('strong', { text: T('entry_title') }), el('span', { class: 'hint', text: T('entry_sub') })),
+      el('span', { class: 'vd-entry-text' }, el('strong', { text: T('studio_title') }), el('span', { class: 'hint', text: T('entry_sub') })),
       el('span', { class: 'vd-entry-go', 'aria-hidden': 'true', text: '›' })));
   }
 
   window.LamsaVideo = {
-    // Called by the studio once it knows the account may see videos.
-    async init(a, h) {
+    T,
+    // Video studio page: the form (hooks.form) and "My videos" (hooks.list).
+    async initStudio(a, h, preset) {
       access = a; hooks = h || {};
-      renderEntry();
+      await startStudio(preset);
       await refresh();
     },
-    openCreator,
+    // Image studio: only links to the video studio.
+    initLinks(a, h) {
+      access = a; hooks = h || {};
+      renderEntry();
+    },
     enabled: () => !!access,
-    // The 🎬 button for a picture card (product pictures only), or null.
+    // The 🎬 link under a picture: opens the video studio with this picture chosen.
     cardButton(g) {
       if (!access) return null;
-      // Product pictures get the ready-made motions; other pictures start the creator with it as the first frame.
-      const go = g.style === 'free'
-        ? () => openCreator('frames', [{ gen: g.id, url: g.preview_url }])
-        : () => open(g);
-      return el('button', {
-        type: 'button', class: 'btn btn-ghost btn-sm vd-card-btn', title: T('title'), 'aria-label': T('title'),
-        onclick: go,
+      return el('a', {
+        class: 'btn btn-ghost btn-sm vd-card-btn', href: 'video.html?pic=' + encodeURIComponent(g.id), title: T('title'),
       }, el('span', { 'aria-hidden': 'true', text: '🎬' }), el('span', { text: ' ' + T('btn') }));
     },
   };

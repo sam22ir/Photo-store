@@ -263,7 +263,6 @@
         <span aria-hidden="true">🎮</span> <span data-i18n="play_wait">Play while you wait</span>
       </button>
     </div>
-    <div id="videos" class="vd-list" hidden></div>
     <div id="emptyRes" class="empty-res">
       <p data-i18n="results_empty">Your pictures will appear here.</p>
       <button type="button" class="btn btn-primary" id="firstBtn" data-i18n="first_picture">Make your first picture</button>
@@ -1531,14 +1530,7 @@
     renderPresets();
     renderBrand();
     // Videos are hidden unless the server says this account may see them.
-    if (user.video && window.LamsaVideo) {
-      LamsaVideo.init(user.video, {
-        list: $('videos'),
-        entry: $('videoEntry'),
-        getCredits: () => credits,
-        setCredits: (c) => { if (typeof c === 'number') { credits = c; renderCredits(); } },
-      });
-    }
+    if (user.video && window.LamsaVideo) LamsaVideo.initLinks(user.video, { entry: $('videoEntry') });
     await loadGallery();
     resumeWorking();
   })();

@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Video studio - Lamsa Studio</title>
+<meta name="theme-color" content="#0B6B52">
+<link rel="icon" href="/favicon.ico" sizes="48x48">
+<link rel="icon" href="/assets/icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/assets/icons/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Lamsa Studio">
+<meta property="og:title" content="Lamsa Studio - Any picture you can imagine">
+<meta property="og:description" content="Turn product photos into ads that sell, or describe anything and get a picture in about a minute. 3 free pictures to start.">
+<meta property="og:url" content="https://lamsa-studio.nafaa-store.workers.dev/">
+<meta property="og:image" content="https://lamsa-studio.nafaa-store.workers.dev/assets/og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Lamsa Studio: a watercolor cabin, a jazz poster, a 3D coffee cup and an anime scene made with Lamsa">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://lamsa-studio.nafaa-store.workers.dev/assets/og.jpg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;700&display=swap" media="print" onload="this.media='all'">
+<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;700&display=swap"></noscript>
+<link rel="stylesheet" href="assets/fonts.css">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body class="auth-wait has-name vd-page">
+
+<header class="site-header">
+  <div class="wrap nav">
+    <a class="logo" href="video.html"><span class="logo-mark" aria-hidden="true"></span><span>Lamsa Studio</span></a>
+    <div class="nav-right">
+      <a class="credit-pill" href="buy.html" id="creditPill"><strong id="credits">-</strong></a>
+      <details class="menu" id="menu">
+        <summary class="btn btn-ghost btn-sm icon-btn" aria-label="Menu" id="menuBtn">
+          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        </summary>
+        <div class="menu-pop">
+          <label class="menu-label" for="langSel" data-i18n="menu_lang">Language</label>
+          <select id="langSel" class="lang" aria-label="Language">
+            <option value="en">English</option>
+            <option value="fr">Français</option>
+            <option value="ar">العربية</option>
+          </select>
+          <a class="menu-item" href="app.html" id="imageStudio">Image studio</a>
+          <a class="menu-item" href="buy.html" data-i18n="buy_more">Buy credits</a>
+          <a class="menu-item" id="adminLink" href="admin.html" data-i18n="admin_link" hidden>Admin</a>
+          <a class="menu-item" href="index.html" data-logout data-i18n="logout">Log out</a>
+        </div>
+      </details>
+    </div>
+  </div>
+</header>
+
+<main class="wrap studio vd-studio">
+  <div class="vd-studio-top">
+    <h1 class="studio-title" id="vsTitle">Video studio</h1>
+    <a class="btn btn-ghost btn-sm" href="app.html" id="vsBack">🖼 <span id="vsBackText">Image studio</span></a>
+  </div>
+  <div class="tabs studio-tabs" role="tablist">
+    <button type="button" class="tab" role="tab" id="tabMake" aria-selected="true" aria-controls="vsForm">Make a video</button>
+    <button type="button" class="tab" role="tab" id="tabMine" aria-selected="false" aria-controls="vsList">
+      <span id="tabMineText">My videos</span> <span class="tab-count" id="vidCount" hidden></span>
+    </button>
+  </div>
+  <section class="card vd-form" id="vsForm" role="tabpanel" aria-labelledby="tabMake" dir="auto"></section>
+  <section class="vd-list" id="vsList" role="tabpanel" aria-labelledby="tabMine" hidden></section>
+</main>
+
+<script src="assets/i18n.js"></script>
+<script src="assets/app.js"></script>
+<script src="assets/games.js"></script>
+<script src="assets/video.js"></script>
+<script>
+  // Video studio: its own page, only for accounts allowed to make videos (others go back to the image studio).
+  const $ = (id) => document.getElementById(id);
+  let credits = 0;
+  const T = (k, v) => window.LamsaVideo.T(k, v);
+
+  function texts() {
+    document.title = T('studio_title') + ' - Lamsa Studio';
+    $('vsTitle').textContent = T('studio_title');
+    $('tabMake').textContent = T('tab_make');
+    $('tabMineText').textContent = T('tab_mine');
+    $('vsBackText').textContent = T('image_studio');
+    $('imageStudio').textContent = T('image_studio');
+    $('credits').textContent = T('credits_pill', { n: credits });
+  }
+  function show(tab) {
+    const mine = tab === 'mine';
+    $('tabMake').setAttribute('aria-selected', String(!mine));
+    $('tabMine').setAttribute('aria-selected', String(mine));
+    $('vsForm').hidden = mine;
+    $('vsList').hidden = !mine;
+    history.replaceState(null, '', mine ? '#mine' : location.pathname + location.search);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+  $('tabMake').addEventListener('click', () => show('make'));
+  $('tabMine').addEventListener('click', () => show('mine'));
+  document.addEventListener('click', (e) => { if ($('menu').open && !$('menu').contains(e.target)) $('menu').open = false; });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('menu').open) { $('menu').open = false; $('menuBtn').focus(); } });
+  document.addEventListener('i18n:change', texts);
+
+  (async () => {
+    const user = await requireUser();
+    if (!user) return;
+    if (!user.video) { location.replace('app.html'); return; }
+    credits = user.credits;
+    if (user.is_admin) $('adminLink').hidden = false;
+    document.body.classList.remove('auth-wait');
+    texts();
+    // Opened from a picture's 🎬 button: start from that picture.
+    let preset = null;
+    const pic = new URLSearchParams(location.search).get('pic');
+    if (pic) {
+      try {
+        const g = (await api('/api/generations')).find((x) => x.id === pic);
+        if (g) preset = { kind: g.style === 'free' ? 'frames' : 'product', slots: [{ gen: g.id, url: g.preview_url, product: g.style !== 'free' }] };
+      } catch (e) { /* start without it */ }
+    }
+    await LamsaVideo.initStudio(user.video, {
+      form: $('vsForm'),
+      list: $('vsList'),
+      getCredits: () => credits,
+      setCredits: (c) => { if (typeof c === 'number') { credits = c; $('credits').textContent = T('credits_pill', { n: credits }); } },
+      onStarted: () => show('mine'),
+      onList: (v) => {
+        const busy = v.filter((x) => ['starting', 'running', 'saving'].includes(x.status)).length;
+        $('vidCount').hidden = !v.length;
+        $('vidCount').textContent = busy ? '⏳ ' + busy : v.length;
+      },
+    }, preset);
+    if (location.hash === '#mine') show('mine');
+  })();
+</script>
+<script src="assets/hit.js" defer></script>
+</body>
+</html>
