@@ -2108,6 +2108,8 @@ function pick(obj, paths) {
   }
   return undefined;
 }
+// Where video jobs start and are checked: /v1/videos first (codex-relay), the older address as backup.
+const VIDEO_START_PATHS = ['/videos', '/video/generations'];
 const VIDEO_DONE = ['completed', 'succeeded', 'success', 'succeed', 'finished', 'done'];
 const VIDEO_FAILED = ['failed', 'failure', 'fail', 'error', 'cancelled', 'canceled', 'expired', 'rejected'];
 
@@ -2286,15 +2288,26 @@ async function startVideo(request, env) {
     if (last) { request_.images = [first, last]; request_.last_frame_url = last; }
   }
   if (kind === 'refs') request_.media = links.map((x) => ({ type: 'reference_image', url: x.url }));
+  // codex-relay takes video models at POST /v1/videos, which only keeps the standard fields (prompt, model, image(s),
+  // duration/seconds, size, metadata) at the top: the Wan-specific ones also go in metadata, where Wan reads them.
+  request_.seconds = String(seconds);
+  request_.metadata = {
+    parameters: { resolution: request_.resolution, ratio, audio: sound, watermark: false, duration: seconds },
+    ...(request_.media ? { input: { media: request_.media } } : {}),
+  };
 
   let res, text = '', data = null;
   try {
-    res = await fetch(`${svc.base}/video/generations`, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${svc.key}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify(request_),
-    });
-    text = await res.text();
+    for (const path of VIDEO_START_PATHS) {
+      res = await fetch(`${svc.base}${path}`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${svc.key}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify(request_),
+      });
+      text = await res.text();
+      // A gateway without this address answers 404/405: try the next one.
+      if (res.status !== 404 && res.status !== 405) break;
+    }
     try { data = JSON.parse(text); } catch { data = null; }
   } catch (err) {
     text = `Could not reach the video service: ${err && err.message}`;
@@ -2337,8 +2350,11 @@ async function checkVideo(env, v) {
   if (!claimed) return;
   let res, text = '', data = null;
   try {
-    res = await fetch(`${svc.base}/video/generations/${encodeURIComponent(v.task_id)}`, { headers: { Authorization: `Bearer ${svc.key}` } });
-    text = await res.text();
+    for (const path of VIDEO_START_PATHS) {
+      res = await fetch(`${svc.base}${path}/${encodeURIComponent(v.task_id)}`, { headers: { Authorization: `Bearer ${svc.key}` } });
+      text = await res.text();
+      if (res.status !== 404 && res.status !== 405) break;
+    }
     try { data = JSON.parse(text); } catch { data = null; }
   } catch { return; }  // the service is unreachable for a moment: try again next time
   if (!res.ok || !data) {
