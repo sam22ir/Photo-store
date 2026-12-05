@@ -29,6 +29,15 @@ html[lang="ar"] .lp-eyebrow, html[lang="dz"] .lp-eyebrow { letter-spacing: 0; fo
 html[lang="ar"] .lp-hero h1, html[lang="dz"] .lp-hero h1 { line-height: 1.25; }
 .lp-hero .lead { font-size: 1.14rem; line-height: 1.6; color: var(--text2); max-width: 30em; margin-bottom: 32px; }
 .lp-hero .cta-row { gap: 10px; }
+.lp-h1-soft { color: var(--text3); }
+.lp-for { list-style: none; margin: 0 0 32px; padding: 0; display: grid; gap: 14px; max-width: 32em; }
+.lp-for li { display: flex; align-items: flex-start; gap: 14px; }
+.lp-for-ico {
+  flex: none; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 12px;
+  background: var(--surface); border: 1px solid var(--border); color: var(--accent); box-shadow: var(--shadow-sm);
+}
+.lp-for p { margin: 0; padding-top: 7px; font-size: 1.04rem; line-height: 1.55; color: var(--text2); }
+.lp-for strong { color: var(--text); font-weight: 600; }
 
 .lp-badge {
   display: inline-flex; align-items: center; gap: 8px; margin-bottom: 28px; padding: 6px 14px 6px 10px;
@@ -277,7 +286,8 @@ html[lang="ar"] .lp-hero h1, html[lang="dz"] .lp-hero h1 { line-height: 1.25; }
   .lp-hero-in > *, .lp-show { min-width: 0; max-width: 100%; width: 100%; }
   .lp-badge { order: 1; margin-bottom: 18px; align-self: flex-start; }
   .lp-hero h1 { order: 2; font-size: 2.15rem; margin-bottom: 14px; }
-  .lp-hero .lead { order: 3; font-size: 1.02rem; margin-bottom: 22px; }
+  .lp-for { order: 3; margin-bottom: 22px; gap: 12px; }
+  .lp-for p { font-size: .98rem; padding-top: 6px; }
   .lp-show { order: 4; margin-bottom: 26px; }
   .lp-hero .cta-row { order: 5; }
   .lp-hero .cta-row .btn { flex: 1 1 100%; }
