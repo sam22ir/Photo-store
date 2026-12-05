@@ -42,7 +42,8 @@
       k_product_hint: 'Choose one of your product pictures and a motion. The product stays exactly as it is.',
       need_product: 'Choose one of your product pictures.',
       refs_tip: 'Tip: name the pictures by their order, for example "the bottle from image 1".',
-      model: 'Model', mn_fast: 'Fast', mn_cinema: 'Cinematic', mn_best: 'Best quality', mdesc_fast: 'Great value, up to 1080p, every way to start.', mdesc_cinema: 'Smooth, realistic camera motion.', mdesc_best: 'The richest detail and the most natural motion.', refs_wan_only: '"Your pictures" works with Wan 3.0 only for now.', sound_always: 'Sound is always included with this model.', beta_tag: 'Admin test',
+      model: 'Model', mn_fast: 'Fast', mn_cinema: 'Cinematic', mn_best: 'Best quality', mdesc_fast: 'Quick, and the best from a description. Up to 1080p.', mdesc_cinema: 'Smooth, realistic camera motion.', mdesc_best: 'The richest detail and the most natural motion.', refs_wan_only: '"Your pictures" works with Wan 3.0 only for now.', sound_always: 'Sound is always included with this model.', beta_tag: 'Admin test',
+      mn_value: 'Best value', mdesc_value: 'Near-top quality at a low price, up to 2K.', lv_test: 'Test', lv_standard: 'Standard', lv_premium: 'Premium', from_per_sec: 'from {n} credits a second', up_to: 'up to {r}',
       ks_product: 'Animate a product photo', ks_text: 'From your words only', ks_refs: 'Keeps what is in them', ks_frames: 'From one picture to another',
       camera: 'Camera', settings: 'Settings', per_sec: '{n} credits a second', no_music: 'No music',
       c_auto: 'Auto', c_push: 'Push in', c_orbit: 'Orbit', c_pan: 'Pan', c_pull: 'Pull back', c_crane: 'Rise up', c_handheld: 'Handheld', c_static: 'Still',
@@ -94,7 +95,8 @@
       k_product_hint: 'Choisissez une de vos images produit et un mouvement. Le produit reste exactement tel quel.',
       need_product: 'Choisissez une de vos images produit.',
       refs_tip: 'Astuce : nommez les images par leur ordre, par exemple « le flacon de l\'image 1 ».',
-      model: 'Modèle', mn_fast: 'Rapide', mn_cinema: 'Cinéma', mn_best: 'Meilleure qualité', mdesc_fast: 'Bon rapport qualité-prix, jusqu\'à 1080p, toutes les façons de commencer.', mdesc_cinema: 'Mouvements de caméra fluides et réalistes.', mdesc_best: 'Le plus de détails et le mouvement le plus naturel.', refs_wan_only: '« Vos images » fonctionne pour l\'instant avec Wan 3.0 seulement.', sound_always: 'Le son est toujours inclus avec ce modèle.', beta_tag: 'Test admin',
+      model: 'Modèle', mn_fast: 'Rapide', mn_cinema: 'Cinéma', mn_best: 'Meilleure qualité', mdesc_fast: 'Rapide, et le meilleur à partir d\'une description. Jusqu\'à 1080p.', mdesc_cinema: 'Mouvements de caméra fluides et réalistes.', mdesc_best: 'Le plus de détails et le mouvement le plus naturel.', refs_wan_only: '« Vos images » fonctionne pour l\'instant avec Wan 3.0 seulement.', sound_always: 'Le son est toujours inclus avec ce modèle.', beta_tag: 'Test admin',
+      mn_value: 'Meilleur prix', mdesc_value: 'Qualité presque au sommet pour un petit prix, jusqu\'à 2K.', lv_test: 'Test', lv_standard: 'Standard', lv_premium: 'Premium', from_per_sec: 'dès {n} crédits la seconde', up_to: 'jusqu\'à {r}',
       ks_product: 'Animer une photo produit', ks_text: 'Seulement avec vos mots', ks_refs: 'Garde ce qu\'elles montrent', ks_frames: 'D\'une image à l\'autre',
       camera: 'Caméra', settings: 'Réglages', per_sec: '{n} crédits la seconde', no_music: 'Sans musique',
       c_auto: 'Auto', c_push: 'Avancer', c_orbit: 'Tourner autour', c_pan: 'Panoramique', c_pull: 'Reculer', c_crane: 'Monter', c_handheld: 'À la main', c_static: 'Fixe',
@@ -146,7 +148,8 @@
       k_product_hint: 'اختر إحدى صور منتجاتك وحركة. يبقى المنتج كما هو تمامًا.',
       need_product: 'اختر إحدى صور منتجاتك.',
       refs_tip: 'نصيحة: سمِّ الصور حسب ترتيبها، مثلًا «القارورة من الصورة 1».',
-      model: 'النموذج', mn_fast: 'سريع', mn_cinema: 'سينمائي', mn_best: 'أفضل جودة', mdesc_fast: 'قيمة ممتازة، حتى 1080p، وكل طرق البدء.', mdesc_cinema: 'حركة كاميرا سلسة وواقعية.', mdesc_best: 'أدق التفاصيل وأكثر حركة طبيعية.', refs_wan_only: '«صورك» تعمل حاليًا مع Wan 3.0 فقط.', sound_always: 'الصوت مضمَّن دائمًا مع هذا النموذج.', beta_tag: 'تجربة المشرف',
+      model: 'النموذج', mn_fast: 'سريع', mn_cinema: 'سينمائي', mn_best: 'أفضل جودة', mdesc_fast: 'سريع، والأفضل انطلاقًا من وصف. حتى 1080p.', mdesc_cinema: 'حركة كاميرا سلسة وواقعية.', mdesc_best: 'أدق التفاصيل وأكثر حركة طبيعية.', refs_wan_only: '«صورك» تعمل حاليًا مع Wan 3.0 فقط.', sound_always: 'الصوت مضمَّن دائمًا مع هذا النموذج.', beta_tag: 'تجربة المشرف',
+      mn_value: 'أفضل قيمة', mdesc_value: 'جودة قريبة من القمة بسعر منخفض، حتى 2K.', lv_test: 'تجربة', lv_standard: 'عادي', lv_premium: 'ممتاز', from_per_sec: 'ابتداءً من {n} رصيد للثانية', up_to: 'حتى {r}',
       ks_product: 'حرّك صورة منتج', ks_text: 'من كلماتك فقط', ks_refs: 'يحافظ على ما فيها', ks_frames: 'من صورة إلى أخرى',
       camera: 'الكاميرا', settings: 'الإعدادات', per_sec: '{n} رصيد للثانية', no_music: 'بدون موسيقى',
       c_auto: 'تلقائي', c_push: 'اقتراب', c_orbit: 'دوران', c_pan: 'تحريك أفقي', c_pull: 'ابتعاد', c_crane: 'صعود', c_handheld: 'باليد', c_static: 'ثابتة',
@@ -230,6 +233,7 @@
   // Video models: simple name + the model's own name as a tag (the server says which ones this account sees).
   const MODEL_INFO = {
     'wan-3.0': { name: 'mn_fast', desc: 'mdesc_fast', tag: 'Wan 3.0' },
+    'minimax-h3-video': { name: 'mn_value', desc: 'mdesc_value', tag: 'MiniMax H3' },
     'kling-4.0': { name: 'mn_cinema', desc: 'mdesc_cinema', tag: 'Kling 4.0' },
     'seedance-2.5': { name: 'mn_best', desc: 'mdesc_best', tag: 'Seedance 2.5' },
   };
@@ -238,6 +242,8 @@
     const list = opts.models && opts.models.length ? opts.models : [{ id: opts.default_model || 'wan-3.0', levels: opts.levels, seconds: opts.seconds, refs: true, sound: 'toggle' }];
     return list.find((m) => m.id === choice.model) || list[0];
   }
+  const resLabel = (r) => (String(r).toLowerCase() === '2k' ? '2K' : r);
+  const levelLabel = (l) => `${T('lv_' + l.id)} ${resLabel(l.resolution)}`;
   const curLevel = () => { const m = curModel(); return m.levels.find((l) => l.id === choice.level) || m.levels[0]; };
   function quote() { return Math.ceil(curLevel().credits_per_second * choice.seconds); }
   const usd = () => ((curLevel().usd_per_second || 0) * choice.seconds).toFixed(2);
@@ -353,7 +359,7 @@
     list.forEach((m) => {
       const info = modelInfo(m.id);
       const off = creator.kind === 'refs' && !m.refs;
-      const top = m.levels.reduce((a, l) => Math.max(a, parseInt(l.resolution, 10) || 0), 0);
+      const top = m.levels[m.levels.length - 1].resolution;
       const from = m.levels.filter((l) => l.id !== 'test').reduce((a, l) => Math.min(a, l.credits_per_second), Infinity);
       grid.append(el('button', {
         type: 'button', role: 'radio', class: 'vd-model', 'aria-checked': String(choice.model === m.id), disabled: off,
@@ -363,7 +369,7 @@
         m.beta ? el('span', { class: 'vd-model-beta', text: T('beta_tag') }) : null),
       el('span', { class: 'vd-model-tag', text: info.tag }),
       info.desc ? el('small', { class: 'vd-model-desc', text: T(info.desc) }) : null,
-      el('span', { class: 'vd-model-price', text: `${T('per_sec', { n: Number.isFinite(from) ? from : m.levels[0].credits_per_second })} · ${top}p` })));
+      el('span', { class: 'vd-model-price', text: `${T('from_per_sec', { n: Number.isFinite(from) ? from : m.levels[0].credits_per_second })} · ${T('up_to', { r: resLabel(top) })}` })));
     });
     return grid;
   }
@@ -433,7 +439,7 @@
 
     // 3. Settings: quality, length, shape, sound
     const levels = curModel().levels;
-    const quality = chips(T('level'), levels.map((l) => [l.id, T('l_' + l.id)]), choice.level, (v) => { choice.level = v; remember(); refreshPrice(); });
+    const quality = chips(T('level'), levels.map((l) => [l.id, levelLabel(l)]), choice.level, (v) => { choice.level = v; remember(); refreshPrice(); });
     quality.classList.add('vd-seg');
     const lenRow = chips(T('length'), lengths().map((n) => [String(n), T('secs', { n })]), String(choice.seconds), (v) => { choice.seconds = parseInt(v, 10); remember(); refreshPrice(); });
     lenRow.classList.add('vd-seg');
@@ -446,7 +452,7 @@
     sw.disabled = soundAlways;
     b.append(section(T('settings'),
       field(T('level'), quality),
-      el('p', { class: 'hint vd-per-sec', text: levels.map((l) => `${T('l_' + l.id)}: ${T('per_sec', { n: l.credits_per_second })}`).join(' · ') }),
+      el('p', { class: 'hint vd-per-sec', text: levels.map((l) => `${levelLabel(l)}: ${T('per_sec', { n: l.credits_per_second })}`).join(' · ') }),
       field(T('length'), lenRow),
       field(T('shape'), shape),
       el('label', { class: 'vd-sound', for: 'vdSound' }, el('span', {}, el('span', { text: T('sound') }),
@@ -515,7 +521,7 @@
     const b = body();
     const c = quote();
     const credits = hooks.getCredits();
-    const lvl = T('l_' + choice.level);
+    const lvl = levelLabel(curLevel());
     b.innerHTML = '';
     const yes = el('button', { type: 'button', class: 'btn btn-primary', text: T('confirm_yes') });
     const pic = creator.slots[0];
@@ -735,7 +741,7 @@
     const grid = el('div', { class: 'vd-grid' });
     videos.forEach((v) => {
       const card = el('article', { class: 'vd-card vd-' + v.status, 'data-id': v.id });
-      const meta = [v.model ? modelInfo(v.model).tag : '', T('l_' + v.level), T('secs', { n: v.seconds }), v.aspect === 'auto' ? T('auto') : v.aspect].filter(Boolean).join(' · ');
+      const meta = [v.model ? modelInfo(v.model).tag : '', `${T('lv_' + v.level)} ${resLabel(v.resolution || '')}`.trim(), T('secs', { n: v.seconds }), v.aspect === 'auto' ? T('auto') : v.aspect].filter(Boolean).join(' · ');
       if (v.status === 'done') {
         const vid = el('video', { class: 'vd-video', controls: true, playsinline: true, preload: 'metadata', src: v.video_url, poster: v.preview_url || undefined });
         if (v.aspect !== 'auto') vid.style.aspectRatio = v.aspect.replace(':', '/');

@@ -2042,20 +2042,34 @@ const VIDEO_LEVELS = {
   premium: { resolution: '1080p', short: 1080, usdPerSec: 0.1644, creditsPerSec: 3 },
 };
 const VIDEO_SECONDS = { min: 5, max: 15, adminMin: 2, adminMax: 30 };
-// Video models (codex-relay's docs table, Dec 2026). Customers see a simple name plus the model's name.
-//   seconds: what the model accepts. refs: takes reference pictures ("Your pictures").
+// Video models (codex-relay's models & pricing pages, Dec 2026). Customers see a simple name plus the model's name.
+//   levels: price per resolution (usdPerSec = codex-relay, creditsPerSec = ours, about 2x cost at the cheapest credit).
+//   seconds: what the model accepts. refs: takes reference pictures ("Your pictures"; never mixed with frames).
 //   sound: 'toggle' = generate_audio on/off (free); 'always' = always has sound, the field is not sent.
-//   beta: true = only admins see it (prices or fields not confirmed yet).
-// kling-4.0 and seedance-2.5: 720p only until their 1080p prices are known; reference pictures not confirmed.
+//   beta: true = only admins see it, until it has been tested on real products.
 const VIDEO_MODELS = {
   'wan-3.0': { levels: VIDEO_LEVELS, seconds: [2, 30], refs: true, sound: 'toggle', beta: false },
+  'minimax-h3-video': {
+    levels: {
+      standard: { resolution: '768p', short: 768, usdPerSec: 0.0714, creditsPerSec: 2 },
+      premium: { resolution: '2k', short: 1440, usdPerSec: 0.1143, creditsPerSec: 3 },
+    },
+    seconds: [4, 15], refs: true, sound: 'always', beta: true,
+  },
   'kling-4.0': {
-    levels: { standard: { resolution: '720p', short: 720, usdPerSec: 0.175, creditsPerSec: 4 } },
-    seconds: [3, 30], refs: false, sound: 'always', beta: true,
+    levels: {
+      standard: { resolution: '720p', short: 720, usdPerSec: 0.175, creditsPerSec: 4 },
+      premium: { resolution: '1080p', short: 1080, usdPerSec: 0.2625, creditsPerSec: 6 },
+    },
+    seconds: [3, 30], refs: true, sound: 'always', beta: true,
   },
   'seedance-2.5': {
-    levels: { standard: { resolution: '720p', short: 720, usdPerSec: 0.27, creditsPerSec: 6 } },
-    seconds: [4, 30], refs: false, sound: 'toggle', beta: true,
+    levels: {
+      test: { resolution: '480p', short: 480, usdPerSec: 0.1201, creditsPerSec: 3, adminOnly: true },
+      standard: { resolution: '720p', short: 720, usdPerSec: 0.27, creditsPerSec: 6 },
+      premium: { resolution: '1080p', short: 1080, usdPerSec: 0.6683, creditsPerSec: 14 },
+    },
+    seconds: [4, 30], refs: true, sound: 'toggle', beta: true,
   },
 };
 const videoModelsFor = (user) => Object.entries(VIDEO_MODELS).filter(([, m]) => !m.beta || user.is_admin);
