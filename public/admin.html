@@ -698,7 +698,9 @@
       <dl class="kv">
         <div><dt>Key balance left</dt><dd>${b ? '$' + esc(b.left.toFixed(2)) : '<span class="hint">unknown</span>'}</dd></div>
         <div><dt>Being made now</dt><dd>${num(running)}</dd></div>
+        <div><dt>Background check</dt><dd>${r.cron_last ? 'ran ' + esc(ago(r.cron_last)) : '<span class="hint">never ran</span>'}</dd></div>
       </dl>
+      ${!r.cron_last || Date.now() - r.cron_last > 5 * 60000 ? '<p class="alert">The every-minute background check is not running, so finished videos are only collected while someone has the studio or this page open. In Cloudflare: Workers → lamsa-studio → Settings → Trigger events, add the cron <code>* * * * *</code> (or fix the failing build, which should add it).</p>' : ''}
       ${b && b.left < 3 ? '<p class="alert">The video key is almost empty: top it up at codex-relay, or every video will fail (customers get their credits back).</p>' : ''}
       ${rows ? `<div class="table-wrap"><table class="table vid-table"><thead><tr><th>Model · level</th><th>Videos</th><th>Worked</th><th>Avg time</th><th>Cost</th><th>Credits</th></tr></thead><tbody>${rows}</tbody></table></div>`
         : '<p class="hint">No videos yet. Make one from the 🎬 button under any product picture in your studio.</p>'}`;
