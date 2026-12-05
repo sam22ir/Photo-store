@@ -50,6 +50,7 @@
             <option value="ar">العربية</option>
           </select>
           <p class="menu-retries hint" id="retriesFull"></p>
+          <a class="menu-item" href="video.html" id="videoLink" hidden>🎬 <span id="videoLinkText">Video studio</span></a>
           <a class="menu-item" href="buy.html" data-i18n="buy_more">Buy credits</a>
           <a class="menu-item" href="welcome.html" id="switchStudio" data-i18n="switch_studio">Switch studio</a>
           <a class="menu-item" id="adminLink" href="admin.html" data-i18n="admin_link" hidden>Admin</a>
@@ -1530,7 +1531,12 @@
     renderPresets();
     renderBrand();
     // Videos are hidden unless the server says this account may see them.
-    if (user.video && window.LamsaVideo) LamsaVideo.initLinks(user.video, { entry: $('videoEntry') });
+    if (user.video && window.LamsaVideo) {
+      LamsaVideo.initLinks(user.video, { entry: $('videoEntry') });
+      $('videoLink').hidden = false;
+      $('videoLinkText').textContent = LamsaVideo.T('studio_title');
+      document.addEventListener('i18n:change', () => { $('videoLinkText').textContent = LamsaVideo.T('studio_title'); });
+    }
     await loadGallery();
     resumeWorking();
   })();

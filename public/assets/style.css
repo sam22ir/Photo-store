@@ -1223,3 +1223,6 @@ a.vd-card-btn { text-decoration: none; display: inline-flex; align-items: center
 .vid-raw code { display: block; white-space: pre-wrap; overflow-wrap: anywhere; font-size: .74rem; background: var(--alt); border-radius: 8px; padding: 8px; max-height: 220px; overflow: auto; }
 @media (max-width: 639px) { .admin-tab { font-size: .64rem; } }
 @media (min-width: 640px) { .vd-mode { max-width: 420px; } .vid-player, .vid-thumb { width: 140px; max-height: 240px; } .vid-thumb { height: 140px; } }
+
+/* Menu: Video studio link */
+#videoLink:not([hidden]) { display: flex; align-items: center; gap: 6px; }
