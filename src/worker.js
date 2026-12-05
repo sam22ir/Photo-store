@@ -2097,7 +2097,8 @@ function videoService(env) {
   const base = env.VIDEO_API_BASE || env.IMAGE_API_BASE;
   const key = env.VIDEO_API_KEY || env.IMAGE_API_KEY;
   if (!base || !key) fail(503, 'The video service is not set up.');
-  return { base: base.replace(/\/+$/, ''), key, model: env.VIDEO_MODEL || VIDEO_MODEL };
+  const clean = base.replace(/\/+$/, '');
+  return { base: clean, root: clean.replace(/\/v\d+$/, ''), key, model: env.VIDEO_MODEL || VIDEO_MODEL };
 }
 
 // Reads a value from the first of several places an answer may keep it.
@@ -2108,6 +2109,12 @@ function pick(obj, paths) {
   }
   return undefined;
 }
+// "720x1280"-style size for the OpenAI-style address, from the short side and a shape like "9:16".
+function videoSize(short, aspect) {
+  const [w, h] = VIDEO_ASPECTS[aspect];
+  return w >= h ? `${Math.round((short * w) / h / 2) * 2}x${short}` : `${short}x${Math.round((short * h) / w / 2) * 2}`;
+}
+
 // Where video jobs start and are checked: /v1/videos first (codex-relay), the older address as backup.
 const VIDEO_START_PATHS = ['/videos', '/video/generations'];
 const VIDEO_DONE = ['completed', 'succeeded', 'success', 'succeed', 'finished', 'done'];
@@ -2268,45 +2275,51 @@ async function startVideo(request, env) {
     fail(502, 'Your pictures could not be saved. Your credits were given back. Please try again.');
   }
 
-  // new-api (codex-relay) reads: image = first frame, images[1] = last frame, media = reference pictures,
-  // ratio = shape (ignored by the model when a first frame decides it), resolution, duration, audio.
-  const request_ = {
-    model: svc.model,
-    prompt,
-    duration: seconds,
-    resolution: l.resolution.toUpperCase(),
-    ratio,
-    audio: sound,
-    watermark: false,
-  };
-  if (kind === 'product') request_.image = links[0].url;
+  // Wan 3.0 gets its own (DashScope) address first: it keeps every field, unlike /v1/videos, which drops the
+  // reference pictures and the shape. media: first_frame / last_frame or reference_image, never both.
+  const media = [];
+  if (kind === 'product') media.push({ type: 'first_frame', url: links[0].url });
   if (kind === 'frames') {
-    const first = links.find((x) => x.slot === 0).url;
-    const last = (links.find((x) => x.slot === 1) || {}).url;
-    request_.image = first;
-    request_.first_frame_url = first;
-    if (last) { request_.images = [first, last]; request_.last_frame_url = last; }
+    media.push({ type: 'first_frame', url: links.find((x) => x.slot === 0).url });
+    const last = links.find((x) => x.slot === 1);
+    if (last) media.push({ type: 'last_frame', url: last.url });
   }
-  if (kind === 'refs') request_.media = links.map((x) => ({ type: 'reference_image', url: x.url }));
-  // codex-relay takes video models at POST /v1/videos, which only keeps the standard fields (prompt, model, image(s),
-  // duration/seconds, size, metadata) at the top: the Wan-specific ones also go in metadata, where Wan reads them.
-  request_.seconds = String(seconds);
-  request_.metadata = {
-    parameters: { resolution: request_.resolution, ratio, audio: sound, watermark: false, duration: seconds },
-    ...(request_.media ? { input: { media: request_.media } } : {}),
+  if (kind === 'refs') for (const x of links) media.push({ type: 'reference_image', url: x.url });
+  const native = {
+    model: svc.model,
+    input: { prompt, ...(media.length ? { media } : {}) },
+    parameters: { resolution: l.resolution.toUpperCase(), ratio, duration: seconds, audio: sound, watermark: false, prompt_extend: true },
   };
-
-  let res, text = '', data = null;
+  // Backup for gateways without that address: the OpenAI-style /v1/videos (standard fields, and the rest in metadata).
+  const first = media.find((m) => m.type === 'first_frame') || media[0];
+  const openai = {
+    model: svc.model, prompt, seconds: String(seconds), duration: seconds,
+    resolution: l.resolution.toUpperCase(), ratio, audio: sound, watermark: false,
+    ...(VIDEO_ASPECTS[ratio] ? { size: videoSize(l.short, ratio) } : {}),
+    ...(first ? { image: first.url, input_reference: first.url } : {}),
+    ...(media.length > 1 && kind === 'frames' ? { images: media.map((m) => m.url) } : {}),
+    metadata: { input: media.length ? { media } : {}, parameters: native.parameters },
+  };
+  let res, text = '', data = null, route = 'native', request_ = native;
   try {
-    for (const path of VIDEO_START_PATHS) {
-      res = await fetch(`${svc.base}${path}`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${svc.key}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify(request_),
-      });
-      text = await res.text();
-      // A gateway without this address answers 404/405: try the next one.
-      if (res.status !== 404 && res.status !== 405) break;
+    res = await fetch(`${svc.root}/api/v1/services/aigc/video-generation/video-synthesis`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${svc.key}`, 'Content-Type': 'application/json', 'X-DashScope-Async': 'enable' },
+      body: JSON.stringify(native),
+    });
+    text = await res.text();
+    // This gateway does not have Wan's own address: use /v1/videos (then the older address).
+    if (res.status === 404 || res.status === 405 || /invalid url|not found|no route|unsupported (path|endpoint)/i.test(res.ok ? '' : text)) {
+      route = 'openai'; request_ = openai;
+      for (const path of VIDEO_START_PATHS) {
+        res = await fetch(`${svc.base}${path}`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${svc.key}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify(openai),
+        });
+        text = await res.text();
+        if (res.status !== 404 && res.status !== 405) break;
+      }
     }
     try { data = JSON.parse(text); } catch { data = null; }
   } catch (err) {
@@ -2321,7 +2334,7 @@ async function startVideo(request, env) {
     fail(502, 'The video service did not accept the video. Your credits were given back. Please try again later.');
   }
   await env.DB.prepare("UPDATE videos SET status = 'running', task_id = ?, raw = ?, updated_at = ? WHERE id = ?")
-    .bind(String(taskId), text.slice(0, 1500), Date.now(), id).run();
+    .bind((route === 'native' ? 'ds:' : '') + String(taskId), text.slice(0, 1500), Date.now(), id).run();
   const row = await env.DB.prepare(
     'SELECT v.*, g.output_key FROM videos v LEFT JOIN generations g ON g.id = v.generation_id WHERE v.id = ?'
   ).bind(id).first();
@@ -2350,10 +2363,15 @@ async function checkVideo(env, v) {
   if (!claimed) return;
   let res, text = '', data = null;
   try {
-    for (const path of VIDEO_START_PATHS) {
-      res = await fetch(`${svc.base}${path}/${encodeURIComponent(v.task_id)}`, { headers: { Authorization: `Bearer ${svc.key}` } });
+    if (v.task_id.startsWith('ds:')) {
+      res = await fetch(`${svc.root}/api/v1/tasks/${encodeURIComponent(v.task_id.slice(3))}`, { headers: { Authorization: `Bearer ${svc.key}` } });
       text = await res.text();
-      if (res.status !== 404 && res.status !== 405) break;
+    } else {
+      for (const path of VIDEO_START_PATHS) {
+        res = await fetch(`${svc.base}${path}/${encodeURIComponent(v.task_id)}`, { headers: { Authorization: `Bearer ${svc.key}` } });
+        text = await res.text();
+        if (res.status !== 404 && res.status !== 405) break;
+      }
     }
     try { data = JSON.parse(text); } catch { data = null; }
   } catch { return; }  // the service is unreachable for a moment: try again next time
@@ -2381,7 +2399,7 @@ async function checkVideo(env, v) {
     .bind(text.slice(0, 1500), Date.now(), v.id).first();
   if (!claim) return;
   try {
-    const target = url ? new URL(String(url), svc.base) : new URL(`${svc.base}/videos/${encodeURIComponent(v.task_id)}/content`);
+    const target = url ? new URL(String(url), svc.base) : new URL(`${svc.base}/videos/${encodeURIComponent(v.task_id.replace(/^ds:/, ''))}/content`);
     const sameHost = target.host === new URL(svc.base).host;
     const file = await fetch(target, sameHost ? { headers: { Authorization: `Bearer ${svc.key}` } } : {});
     const type = (file.headers.get('Content-Type') || '').toLowerCase();
