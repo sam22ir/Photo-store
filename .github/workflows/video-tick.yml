@@ -1,0 +1,14 @@
+# Every 5 minutes, asks the site to collect finished videos. Cloudflare's every-minute trigger is not set
+# on the live Worker, and visits only help while people are on the site; this covers quiet hours.
+name: Video check
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+permissions: {}
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - run: curl -fsS -m 60 https://lamsa-studio.nafaa-store.workers.dev/api/videos/tick
