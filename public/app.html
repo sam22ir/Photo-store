@@ -106,17 +106,26 @@
     <div class="field prompt-main">
       <div class="prompt-wrap">
       <textarea id="promptText" class="input prompt-box" rows="4" maxlength="1000" data-i18n-ph="prompt_ph2" placeholder="e.g. My perfume on a beach at sunset, with sand and small shells around it"></textarea>
-        <button type="button" class="improve-in" id="improveBtn">
-          <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><path d="M12 3l1.8 4.2L18 9l-4.2 1.8L12 15l-1.8-4.2L6 9l4.2-1.8zM19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
-          <span data-i18n="improve_short">Improve</span>
-        </button>
-      </div>
-      <div class="row-btns prompt-tools">
-        <button type="button" class="btn btn-ghost btn-sm" id="undoBtn" data-i18n="undo" hidden>Undo</button>
-        <span class="hint prompt-count" id="promptCount" dir="ltr" hidden>0 / 1000</span>
+        <div class="prompt-bar">
+          <button type="button" class="improve-in" id="improveBtn">
+            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><path d="M12 3l1.8 4.2L18 9l-4.2 1.8L12 15l-1.8-4.2L6 9l4.2-1.8zM19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+            <span data-i18n="improve_short">Improve</span>
+          </button>
+          <button type="button" class="improve-in is-quiet" id="surpriseBtn">
+            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4h4v4M20 4l-6.5 6.5M4 20l16-16M16 20h4v-4M20 20l-5.2-5.2M4 4l5 5"/></svg>
+            <span data-i18n="surprise">Surprise me</span>
+          </button>
+          <button type="button" class="btn btn-ghost btn-sm" id="undoBtn" data-i18n="undo" hidden>Undo</button>
+          <span class="hint prompt-count" id="promptCount" dir="ltr" hidden>0 / 1000</span>
+        </div>
       </div>
       <p class="prompt-need" id="promptNeed" role="status" hidden></p>
       <p class="hint prompt-hint" id="promptHint" data-i18n="prompt_hint2">Any language is fine. Leave it empty for a clean studio photo. Your product always stays the same.</p>
+    </div>
+    <div class="recent" id="recentRow" hidden>
+      <span class="field-label" data-i18n="recent_title">Recent</span>
+      <div class="recent-chips" id="recentChips"></div>
+      <button type="button" class="link-btn recent-clear" id="recentClear" data-i18n="recent_clear">Clear</button>
     </div>
     <div class="quick-opts" id="quickOpts">
       <span class="qo-label" id="qoSize" data-i18n="qo_size">Size</span>
@@ -125,7 +134,7 @@
         <button type="button" class="qp qp-size" data-size="tall" aria-pressed="false"><svg viewBox="0 0 30 30" width="16" height="16" aria-hidden="true"><rect x="8" y="3" width="14" height="24" rx="2" fill="none" stroke="currentColor" stroke-width="2.4"/></svg><span data-i18n="size_tall">Tall</span></button>
         <button type="button" class="qp qp-size" data-size="wide" aria-pressed="false"><svg viewBox="0 0 30 30" width="16" height="16" aria-hidden="true"><rect x="3" y="8" width="24" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="2.4"/></svg><span data-i18n="size_wide">Wide</span></button>
       </div>
-      <span class="qo-label" id="qoCount" data-i18n="qo_count">Versions</span>
+      <span class="qo-label" id="qoCount"><span data-i18n="qo_count">Versions</span> <small data-i18n="qo_credit">1 credit each</small></span>
       <div class="qp-group" role="group" aria-labelledby="qoCount" id="quickCount">
         <button type="button" class="qp qp-count" dir="ltr" data-count="1" aria-pressed="true">×1</button>
         <button type="button" class="qp qp-count" dir="ltr" data-count="2" aria-pressed="false">×2</button>
@@ -137,8 +146,8 @@
 
     <details class="more adv-more personal-only" id="advMore">
       <summary>
-        <span class="more-title" data-i18n="adv_title">More options</span>
-        <span class="hint more-sum" id="advSum" data-i18n="adv_sum">Ideas and your own images</span>
+        <span class="more-title" data-i18n="own_title">Add your own pictures</span>
+        <span class="hint more-sum" id="advSum" data-i18n="own_sum">Optional</span>
       </summary>
       <div class="more-body" id="advBody"></div>
     </details>
@@ -279,7 +288,7 @@
 
 <div class="create-bar">
   <div class="wrap create-bar-in">
-    <span class="hint" id="cost"></span>
+    <div class="cost-wrap"><strong class="hint" id="cost"></strong><small class="hint" id="costSub"></small></div>
     <button id="genBtn" class="btn btn-primary" type="button" data-i18n="generate">Generate picture</button>
   </div>
 </div>
@@ -328,13 +337,14 @@
     mode = next;
     const free = mode === 'free';
     $('createPanel').classList.toggle('mode-free', free);
-    // Personal studio: prompt first; ideas and optional images wait in "More options" (closed by default).
+    // Personal studio: prompt first, then ideas; optional pictures wait in a closed section below.
     // Business studio: photo first, then ideas and the prompt.
     const panel = $('createPanel');
     const ideas = document.querySelector('.ideas');
     if (free) {
       panel.insertBefore($('promptSection'), panel.firstElementChild);
-      $('advBody').append(ideas, $('upSection'));
+      $('promptSection').append(ideas);
+      $('advBody').append($('upSection'));
     } else {
       panel.insertBefore($('upSection'), panel.firstElementChild);
       $('upSection').after($('promptSection'));
@@ -389,7 +399,7 @@
   // Upload hints: "no photo?" when empty, "each photo gets its own picture" when there are several.
   function updateAdvSum() {
     if (!$('advSum')) return;
-    $('advSum').textContent = files.length ? fill('adv_sum_imgs', { n: files.length }) : t('adv_sum');
+    $('advSum').textContent = files.length ? fill('own_sum_n', { n: files.length }) : t('own_sum');
   }
 
   // Ready to make a picture? Personal: a short description. Business: a photo, or a description.
@@ -501,14 +511,29 @@
 
   function renderCost() {
     const cost = $('cost');
+    const sub = $('costSub');
+    const btn = $('genBtn');
+    const wrap = cost.parentElement;
     if (!isReady()) {
       cost.textContent = t(mode === 'free' ? 'need_prompt' : 'need_photo_or_prompt');
       cost.classList.add('cost-need');
+      sub.textContent = '';
+      wrap.classList.remove('is-short');
+      if (!busy) btn.textContent = t('generate');
       return;
     }
     cost.classList.remove('cost-need');
     const total = totalCost();
     cost.textContent = fill(total === 1 ? 'cost_one' : 'cost_many', { n: total });
+    // What is about to be made: "Square · ×2" (several photos: "3 photos · Square · ×2").
+    const bits = [];
+    if (mode !== 'free' && files.length > 1) bits.push(fill('sum_photos', { n: files.length }));
+    bits.push(t('size_' + size), '\u2066×' + count + '\u2069');   // isolated, so Arabic does not flip it to "3×"
+    const short = credits < total;
+    wrap.classList.toggle('is-short', short);
+    sub.textContent = short ? fill('bar_have', { n: credits }) : bits.join(' · ');
+    // Not enough credits: the button takes the customer to the packs instead of ending in an error.
+    if (!busy) btn.textContent = short ? t('buy_more') : t('generate');
   }
 
   // ---------- Gallery ----------
@@ -1032,6 +1057,36 @@
     updateMoreSum();
   }
 
+  // The last size and number of versions are remembered on this phone, so the next visit starts where this one ended.
+  const PREF_KEY = 'lamsa_create_prefs';
+  function loadPrefs() {
+    try {
+      const p = JSON.parse(localStorage.getItem(PREF_KEY)) || {};
+      if (SIZES[p.size]) size = p.size;
+      if (p.count >= 1 && p.count <= FREE_MAX) count = p.count;
+    } catch (e) { /* private mode */ }
+  }
+  function savePrefs() {
+    try { localStorage.setItem(PREF_KEY, JSON.stringify({ size, count })); } catch (e) { /* private mode */ }
+  }
+
+  // ---------- Recent descriptions (this phone only) ----------
+  const recentStore = UI.recent('img', 6);
+  function renderRecent() {
+    const list = recentStore.list().slice(0, 4);
+    $('recentRow').hidden = list.length === 0;
+    $('recentChips').replaceChildren(UI.pills(list.map((text) => ({
+      label: text, title: text,
+      onclick: () => { templateId = ''; templateText = ''; $('promptText').value = text; updateCount(); renderTemplates(); $('promptText').focus(); },
+    })), 'recent-pills'));
+  }
+
+  // "Surprise me": a random idea from the list shown (never the one already picked).
+  function surprise() {
+    const list = ((mode === 'free' ? window.LAMSA_FREE_IDEAS : window.LAMSA_TEMPLATES) || []).filter((tp) => tp.id !== templateId);
+    if (list.length) pickTemplate(list[Math.floor(Math.random() * list.length)]);
+  }
+
   // ---------- Files (several at once) ----------
   function addFiles(list) {
     hideAlert(alertEl);
@@ -1415,6 +1470,7 @@
       setStep('save');
       addResult(res);
       ok = true;
+      recentStore.add(promptValue); renderRecent();
     } catch (err) {
       showError(err.message);
     }
@@ -1433,6 +1489,8 @@
   async function generateAll() {
     hideAlert(alertEl);
     const promptValue = $('promptText').value.trim();
+    // Ready but out of credits: the button says "Buy credits", so go to the packs.
+    if (isReady() && credits < totalCost()) { location.href = 'buy.html'; return; }
     if (mode === 'free') return generateFreeMode(promptValue);
     const textOnly = files.length === 0;
     if (textOnly && promptValue.length < 5) { nudgePrompt(t('err_photo_or_prompt')); return; }
@@ -1465,6 +1523,7 @@
         setStep('save');
         addResult(res);
         ok++;
+        if (promptValue) { recentStore.add(promptValue); renderRecent(); }
       } catch (err) {
         showError(err.message);
         if (err.status === 402) break;
@@ -1487,10 +1546,14 @@
 
   // ---------- Events ----------
   document.querySelectorAll('.size-opt').forEach((b) => b.addEventListener('click', () => setSize(b.dataset.size)));
-  document.querySelectorAll('#versions .seg-opt, .qp-count').forEach((b) => b.addEventListener('click', () => setCount(Number(b.dataset.count))));
-  document.querySelectorAll('.qp-size').forEach((b) => b.addEventListener('click', () => setSize(b.dataset.size)));
+  document.querySelectorAll('#versions .seg-opt, .qp-count').forEach((b) => b.addEventListener('click', () => { setCount(Number(b.dataset.count)); savePrefs(); }));
+  document.querySelectorAll('.qp-size').forEach((b) => b.addEventListener('click', () => { setSize(b.dataset.size); savePrefs(); }));
   $('promptText').addEventListener('input', updateCount);
   $('improveBtn').addEventListener('click', improve);
+  $('surpriseBtn').addEventListener('click', surprise);
+  $('recentClear').addEventListener('click', () => { recentStore.clear(); renderRecent(); });
+  // Desktop: Ctrl/Cmd + Enter makes the picture.
+  $('promptText').addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); $('genBtn').click(); } });
   $('undoBtn').addEventListener('click', () => {
     if (undoText !== null) $('promptText').value = undoText;
     undoText = null;
@@ -1560,6 +1623,7 @@
     renderCredits();
     renderGallery();
     renderTemplates();
+    renderRecent();
     renderPresets();
     renderBrand();
     renderThumbs();
@@ -1589,9 +1653,11 @@
     credits = user.credits;
     freeLeft = user.free_retries_left || 0;
     if (user.is_admin) $('adminLink').hidden = false;
+    loadPrefs();
     setMode(mode, true);
     setSize(size);
     setCount(count);
+    renderRecent();
     renderCredits();
     updateSteps();
     const [pr, br] = await Promise.all([

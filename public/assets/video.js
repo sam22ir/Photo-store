@@ -13,7 +13,7 @@
       l_test: 'Test 480p', l_standard: 'Standard 720p', l_premium: 'Premium 1080p',
       s_916: 'TikTok / Reels', s_11: 'Square', s_169: 'Wide', s_34: 'Portrait',
       price: '{c} credits', approx: '≈ {a}–{b} DA', have: 'You have {n} → {m} left', short: 'You need {n} more credits.',
-      admin_free: 'Free for admins · costs you about ${usd} at the video service',
+      admin_free: 'Free for admins · cost ≈ ${usd}',
       make: 'Make video', buy: 'Buy credits', cancel: 'Cancel', confirm_title: 'Make this video?',
       confirm_yes: 'Yes, make it', confirm_used: '{c} credits will be used (you will have {m} left).',
       confirm_wait: 'It takes a few minutes. You can leave the page. If it fails, your credits come back.',
@@ -58,6 +58,7 @@
       details: 'Extra details (optional)', ph_details: 'Example: water drops on the bottle, a few rose petals falling',
       avoid: 'Avoid (optional)', ph_avoid: 'Example: people, text, fast cuts', improve: 'Improve', improving: 'Improving…',
       share: 'Share',
+      try_idea: 'Start from an idea', surprise: 'Surprise me', recent: 'Recent',
     },
     fr: {
       btn: 'Vidéo', title: 'Créer une vidéo', motion: 'Mouvement', level: 'Qualité', length: 'Durée', shape: 'Format',
@@ -67,7 +68,7 @@
       l_test: 'Test 480p', l_standard: 'Standard 720p', l_premium: 'Premium 1080p',
       s_916: 'TikTok / Reels', s_11: 'Carré', s_169: 'Large', s_34: 'Portrait',
       price: '{c} crédits', approx: '≈ {a}–{b} DA', have: 'Vous avez {n} → il restera {m}', short: 'Il vous manque {n} crédits.',
-      admin_free: 'Gratuit pour les admins · vous coûte environ ${usd} au service vidéo',
+      admin_free: 'Gratuit pour les admins · coût ≈ ${usd}',
       make: 'Créer la vidéo', buy: 'Acheter des crédits', cancel: 'Annuler', confirm_title: 'Créer cette vidéo ?',
       confirm_yes: 'Oui, créer', confirm_used: '{c} crédits seront utilisés (il vous en restera {m}).',
       confirm_wait: 'Cela prend quelques minutes. Vous pouvez quitter la page. En cas d\'échec, vos crédits sont rendus.',
@@ -112,6 +113,7 @@
       details: 'Détails en plus (facultatif)', ph_details: 'Exemple : gouttes d\'eau sur le flacon, quelques pétales de rose qui tombent',
       avoid: 'À éviter (facultatif)', ph_avoid: 'Exemple : personnes, texte, coupes rapides', improve: 'Améliorer', improving: 'Amélioration…',
       share: 'Partager',
+      try_idea: 'Partir d\'une idée', surprise: 'Surprenez-moi', recent: 'Récents',
     },
     ar: {
       btn: 'فيديو', title: 'إنشاء فيديو', motion: 'الحركة', level: 'الجودة', length: 'المدة', shape: 'الشكل',
@@ -121,7 +123,7 @@
       l_test: 'تجربة 480p', l_standard: 'عادي 720p', l_premium: 'ممتاز 1080p',
       s_916: 'تيك توك / ريلز', s_11: 'مربع', s_169: 'عريض', s_34: 'طولي',
       price: '{c} رصيد', approx: '≈ {a}–{b} دج', have: 'لديك {n} ← يتبقى {m}', short: 'تحتاج {n} رصيد إضافي.',
-      admin_free: 'مجاني للمشرف · يكلفك حوالي ${usd} لدى خدمة الفيديو',
+      admin_free: 'مجاني للمشرف · التكلفة ≈ \u2066${usd}\u2069',
       make: 'إنشاء الفيديو', buy: 'شراء رصيد', cancel: 'إلغاء', confirm_title: 'إنشاء هذا الفيديو؟',
       confirm_yes: 'نعم، أنشئه', confirm_used: 'سيُستخدم {c} رصيد (يتبقى لك {m}).',
       confirm_wait: 'يستغرق بضع دقائق. يمكنك مغادرة الصفحة. إذا فشل، يُعاد رصيدك.',
@@ -166,6 +168,7 @@
       details: 'تفاصيل إضافية (اختياري)', ph_details: 'مثال: قطرات ماء على القارورة، بتلات ورد تتساقط',
       avoid: 'تجنّب (اختياري)', ph_avoid: 'مثال: أشخاص، نصوص، لقطات سريعة', improve: 'تحسين', improving: 'جارٍ التحسين…',
       share: 'مشاركة',
+      try_idea: 'ابدأ من فكرة', surprise: 'فاجئني', recent: 'الأخيرة',
     },
   };
   const lang = () => { const l = (document.documentElement.lang || 'en').slice(0, 2); return TEXT[l] ? l : 'en'; };
@@ -424,6 +427,19 @@
         imp.disabled = false; imp.lastChild.textContent = T('improve');
       });
       input.append(el('label', { class: 'vd-field-label', for: 'vdPrompt', text: label }), el('div', { class: 'vd-prompt-box' }, ta, imp));
+      // Starters: a few ready ideas (and "Surprise me"), then the last things this customer wrote.
+      const fill = (text) => { creator.prompt = text; ta.value = text; ta.focus(); };
+      const L = lang();
+      const ideaItems = IDEAS.map((x) => ({ label: x.name[L] || x.name.en, title: x.prompt[L] || x.prompt.en, onclick: () => fill(x.prompt[L] || x.prompt.en) }));
+      ideaItems.unshift({ icon: 'shuffle', label: T('surprise'), onclick: () => {
+        const pool = IDEAS.filter((x) => (x.prompt[L] || x.prompt.en) !== creator.prompt);
+        const pick = pool[Math.floor(Math.random() * pool.length)];
+        fill(pick.prompt[L] || pick.prompt.en);
+      } });
+      input.append(el('div', { class: 'vd-starters' }, el('span', { class: 'vd-field-label', text: T('try_idea') }), UI.pills(ideaItems, 'vd-pills')));
+      const recents = recentPrompts().list().slice(0, 4);
+      if (recents.length) input.append(el('div', { class: 'vd-starters' }, el('span', { class: 'vd-field-label', text: T('recent') }),
+        UI.pills(recents.map((text) => ({ label: text, title: text, onclick: () => fill(text) })), 'vd-pills')));
       if (creator.kind === 'refs') input.append(el('p', { class: 'hint vd-tip', text: T('refs_tip') }));
     }
     b.append(input);
@@ -558,6 +574,7 @@
           : await api('/api/videos', { method: 'POST', form: creatorForm(c) });
         hooks.setCredits(r.credits);
         videos.unshift(r.video);
+        if (creator.kind !== 'product') recentPrompts().add(creator.prompt);
         creator = { kind: creator.kind, prompt: '', slots: [] };   // ready for the next one
         choice.note = ''; choice.avoid = '';
         renderForm();
@@ -572,6 +589,35 @@
   }
 
   // ---------- Ways to start: product picture / description / your pictures / first & last frame ----------
+  // Ready-made starting points for the description box (tap one to fill it, change the words after).
+  const IDEAS = [
+    { id: 'perfume', name: { en: 'Perfume', fr: 'Parfum', ar: 'عطر' }, prompt: {
+      en: 'A glass perfume bottle on wet black stone, slow push in, soft golden light, gentle mist',
+      fr: 'Un flacon de parfum en verre sur une pierre noire mouillée, travelling avant lent, lumière dorée douce, légère brume',
+      ar: 'زجاجة عطر زجاجية على حجر أسود مبلل، حركة كاميرا بطيئة نحو الأمام، ضوء ذهبي ناعم، ضباب خفيف' } },
+    { id: 'coffee', name: { en: 'Coffee', fr: 'Café', ar: 'قهوة' }, prompt: {
+      en: 'A steaming cup of coffee on a wooden table next to a rainy window, cozy morning mood, slow camera move',
+      fr: 'Une tasse de café fumante sur une table en bois près d\'une fenêtre pluvieuse, ambiance matinale chaleureuse, mouvement de caméra lent',
+      ar: 'فنجان قهوة يتصاعد منه البخار على طاولة خشبية بجانب نافذة ماطرة، أجواء صباحية دافئة، حركة كاميرا بطيئة' } },
+    { id: 'mountains', name: { en: 'Mountains', fr: 'Montagnes', ar: 'جبال' }, prompt: {
+      en: 'A drone shot flying over green mountains and a calm lake at sunrise, cinematic, golden light',
+      fr: 'Une prise de vue de drone au-dessus de montagnes vertes et d\'un lac calme au lever du soleil, cinématographique, lumière dorée',
+      ar: 'لقطة بطائرة مسيّرة فوق جبال خضراء وبحيرة هادئة عند الشروق، سينمائية، ضوء ذهبي' } },
+    { id: 'fashion', name: { en: 'Fashion', fr: 'Mode', ar: 'أزياء' }, prompt: {
+      en: 'A model in an elegant outfit walking down a bright street, slow motion, cinematic, soft sunlight',
+      fr: 'Un mannequin en tenue élégante qui marche dans une rue lumineuse, ralenti, cinématographique, lumière douce du soleil',
+      ar: 'عارضة بلباس أنيق تمشي في شارع مشرق، حركة بطيئة، سينمائي، ضوء شمس ناعم' } },
+    { id: 'juice', name: { en: 'Fresh juice', fr: 'Jus frais', ar: 'عصير' }, prompt: {
+      en: 'Fresh orange juice splashing into a glass, bright studio, macro shot, slow motion',
+      fr: 'Du jus d\'orange frais qui éclabousse dans un verre, studio lumineux, plan macro, ralenti',
+      ar: 'عصير برتقال طازج يتناثر في كأس، استوديو مضيء، لقطة مقرّبة، حركة بطيئة' } },
+    { id: 'city', name: { en: 'Night city', fr: 'Ville de nuit', ar: 'مدينة ليلاً' }, prompt: {
+      en: 'A rainy neon city street at night, reflections on the road, slow tracking shot, cinematic',
+      fr: 'Une rue de ville sous la pluie, la nuit, néons, reflets sur la chaussée, travelling lent, cinématographique',
+      ar: 'شارع في مدينة ماطرة ليلاً بأضواء النيون، انعكاسات على الطريق، حركة كاميرا بطيئة، سينمائي' } },
+  ];
+  const recentPrompts = () => (window.LamsaUI ? window.LamsaUI.recent('video', 6) : { list: () => [], add() {}, clear() {} });
+
   const KINDS = [['product', 'product'], ['text', 'text'], ['refs', 'refs'], ['frames', 'frames']];
   const slotCount = () => ({ product: 1, refs: opts.max_refs || 4, frames: 2 }[creator.kind] || 0);
 
