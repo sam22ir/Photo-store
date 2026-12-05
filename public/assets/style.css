@@ -2141,3 +2141,85 @@ body.gx-selecting .studio { padding-bottom: 84px; }
 .vd-set .vd-model-top strong { white-space: nowrap; }
 .vd-set .vd-model-price { padding-top: 0; font-size: .76rem; line-height: 1.35; }
 .vd-model-now { margin: 0 2px; font-size: .84rem; line-height: 1.4; }
+
+/* ---------- Admin v2: search, Today card, profit, WhatsApp, videos in the customer sheet, blocking, export ---------- */
+.admin-search { position: relative; margin: 0 0 12px; }
+.admin-search-ico { position: absolute; inset-inline-start: 14px; top: 50%; transform: translateY(-50%); color: var(--text2); pointer-events: none; }
+.admin-search .input { width: 100%; padding-inline-start: 42px; min-height: 48px; border-radius: 14px; }
+.search-out { margin: 0 0 14px; padding: 8px 12px 12px; border: 1px solid var(--border); border-radius: var(--r-sm); background: #fff; }
+.search-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 36px; }
+.search-top .a-link { font-weight: 600; font-size: .88rem; min-height: 36px; padding: 0 4px; }
+.search-h { margin: 10px 0 2px; font-size: .8rem; font-weight: 700; color: var(--text2); letter-spacing: .02em; }
+.search-out .admin-list { margin-top: 4px; }
+.search-out .empty { margin: 8px 0 4px; }
+.search-out .search-pics { grid-template-columns: repeat(4, 1fr); }
+
+/* Today card */
+.today { padding: 14px; }
+.today-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 10px; }
+.today-status { display: flex; align-items: center; gap: 10px; margin: 10px 0 0; padding: 9px 12px; border-radius: 10px; font-size: .92rem; font-weight: 600; }
+.today-status.ok { background: var(--tint); color: var(--accent-h); }
+.ok-dot { flex: none; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: #fff; font-size: .8rem; font-weight: 700; }
+.today-status.warn { width: 100%; min-height: 44px; border: 1px solid #F3C57C; background: #FFF8EC; color: #6A4300; font: inherit; font-weight: 600; font-size: .92rem; text-align: start; cursor: pointer; }
+.today-status.warn > span:nth-child(2) { flex: 1; }
+.today-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-top: 10px; }
+.today-tile { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; padding: 12px; border: 1px solid var(--border); border-radius: 12px; background: #fff; font: inherit; color: inherit; text-align: start; cursor: pointer; }
+.today-tile:hover { border-color: var(--accent); }
+.today-tile strong { font-size: 1.4rem; line-height: 1.25; white-space: nowrap; }
+.delta { font-size: .76rem; font-weight: 600; color: var(--text2); line-height: 1.3; }
+.delta.up { color: var(--accent-h); }
+.delta.down { color: #9A3412; }
+
+/* Money card: profit stands out */
+.money-kv .money-profit { grid-column: 1 / -1; padding: 10px 12px; border-radius: 12px; background: var(--tint); order: -1; }
+.money-kv .money-profit.neg { background: var(--danger-bg); }
+.money-kv .money-profit dd { font-size: 1.5rem; line-height: 1.25; color: var(--accent-h); }
+.money-kv .money-profit.neg dd { color: var(--danger); }
+.rate-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; margin: 4px 0 6px; }
+.rate-row .a-link { font-weight: 600; font-size: .88rem; min-height: 36px; }
+.rate-form { margin: 6px 0 8px; }
+.rate-input-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.rate-input-row .input { flex: 1 1 110px; min-width: 0; }
+
+/* Customer sheet */
+.contact-row { display: flex; flex-wrap: wrap; gap: 8px; margin: 2px 0 10px; }
+.btn-wa { background: #E8F7EE; color: #0B5D2E; border-color: #B7E3C8; }
+.btn-wa:hover { background: #D8F0E2; border-color: #7FCB9F; color: #0B5D2E; }
+.blocked-note { margin: 0 0 10px; padding: 10px 12px; border-radius: 12px; background: var(--danger-bg); color: var(--danger); }
+.blocked-note p { margin: 0 0 8px; color: inherit; font-size: .9rem; }
+.pill.blk { font-size: .7rem; padding: 1px 8px; vertical-align: 1px; }
+.sheet-h .hint { font-weight: 500; }
+.sheet-vids { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+.sheet-vid { position: relative; display: block; aspect-ratio: 1; border-radius: 8px; overflow: hidden; background: #1c1f1d; }
+.sheet-vid img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.vid-play { position: absolute; inset: 0; display: grid; place-items: center; color: #fff; font-size: 1.1rem; text-shadow: 0 1px 6px rgba(0,0,0,.6); }
+.vid-tag { position: absolute; inset: auto 0 0 0; padding: 10px 6px 3px; font-size: .68rem; color: #fff; text-align: start; background: linear-gradient(transparent, rgba(0,0,0,.65)); }
+.vid-tag.bad { background: linear-gradient(transparent, rgba(138,28,28,.9)); }
+.danger-zone { margin-top: 22px; padding-top: 14px; border-top: 1px solid var(--border); }
+.danger-btn { color: var(--danger); border-color: #F0C9C4; }
+.danger-btn:hover { color: var(--danger); border-color: var(--danger); background: var(--danger-bg); }
+.btn-danger { background: #B42318; color: #fff; border-color: #B42318; }
+.btn-danger:hover { background: #912018; border-color: #912018; }
+.btn-danger:disabled { opacity: .6; }
+.block-confirm { padding: 12px; border-radius: 12px; background: var(--danger-bg); }
+.block-confirm p { margin: 0 0 10px; color: #5B1A12; font-size: .9rem; }
+.block-confirm .input { width: 100%; margin-bottom: 10px; }
+.block-confirm-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+
+/* Export for accounting */
+.export-box { padding: 0; margin-top: 12px; }
+.export-box > summary { display: flex; align-items: center; min-height: 48px; padding: 0 14px; font-weight: 600; cursor: pointer; list-style: none; }
+.export-box > summary::-webkit-details-marker { display: none; }
+.export-box > summary::after { content: '▾'; margin-inline-start: auto; color: var(--text2); transition: transform .15s; }
+.export-box[open] > summary::after { transform: rotate(180deg); }
+.export-box > :not(summary) { margin-inline: 14px; }
+.export-box > .hint { margin-bottom: 14px; }
+.export-row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+.export-row .input { flex: 1 1 160px; min-width: 0; }
+@media (min-width: 640px) {
+  .today-grid { grid-template-columns: repeat(4, 1fr); }
+  .money-kv .money-profit { grid-column: auto; order: 0; }
+  .sheet-vids { grid-template-columns: repeat(6, 1fr); }
+  .search-out .search-pics { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
+  .admin-search { max-width: 520px; }
+}

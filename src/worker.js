@@ -97,12 +97,26 @@ function withRenewedCookie(request, response) {
 const sessionCookie = (token, maxAgeSeconds) =>
   `sid=${token}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${maxAgeSeconds}`;
 
+// Customers an admin has blocked have users.blocked_at set. Older databases get the column on first use.
+let userColumnsReady = false;
+async function ensureUserColumns(env) {
+  if (userColumnsReady) return;
+  const cols = await env.DB.prepare("SELECT name FROM pragma_table_info('users')").all();
+  if (!cols.results.some((c) => c.name === 'blocked_at')) {
+    try { await env.DB.prepare('ALTER TABLE users ADD COLUMN blocked_at INTEGER').run(); } catch (err) { /* another request added it first */ }
+  }
+  userColumnsReady = true;
+}
+
+const BLOCKED_MESSAGE = 'This account is suspended. Please contact us.';
+
 async function currentUser(request, env) {
   const token = getCookie(request, 'sid');
   if (!token) return null;
+  await ensureUserColumns(env);
   const now = Date.now();
   const user = await env.DB.prepare(
-    `SELECT u.id, u.email, u.name, u.credits, u.is_admin, u.account_type, s.expires_at
+    `SELECT u.id, u.email, u.name, u.credits, u.is_admin, u.account_type, u.blocked_at, s.expires_at
        FROM sessions s JOIN users u ON u.id = s.user_id
       WHERE s.token = ? AND s.expires_at > ?`
   )
@@ -119,6 +133,8 @@ async function currentUser(request, env) {
 async function requireUser(request, env) {
   const user = await currentUser(request, env);
   if (!user) fail(401, 'Please log in first.');
+  // Blocking also ends the customer's sessions; this catches any that slip through.
+  if (user.blocked_at) fail(403, BLOCKED_MESSAGE);
   return user;
 }
 
@@ -236,14 +252,16 @@ async function login(request, env) {
   const email = cleanEmail(body.email);
   const password = String(body.password || '');
 
+  await ensureUserColumns(env);
   const user = await env.DB.prepare(
-    'SELECT id, email, name, credits, is_admin, pass_hash, salt FROM users WHERE email = ?'
+    'SELECT id, email, name, credits, is_admin, blocked_at, pass_hash, salt FROM users WHERE email = ?'
   )
     .bind(email)
     .first();
 
   const hash = user ? await hashPassword(password, user.salt) : '';
   if (!user || !safeEqual(hash, user.pass_hash)) fail(401, 'Wrong email or password.');
+  if (user.blocked_at) fail(403, BLOCKED_MESSAGE);
 
   const token = await createSession(env, user.id);
   const claimed = await claimTry(request, env, user.id);
@@ -1634,21 +1652,60 @@ async function adminStats(request, env) {
   // Last 14 days, one row per local day: new accounts, pictures made, money received.
   const since = Math.floor((now + TZ_OFFSET_MS) / DAY_MS) * DAY_MS - TZ_OFFSET_MS - 13 * DAY_MS;
   const bucket = `CAST((created_at + ${TZ_OFFSET_MS}) / ${DAY_MS} AS INTEGER)`;
-  const [u, g, p] = await env.DB.batch([
+  await ensureVideoTables(env);
+  const [u, g, p, v, vm] = await env.DB.batch([
     env.DB.prepare(`SELECT ${bucket} AS d, COUNT(*) AS n FROM users WHERE created_at >= ? GROUP BY d`).bind(since),
     env.DB.prepare(`SELECT ${bucket} AS d, COUNT(*) AS n FROM generations WHERE status = 'done' AND created_at >= ? GROUP BY d`).bind(since),
     env.DB.prepare(`SELECT ${bucket} AS d, COALESCE(SUM(amount_dzd), 0) AS n FROM payments WHERE status = 'approved' AND created_at >= ? GROUP BY d`).bind(since),
+    env.DB.prepare(`SELECT ${bucket} AS d, COUNT(*) AS n FROM videos WHERE status = 'done' AND created_at >= ? GROUP BY d`).bind(since),
+    env.DB.prepare(
+      `SELECT SUM(status = 'done' AND created_at > ?1) AS made_30d,
+              COALESCE(SUM(CASE WHEN status = 'done' AND created_at > ?1 THEN cost_usd ELSE 0 END), 0) AS cost_30d,
+              COALESCE(SUM(status = 'failed' AND created_at > ?2), 0) AS failed_24h
+         FROM videos`).bind(month, day),
   ]);
   const first = Math.floor((since + TZ_OFFSET_MS) / DAY_MS);
   const pick = (res, d) => (res.results.find((r) => r.d === d) || {}).n || 0;
   row.days = Array.from({ length: 14 }, (_, i) => {
     const d = first + i;
-    return { day: d * DAY_MS, users: pick(u, d), pictures: pick(g, d), revenue: pick(p, d) };
+    return { day: d * DAY_MS, users: pick(u, d), pictures: pick(g, d), revenue: pick(p, d), videos: pick(v, d) };
   });
   const cost = Number(env.IMAGE_COST_USD || 0.015);
   row.image_cost_usd = cost;
   row.cost_30d_usd = Math.round(row.generations_30d * cost * 100) / 100;
+  // Videos and what everything cost, in dollars and in dinars (at the rate set on the admin page).
+  row.videos_30d = vm.results[0].made_30d || 0;
+  row.video_cost_30d_usd = Math.round((vm.results[0].cost_30d || 0) * 100) / 100;
+  row.videos_failed_24h = vm.results[0].failed_24h || 0;
+  row.usd_dzd = await usdToDzd(env);
+  row.spent_30d_dzd = Math.round((row.cost_30d_usd + row.video_cost_30d_usd) * row.usd_dzd);
+  row.profit_30d_dzd = row.revenue_30d - row.spent_30d_dzd;
   return json(row);
+}
+
+// The dollar price in dinars, used to turn costs into dinars for the profit line. Set on the admin page.
+const DEFAULT_USD_DZD = 250;
+async function usdToDzd(env) {
+  await ensureVideoTables(env);
+  const row = await env.DB.prepare("SELECT value FROM settings WHERE key = 'usd_dzd'").first();
+  const n = row ? Number(row.value) : NaN;
+  return n >= 50 && n <= 1000 ? n : DEFAULT_USD_DZD;
+}
+
+async function adminSetRate(request, env) {
+  const admin = await requireAdmin(request, env);
+  await ensureVideoTables(env);
+  const body = await readJson(request);
+  const rate = Math.round(Number(body.rate) * 10) / 10;
+  if (!Number.isFinite(rate) || rate < 50 || rate > 1000) fail(400, 'Enter how many dinars one dollar costs you, between 50 and 1000.');
+  const now = Date.now();
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO settings (key, value, updated_at) VALUES ('usd_dzd', ?1, ?2) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at")
+      .bind(String(rate), now),
+    env.DB.prepare('INSERT INTO admin_actions (created_at, admin_id, action, target_user, detail) VALUES (?, ?, ?, ?, ?)')
+      .bind(now, admin.id, 'rate', null, `dollar rate: 1 USD = ${rate} DZD`),
+  ]);
+  return json({ usd_dzd: rate });
 }
 
 const USER_FILTERS = {
@@ -1658,6 +1715,7 @@ const USER_FILTERS = {
   personal: "u.account_type = 'personal'",
   unset: 'u.account_type IS NULL',
   no_credits: 'u.credits = 0',
+  blocked: 'u.blocked_at IS NOT NULL',
   admin: 'u.is_admin = 1',
 };
 const PAGE = 30;
@@ -1669,7 +1727,7 @@ async function adminUsers(request, env, url) {
   const filter = USER_FILTERS[url.searchParams.get('filter')] || USER_FILTERS.all;
   const offset = Math.max(0, Math.min(5000, parseInt(url.searchParams.get('offset'), 10) || 0));
   const rows = await env.DB.prepare(
-    `SELECT u.id, u.email, u.name, u.phone, u.credits, u.account_type, u.is_admin, u.created_at,
+    `SELECT u.id, u.email, u.name, u.phone, u.credits, u.account_type, u.is_admin, u.blocked_at, u.created_at,
             (SELECT COUNT(*) FROM generations g WHERE g.user_id = u.id AND g.status = 'done') AS pictures,
             (SELECT MAX(created_at) FROM generations g WHERE g.user_id = u.id AND g.status = 'done') AS last_picture,
             (SELECT COALESCE(SUM(amount_dzd), 0) FROM payments p WHERE p.user_id = u.id AND p.status = 'approved') AS paid_dzd
@@ -1684,20 +1742,26 @@ async function adminUsers(request, env, url) {
 // Everything about one customer on one screen.
 async function adminUserDetail(request, env, userId) {
   await requireAdmin(request, env);
+  await ensureVideoTables(env);
   const user = await env.DB.prepare(
-    `SELECT u.id, u.email, u.name, u.phone, u.credits, u.account_type, u.is_admin, u.created_at,
+    `SELECT u.id, u.email, u.name, u.phone, u.credits, u.account_type, u.is_admin, u.blocked_at, u.created_at,
             b.shop_name,
             (SELECT COUNT(*) FROM generations g WHERE g.user_id = u.id AND g.status = 'done') AS pictures,
+            (SELECT COUNT(*) FROM videos v WHERE v.user_id = u.id AND v.status = 'done') AS videos,
             (SELECT COALESCE(SUM(amount_dzd), 0) FROM payments p WHERE p.user_id = u.id AND p.status = 'approved') AS paid_dzd,
             (SELECT COALESCE(SUM(credits), 0) FROM payments p WHERE p.user_id = u.id AND p.status = 'approved') AS bought,
             (SELECT COUNT(*) FROM sessions s WHERE s.user_id = u.id AND s.expires_at > ?2) AS sessions
        FROM users u LEFT JOIN brand_kits b ON b.user_id = u.id WHERE u.id = ?1`
   ).bind(userId, Date.now()).first();
   if (!user) fail(404, 'Customer not found.');
-  const [pics, pays, acts] = await env.DB.batch([
+  const [pics, vids, pays, acts] = await env.DB.batch([
     env.DB.prepare(
       `SELECT id, style, kind, output_key, created_at, substr(prompt, 1, 160) AS prompt FROM generations
         WHERE user_id = ? AND status = 'done' ORDER BY created_at DESC LIMIT 12`).bind(userId),
+    env.DB.prepare(
+      `SELECT v.id, v.level, v.seconds, v.aspect, v.status, v.credits, v.created_at, g.output_key
+         FROM videos v LEFT JOIN generations g ON g.id = v.generation_id
+        WHERE v.user_id = ? ORDER BY v.created_at DESC LIMIT 6`).bind(userId),
     env.DB.prepare(
       `SELECT id, pack, credits, amount_dzd, method, status, created_at FROM payments
         WHERE user_id = ? ORDER BY created_at DESC LIMIT 20`).bind(userId),
@@ -1708,9 +1772,34 @@ async function adminUserDetail(request, env, userId) {
   return json({
     user,
     pictures: pics.results.map(({ output_key, ...r }) => ({ ...r, output_url: `/files/${output_key}`, preview_url: `/files/p/${output_key}` })),
+    videos: vids.results.map(({ output_key, ...r }) => ({
+      ...r, video_url: r.status === 'done' ? `/api/videos/${r.id}/file` : null, preview_url: output_key ? `/files/p/${output_key}` : null,
+    })),
     payments: pays.results,
     actions: acts.results,
   });
+}
+
+// Blocks (or unblocks) a customer. A blocked customer is logged out at once and cannot log in or use
+// anything until unblocked. Their pictures, videos and credits are kept. Admins cannot be blocked.
+async function adminBlockUser(request, env, userId) {
+  const admin = await requireAdmin(request, env);
+  const body = await readJson(request);
+  const block = body.blocked === true;
+  const user = await env.DB.prepare('SELECT id, email, is_admin, blocked_at FROM users WHERE id = ?').bind(userId).first();
+  if (!user) fail(404, 'Customer not found.');
+  if (user.is_admin) fail(400, 'Admins cannot be blocked.');
+  if (block === !!user.blocked_at) return json({ id: user.id, blocked: block, blocked_at: user.blocked_at || null });
+  const now = Date.now();
+  const note = String(body.note || '').trim().slice(0, 200);
+  const stmts = [env.DB.prepare('UPDATE users SET blocked_at = ? WHERE id = ?').bind(block ? now : null, userId)];
+  if (block) stmts.push(env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(userId));
+  stmts.push(
+    env.DB.prepare('INSERT INTO admin_actions (created_at, admin_id, action, target_user, detail) VALUES (?, ?, ?, ?, ?)')
+      .bind(now, admin.id, block ? 'block' : 'unblock', userId, `${block ? 'blocked' : 'unblocked'} ${user.email}${note ? ' (' + note + ')' : ''}`)
+  );
+  await env.DB.batch(stmts);
+  return json({ id: user.id, blocked: block, blocked_at: block ? now : null });
 }
 
 // Adds (or removes, with a negative number) credits for one customer. Every change is recorded,
@@ -1795,6 +1884,78 @@ async function adminPictures(request, env, url) {
   ).bind(before, userId, kind).all();
   const list = rows.results.map(({ output_key, ...r }) => ({ ...r, output_url: `/files/${output_key}`, preview_url: `/files/p/${output_key}` }));
   return json({ rows: list.slice(0, PAGE), more: list.length > PAGE });
+}
+
+// One search box for the whole admin page: customers (email, name, phone), payments (payment or Chargily
+// id) and pictures (id). Phone numbers match with or without the leading 0 or +213.
+async function adminSearch(request, env, url) {
+  await requireAdmin(request, env);
+  const q = (url.searchParams.get('q') || '').trim().toLowerCase().replace(/[%_\\]/g, '').slice(0, 80);
+  if (q.length < 2) return json({ users: [], payments: [], pictures: [] });
+  const like = `%${q}%`;
+  const digits = q.replace(/\D/g, '');
+  const national = digits.length >= 6 ? digits.replace(/^(?:00)?(?:213)?0?/, '') : '';
+  const phoneLike = national.length >= 6 ? `%${national}%` : like;
+  const idLike = q.length >= 4 ? like : null;   // ids are long: a short bit would match too much
+  const [users, payments, pictures] = await env.DB.batch([
+    env.DB.prepare(
+      `SELECT u.id, u.email, u.name, u.phone, u.credits, u.is_admin, u.blocked_at FROM users u
+        WHERE lower(u.email) LIKE ?1 OR lower(u.name) LIKE ?1 OR replace(replace(u.phone, ' ', ''), '-', '') LIKE ?2
+        ORDER BY u.created_at DESC LIMIT 5`).bind(like, phoneLike),
+    env.DB.prepare(
+      `SELECT p.id, p.user_id, p.pack, p.amount_dzd, p.credits, p.method, p.status, p.checkout_id, p.created_at, u.email
+         FROM payments p JOIN users u ON u.id = p.user_id
+        WHERE ?1 IS NOT NULL AND (lower(p.id) LIKE ?1 OR lower(COALESCE(p.checkout_id, '')) LIKE ?1)
+        ORDER BY p.created_at DESC LIMIT 5`).bind(idLike),
+    env.DB.prepare(
+      `SELECT g.id, g.user_id, g.style, g.kind, g.size, g.output_key, g.created_at, substr(g.prompt, 1, 240) AS prompt, u.email
+         FROM generations g JOIN users u ON u.id = g.user_id
+        WHERE ?1 IS NOT NULL AND g.status = 'done' AND lower(g.id) LIKE ?1
+        ORDER BY g.created_at DESC LIMIT 4`).bind(idLike),
+  ]);
+  return json({
+    users: users.results,
+    payments: payments.results,
+    pictures: pictures.results.map(({ output_key, ...r }) => ({ ...r, output_url: `/files/${output_key}`, preview_url: `/files/p/${output_key}` })),
+  });
+}
+
+// Payments of one month (Algeria time) as a spreadsheet file for the accountant. Opens in Excel and
+// Google Sheets; the first characters are a mark that makes Excel read Arabic names correctly.
+const csvCell = (v) => {
+  if (typeof v === 'number') return String(v);
+  let s = String(v == null ? '' : v);
+  if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;   // a name like =HYPERLINK(...) must not run as a formula
+  return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+};
+async function adminExportPayments(request, env, url) {
+  await requireAdmin(request, env);
+  const m = /^(\d{4})-(\d{2})$/.exec(url.searchParams.get('month') || '');
+  const y = m ? Number(m[1]) : 0, mo = m ? Number(m[2]) : 0;
+  if (!m || mo < 1 || mo > 12 || y < 2024 || y > 2100) fail(400, 'Choose a month.');
+  const from = Date.UTC(y, mo - 1, 1) - TZ_OFFSET_MS;
+  const to = Date.UTC(y, mo, 1) - TZ_OFFSET_MS;
+  const rows = await env.DB.prepare(
+    `SELECT p.created_at, p.id, p.checkout_id, p.status, p.pack, p.credits, p.amount_dzd, p.method, u.email, u.name, u.phone
+       FROM payments p JOIN users u ON u.id = p.user_id
+      WHERE p.created_at >= ? AND p.created_at < ? ORDER BY p.created_at ASC LIMIT 20000`
+  ).bind(from, to).all();
+  const label = { approved: 'paid', pending: 'pending', rejected: 'failed' };
+  const lines = [['Date', 'Customer email', 'Name', 'Phone', 'Pack', 'Credits', 'Amount DZD', 'Status', 'Method', 'Payment ID', 'Chargily ID']];
+  for (const p of rows.results) {
+    lines.push([
+      new Date(p.created_at + TZ_OFFSET_MS).toISOString().slice(0, 16).replace('T', ' '),
+      p.email, p.name, p.phone, p.pack, p.credits, p.amount_dzd, label[p.status] || p.status, p.method, p.id, p.checkout_id,
+    ]);
+  }
+  const body = '﻿' + lines.map((l) => l.map(csvCell).join(',')).join('\r\n') + '\r\n';
+  return new Response(body, {
+    headers: {
+      'Content-Type': 'text/csv; charset=utf-8',
+      'Content-Disposition': `attachment; filename="lamsa-payments-${m[1]}-${m[2]}.csv"`,
+      'Cache-Control': 'no-store',
+    },
+  });
 }
 
 async function adminErrors(request, env, url) {
@@ -2836,6 +2997,10 @@ const routes = [
     path: /^\/api\/admin\/users\/(\d+)\/credits$/,
     handler: (req, env, url, match) => adminGiveCredits(req, env, Number(match[1])),
   },
+  { method: 'POST', path: /^\/api\/admin\/users\/(\d+)\/block$/, handler: (req, env, url, match) => adminBlockUser(req, env, Number(match[1])) },
+  { method: 'GET', path: /^\/api\/admin\/search$/, handler: (req, env, url) => adminSearch(req, env, url) },
+  { method: 'GET', path: /^\/api\/admin\/payments-export$/, handler: (req, env, url) => adminExportPayments(req, env, url) },
+  { method: 'POST', path: /^\/api\/admin\/rate$/, handler: (req, env) => adminSetRate(req, env) },
   { method: 'GET', path: /^\/api\/admin\/payments-all$/, handler: (req, env, url) => adminPaymentsAll(req, env, url) },
   {
     method: 'POST',
