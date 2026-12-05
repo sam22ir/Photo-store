@@ -2133,35 +2133,95 @@ async function videoOptions(request, env) {
   return json({
     access, admin: !!user.is_admin, credits: user.credits, levels,
     seconds: user.is_admin ? { min: VIDEO_SECONDS.adminMin, max: VIDEO_SECONDS.adminMax } : { min: VIDEO_SECONDS.min, max: VIDEO_SECONDS.max },
-    aspects: Object.keys(VIDEO_ASPECTS), motions: Object.keys(VIDEO_MOTIONS),
+    aspects: Object.keys(VIDEO_ASPECTS), motions: Object.keys(VIDEO_MOTIONS), kinds: VIDEO_KINDS, max_refs: VIDEO_MAX_REFS,
     dzd_per_credit: { low: Math.min(...perCredit), high: Math.max(...perCredit) },
     daily: user.is_admin ? 30 : VIDEO_DAILY,
   });
 }
+
+// Four ways to start a video:
+//   product  one of the user's product pictures + a ready-made motion (JSON body; the original panel)
+//   text     a description only (wan-3.0 text-to-video)
+//   refs     a description + 1-4 reference pictures (wan-3.0 reference mode, the subject is kept)
+//   frames   a first frame (+ an optional last frame) and an optional description (wan-3.0 strict frame mode)
+// The last three come as a form: each picture is an upload (img0..img3) or one of the user's own pictures (img0_gen..).
+const VIDEO_KINDS = ['text', 'refs', 'frames'];
+const VIDEO_MAX_REFS = 4;
+const SIZE_ASPECT = { square: '1:1', tall: '2:3', wide: '3:2' };
 
 async function startVideo(request, env) {
   const user = await requireUser(request, env);
   const access = await videoAccess(env, user);
   if (!access) fail(404, 'Not found.');
   if (access === 'buy') fail(402, 'Videos are for customers who have bought a pack. Buy a pack to make videos.');
-  const body = await readJson(request);
+  const isForm = /multipart\/form-data|application\/x-www-form-urlencoded/.test(request.headers.get('Content-Type') || '');
+  let form = null, body;
+  if (isForm) {
+    form = await request.formData();
+    body = Object.fromEntries([...form.entries()].filter(([, v]) => typeof v === 'string'));
+    body.sound = body.sound !== '0' && body.sound !== 'false';
+  } else {
+    body = await readJson(request);
+  }
+  const kind = isForm ? String(body.kind || '') : 'product';
+  if (isForm && !VIDEO_KINDS.includes(kind)) fail(400, 'Please choose how to start the video.');
+
   const level = String(body.level || '');
   const l = VIDEO_LEVELS[level];
   if (!l || (l.adminOnly && !user.is_admin)) fail(400, 'Please choose a level.');
   const seconds = parseInt(body.seconds, 10);
   const range = user.is_admin ? [VIDEO_SECONDS.adminMin, VIDEO_SECONDS.adminMax] : [VIDEO_SECONDS.min, VIDEO_SECONDS.max];
   if (!(seconds >= range[0] && seconds <= range[1])) fail(400, `Choose a length from ${range[0]} to ${range[1]} seconds.`);
-  const aspect = String(body.aspect || '');
-  if (!VIDEO_ASPECTS[aspect]) fail(400, 'Please choose a shape.');
-  const motion = String(body.motion || '');
-  if (!VIDEO_MOTIONS[motion]) fail(400, 'Please choose a motion.');
   const sound = body.sound !== false;
+  const soundLine = sound ? 'Soft, modern background music, no voice.' : 'No sound.';
 
-  const gen = await env.DB.prepare(
-    "SELECT id, user_id, style, output_key FROM generations WHERE id = ? AND status = 'done'"
-  ).bind(String(body.generation_id || '')).first();
-  if (!gen || (gen.user_id !== user.id && !user.is_admin)) fail(404, 'Picture not found.');
-  if (gen.style === 'free' && !user.is_admin) fail(400, 'Videos are made from product pictures.');
+  // What the video starts from, checked before anything is charged.
+  let gen = null, motion, aspect, ratio, prompt;
+  const pictures = [];   // { key } of a stored picture, or { bytes, type } of an upload (stored after the charge)
+  if (kind === 'product') {
+    motion = String(body.motion || '');
+    if (!VIDEO_MOTIONS[motion]) fail(400, 'Please choose a motion.');
+    gen = await env.DB.prepare(
+      "SELECT id, user_id, style, size, output_key FROM generations WHERE id = ? AND status = 'done'"
+    ).bind(String(body.generation_id || '')).first();
+    if (!gen || (gen.user_id !== user.id && !user.is_admin)) fail(404, 'Picture not found.');
+    if (gen.style === 'free' && !user.is_admin) fail(400, 'Videos are made from product pictures.');
+    // The picture is the first frame, so the video takes the picture's shape.
+    aspect = SIZE_ASPECT[gen.size] || '1:1';
+    ratio = 'adaptive';
+    const extra = user.is_admin ? String(body.note || '').trim().slice(0, 500) : '';
+    prompt = [VIDEO_MOTIONS[motion], extra, VIDEO_KEEP, soundLine].filter(Boolean).join(' ');
+    pictures.push({ key: gen.output_key });
+  } else {
+    motion = kind;
+    const text = String(body.prompt || '').trim().slice(0, 1500);
+    if (kind !== 'frames' && text.length < 5) fail(400, 'Please describe the video you want.');
+    if (kind === 'frames') {
+      aspect = 'auto';
+      ratio = 'adaptive';
+    } else {
+      aspect = String(body.aspect || '');
+      if (!VIDEO_ASPECTS[aspect]) fail(400, 'Please choose a shape.');
+      ratio = aspect;
+    }
+    const slots = kind === 'refs' ? VIDEO_MAX_REFS : kind === 'frames' ? 2 : 0;
+    for (let i = 0; i < slots; i++) {
+      const file = form.get('img' + i);
+      const genId = String(form.get('img' + i + '_gen') || '');
+      if (file instanceof File && file.size > 0) {
+        if (!IMAGE_TYPES.includes(file.type)) fail(400, 'Use JPG, PNG or WebP pictures.');
+        if (file.size > MAX_BYTES) fail(413, 'Each picture must be 8 MB or smaller.');
+        pictures.push({ slot: i, bytes: new Uint8Array(await file.arrayBuffer()), type: file.type });
+      } else if (genId) {
+        const g = await env.DB.prepare("SELECT user_id, output_key FROM generations WHERE id = ? AND status = 'done'").bind(genId).first();
+        if (!g || (g.user_id !== user.id && !user.is_admin)) fail(404, 'Picture not found.');
+        pictures.push({ slot: i, key: g.output_key });
+      }
+    }
+    if (kind === 'refs' && !pictures.length) fail(400, 'Add at least one picture.');
+    if (kind === 'frames' && !pictures.some((p) => p.slot === 0)) fail(400, 'Add the first frame.');
+    prompt = [text, soundLine].filter(Boolean).join(' ');
+  }
 
   // The price shown on the phone is only a display: the server decides, and asks again if it changed.
   const quote = videoQuote(level, seconds);
@@ -2183,31 +2243,50 @@ async function startVideo(request, env) {
   if (credits) await charge(env, user.id, credits);
 
   const id = crypto.randomUUID();
-  const extra = user.is_admin ? String(body.note || '').trim().slice(0, 500) : '';
-  const prompt = [VIDEO_MOTIONS[motion], extra, VIDEO_KEEP, sound ? 'Soft, modern background music, no voice.' : 'No sound.']
-    .filter(Boolean).join(' ');
   await env.DB.prepare(
     `INSERT INTO videos (id, user_id, generation_id, model, level, resolution, aspect, seconds, sound, motion, prompt,
                          credits, quote, cost_usd, status, created_at, updated_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'starting', ?, ?)`
-  ).bind(id, user.id, gen.id, svc.model, level, l.resolution, aspect, seconds, sound ? 1 : 0, motion, prompt,
+  ).bind(id, user.id, gen ? gen.id : '', svc.model, level, l.resolution, aspect, seconds, sound ? 1 : 0, motion, prompt,
     credits, quote.credits, quote.cost, now, now).run();
 
-  // The picture goes as a private link that works for an hour (the job may wait in a queue first).
-  const [aw, ah] = VIDEO_ASPECTS[aspect];
-  const short = l.short;
-  const width = aw >= ah ? Math.round((short * aw) / ah / 2) * 2 : short;
-  const height = aw >= ah ? short : Math.round((short * ah) / aw / 2) * 2;
+  // Pictures go as private links that work for an hour (the job may wait in a queue first).
+  // Uploads are kept as inputs/vid-<video id>-<n> and removed with the video.
+  const links = [];
+  try {
+    for (const p of pictures) {
+      if (p.bytes) {
+        p.key = `inputs/vid-${id}-${p.slot + 1}`;
+        await env.BUCKET.put(p.key, p.bytes, { httpMetadata: { contentType: p.type } });
+      }
+      links.push({ slot: p.slot, url: await signedLink(env, p.key, 60) });
+    }
+  } catch (err) {
+    await failVideo(env, { id, user_id: user.id, credits }, 'Could not save the pictures: ' + (err && err.message), null);
+    fail(502, 'Your pictures could not be saved. Your credits were given back. Please try again.');
+  }
+
+  // new-api (codex-relay) reads: image = first frame, images[1] = last frame, media = reference pictures,
+  // ratio = shape (ignored by the model when a first frame decides it), resolution, duration, audio.
   const request_ = {
     model: svc.model,
     prompt,
-    image: await signedLink(env, gen.output_key, 60),
     duration: seconds,
-    width, height,
     resolution: l.resolution.toUpperCase(),
-    aspect_ratio: aspect,
-    metadata: { resolution: l.resolution.toUpperCase(), aspect_ratio: aspect, audio: sound, generate_audio: sound },
+    ratio,
+    audio: sound,
+    watermark: false,
   };
+  if (kind === 'product') request_.image = links[0].url;
+  if (kind === 'frames') {
+    const first = links.find((x) => x.slot === 0).url;
+    const last = (links.find((x) => x.slot === 1) || {}).url;
+    request_.image = first;
+    request_.first_frame_url = first;
+    if (last) { request_.images = [first, last]; request_.last_frame_url = last; }
+  }
+  if (kind === 'refs') request_.media = links.map((x) => ({ type: 'reference_image', url: x.url }));
+
   let res, text = '', data = null;
   try {
     res = await fetch(`${svc.base}/video/generations`, {
@@ -2223,19 +2302,19 @@ async function startVideo(request, env) {
   const taskId = data && pick(data, ['task_id', 'id', 'data.task_id', 'data.id', 'output.task_id']);
   if (!res || !res.ok || !taskId) {
     const reason = (data && pick(data, ['error.message', 'message', 'error', 'msg'])) || text.slice(0, 200) || 'no answer';
+    const shown = JSON.parse(JSON.stringify(request_, (k, v) => (typeof v === 'string' && v.includes('/pub/') ? '(private link)' : v)));
     await failVideo(env, { id, user_id: user.id, credits }, `Start failed (${res ? res.status : 'network'}): ${reason}`,
-      JSON.stringify({ request: { ...request_, image: '(private link)' }, answer: text.slice(0, 1500) }));
+      JSON.stringify({ request: shown, answer: text.slice(0, 1500) }));
     fail(502, 'The video service did not accept the video. Your credits were given back. Please try again later.');
   }
   await env.DB.prepare("UPDATE videos SET status = 'running', task_id = ?, raw = ?, updated_at = ? WHERE id = ?")
     .bind(String(taskId), text.slice(0, 1500), Date.now(), id).run();
   const row = await env.DB.prepare(
-    'SELECT v.*, g.output_key FROM videos v JOIN generations g ON g.id = v.generation_id WHERE v.id = ?'
+    'SELECT v.*, g.output_key FROM videos v LEFT JOIN generations g ON g.id = v.generation_id WHERE v.id = ?'
   ).bind(id).first();
   return json({ video: videoRow(row), credits: await getCredits(env, user.id) }, 201);
 }
 
-// Marks a job failed once, gives the credits back and logs it for the admin.
 async function failVideo(env, v, reason, raw) {
   const row = await env.DB.prepare(
     "UPDATE videos SET status = 'failed', error = ?, raw = COALESCE(?, raw), updated_at = ?, finished_at = ? WHERE id = ? AND status != 'failed' AND status != 'done' RETURNING id"
@@ -2333,7 +2412,7 @@ async function listVideos(request, env) {
   if (!(await videoAccess(env, user))) fail(404, 'Not found.');
   await checkRunningVideos(env, user.id, 3);
   const rows = await env.DB.prepare(
-    `SELECT v.*, g.output_key FROM videos v JOIN generations g ON g.id = v.generation_id
+    `SELECT v.*, g.output_key FROM videos v LEFT JOIN generations g ON g.id = v.generation_id
       WHERE v.user_id = ? ORDER BY v.created_at DESC LIMIT 30`
   ).bind(user.id).all();
   return json({ videos: rows.results.map(videoRow), credits: await getCredits(env, user.id) });
@@ -2372,6 +2451,7 @@ async function deleteVideo(request, env, id) {
   if (!v || (v.user_id !== user.id && !user.is_admin)) fail(404, 'Not found.');
   if (!['done', 'failed'].includes(v.status)) fail(409, 'This video is still being made.');
   if (v.video_key) await env.BUCKET.delete(v.video_key);
+  await env.BUCKET.delete(videoInputKeys(id));
   await env.DB.prepare('DELETE FROM videos WHERE id = ?').bind(id).run();
   return json({ ok: true });
 }
@@ -2465,6 +2545,9 @@ async function adminCheckVideo(request, env, id) {
 }
 
 // Old videos are removed with their files, like pictures.
+// Pictures uploaded for a video (missing ones are simply skipped by R2).
+const videoInputKeys = (id) => Array.from({ length: VIDEO_MAX_REFS }, (_, i) => `inputs/vid-${id}-${i + 1}`);
+
 async function cleanupVideos(env) {
   try {
     await ensureVideoTables(env);
@@ -2472,6 +2555,7 @@ async function cleanupVideos(env) {
       .bind(Date.now() - VIDEO_KEEP_DAYS * 24 * 3600 * 1000).all();
     for (const v of old.results) {
       if (v.video_key) await env.BUCKET.delete(v.video_key);
+      await env.BUCKET.delete(videoInputKeys(v.id));
       await env.DB.prepare('DELETE FROM videos WHERE id = ?').bind(v.id).run();
     }
   } catch (err) {

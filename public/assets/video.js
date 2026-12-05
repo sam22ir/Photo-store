@@ -21,6 +21,20 @@
       failed: 'This video could not be made. Your credits were given back.', download: 'Download', del: 'Delete',
       del_q: 'Delete this video for good?', started: 'Your video is being made. It will appear in "My videos".',
       paid_only: 'Videos are for customers who have bought a pack.', play: 'Play while you wait', secs: '{n} s',
+      entry_title: 'Make a video', entry_sub: 'From a description, your pictures, or a first and last frame.',
+      start: 'Start from', k_text: 'Description', k_refs: 'Your pictures', k_frames: 'First & last frame',
+      k_text_hint: 'Describe the scene: the video is made from your words.',
+      k_refs_hint: 'Add 1 to 4 pictures (a product, a person, a place). The video keeps what is in them; say what happens below.',
+      k_frames_hint: 'The video starts exactly on the first picture and ends on the last one (the last one is optional).',
+      prompt: 'Describe the video', prompt_opt: 'Describe the video (optional)',
+      ph_text: 'Example: a glass of fresh orange juice on a sunny kitchen table, slow camera move, morning light',
+      ph_refs: 'Example: the perfume from picture 1 on wet black stones, slow rain, soft gold light',
+      ph_frames: 'Example: the camera slowly moves from the first scene to the second',
+      upload: 'Upload', from_mine: 'My pictures', first: 'First frame', last: 'Last frame (optional)', remove: 'Remove',
+      pic_n: 'Picture {n}', pick_title: 'Choose one of your pictures', pick_empty: 'No pictures yet.', back: 'Back',
+      shape_auto: 'The video keeps the shape of the picture.', auto: 'auto',
+      need_prompt: 'Please describe the video in a few words.', need_pic: 'Add at least one picture.', need_first: 'Add the first frame.',
+      reading: 'Preparing the picture…',
     },
     fr: {
       btn: 'Vidéo', title: 'Créer une vidéo', motion: 'Mouvement', level: 'Qualité', length: 'Durée', shape: 'Format',
@@ -38,6 +52,20 @@
       failed: 'Cette vidéo n\'a pas pu être créée. Vos crédits ont été rendus.', download: 'Télécharger', del: 'Supprimer',
       del_q: 'Supprimer définitivement cette vidéo ?', started: 'Votre vidéo est en cours. Elle apparaîtra dans « Mes vidéos ».',
       paid_only: 'Les vidéos sont réservées aux clients ayant acheté un pack.', play: 'Jouez en attendant', secs: '{n} s',
+      entry_title: 'Créer une vidéo', entry_sub: 'À partir d\'une description, de vos images, ou d\'une première et dernière image.',
+      start: 'Partir de', k_text: 'Description', k_refs: 'Vos images', k_frames: 'Première & dernière image',
+      k_text_hint: 'Décrivez la scène : la vidéo est créée à partir de vos mots.',
+      k_refs_hint: 'Ajoutez 1 à 4 images (un produit, une personne, un lieu). La vidéo garde ce qu\'elles montrent ; dites ce qui se passe ci-dessous.',
+      k_frames_hint: 'La vidéo commence exactement sur la première image et finit sur la dernière (la dernière est facultative).',
+      prompt: 'Décrivez la vidéo', prompt_opt: 'Décrivez la vidéo (facultatif)',
+      ph_text: 'Exemple : un verre de jus d\'orange frais sur une table de cuisine ensoleillée, mouvement de caméra lent',
+      ph_refs: 'Exemple : le parfum de l\'image 1 sur des pierres noires mouillées, pluie fine, lumière dorée',
+      ph_frames: 'Exemple : la caméra passe lentement de la première scène à la seconde',
+      upload: 'Importer', from_mine: 'Mes images', first: 'Première image', last: 'Dernière image (facultatif)', remove: 'Retirer',
+      pic_n: 'Image {n}', pick_title: 'Choisissez une de vos images', pick_empty: 'Pas encore d\'images.', back: 'Retour',
+      shape_auto: 'La vidéo garde le format de l\'image.', auto: 'auto',
+      need_prompt: 'Décrivez la vidéo en quelques mots.', need_pic: 'Ajoutez au moins une image.', need_first: 'Ajoutez la première image.',
+      reading: 'Préparation de l\'image…',
     },
     ar: {
       btn: 'فيديو', title: 'إنشاء فيديو', motion: 'الحركة', level: 'الجودة', length: 'المدة', shape: 'الشكل',
@@ -55,6 +83,20 @@
       failed: 'تعذّر إنشاء هذا الفيديو. أُعيد إليك رصيدك.', download: 'تحميل', del: 'حذف',
       del_q: 'حذف هذا الفيديو نهائيًا؟', started: 'جارٍ إنشاء الفيديو. سيظهر في «فيديوهاتي».',
       paid_only: 'الفيديوهات متاحة للزبائن الذين اشتروا باقة.', play: 'العب أثناء الانتظار', secs: '{n} ث',
+      entry_title: 'إنشاء فيديو', entry_sub: 'من وصف، أو من صورك، أو من صورة أولى وأخيرة.',
+      start: 'ابدأ من', k_text: 'وصف', k_refs: 'صورك', k_frames: 'صورة أولى وأخيرة',
+      k_text_hint: 'صف المشهد: يُصنع الفيديو من كلماتك.',
+      k_refs_hint: 'أضف من 1 إلى 4 صور (منتج، شخص، مكان). يحافظ الفيديو على ما فيها؛ اكتب ما يحدث في الأسفل.',
+      k_frames_hint: 'يبدأ الفيديو بالصورة الأولى تمامًا وينتهي بالأخيرة (الأخيرة اختيارية).',
+      prompt: 'صف الفيديو', prompt_opt: 'صف الفيديو (اختياري)',
+      ph_text: 'مثال: كأس عصير برتقال طازج على طاولة مطبخ مشمسة، حركة كاميرا بطيئة، ضوء الصباح',
+      ph_refs: 'مثال: العطر من الصورة 1 على حجارة سوداء مبللة، مطر خفيف، ضوء ذهبي ناعم',
+      ph_frames: 'مثال: تنتقل الكاميرا ببطء من المشهد الأول إلى الثاني',
+      upload: 'رفع صورة', from_mine: 'من صوري', first: 'الصورة الأولى', last: 'الصورة الأخيرة (اختياري)', remove: 'إزالة',
+      pic_n: 'صورة {n}', pick_title: 'اختر إحدى صورك', pick_empty: 'لا توجد صور بعد.', back: 'رجوع',
+      shape_auto: 'يحافظ الفيديو على شكل الصورة.', auto: 'تلقائي',
+      need_prompt: 'صف الفيديو ببضع كلمات.', need_pic: 'أضف صورة واحدة على الأقل.', need_first: 'أضف الصورة الأولى.',
+      reading: 'جارٍ تجهيز الصورة…',
     },
   };
   const lang = () => { const l = (document.documentElement.lang || 'en').slice(0, 2); return TEXT[l] ? l : 'en'; };
@@ -86,7 +128,9 @@
   let pollTimer = null;
   let sheet = null;
   let choice = null;
-  let current = null;       // picture being animated
+  let current = null;       // picture being animated (product panel), or null in the creator
+  let creator = null;       // { kind, prompt, slots: [{ file, gen, url }] } while the creator is open
+  let myPictures = null;    // the user's pictures, for "My pictures" in the creator
 
   function load(key, fallback) { try { return JSON.parse(localStorage.getItem('lamsa_video_' + key)) || fallback; } catch (e) { return fallback; } }
   function save(key, v) { try { localStorage.setItem('lamsa_video_' + key, JSON.stringify(v)); } catch (e) { /* private mode */ } }
@@ -138,10 +182,13 @@
       return;
     }
     if (message) body.append(el('div', { class: 'alert vd-alert', role: 'alert', text: message }));
-    if (current && current.preview_url) body.append(el('img', { class: 'vd-thumb', src: current.preview_url, alt: '' }));
-
-    body.append(el('h3', { class: 'vd-h', text: T('motion') }),
-      chips(T('motion'), opts.motions.map((m) => [m, T('m_' + m), ICON[m]]), choice.motion, (v) => { choice.motion = v; remember(); }));
+    if (creator) {
+      renderCreatorTop(body);
+    } else {
+      if (current && current.preview_url) body.append(el('img', { class: 'vd-thumb', src: current.preview_url, alt: '' }));
+      body.append(el('h3', { class: 'vd-h', text: T('motion') }),
+        chips(T('motion'), opts.motions.map((m) => [m, T('m_' + m), ICON[m]]), choice.motion, (v) => { choice.motion = v; remember(); }));
+    }
     body.append(el('h3', { class: 'vd-h', text: T('level') }),
       chips(T('level'), opts.levels.map((l) => [l.id, T('l_' + l.id)]), choice.level, (v) => { choice.level = v; remember(); refreshPrice(); }));
 
@@ -159,15 +206,20 @@
     body.append(el('div', { class: 'vd-h vd-h-row' }, el('span', { text: T('length') }), val), slider,
       el('div', { class: 'vd-range-ends', 'aria-hidden': 'true' }, el('span', { text: T('secs', { n: opts.seconds.min }) }), el('span', { text: T('secs', { n: opts.seconds.max }) })));
 
-    body.append(el('h3', { class: 'vd-h', text: T('shape') }),
-      chips(T('shape'), opts.aspects.map((a) => [a, `${a} · ${T(ASPECT_LABEL[a] || a)}`]), choice.aspect, (v) => { choice.aspect = v; remember(); }));
+    // A first frame decides the shape of the video; only description and reference videos choose one.
+    body.append(el('h3', { class: 'vd-h', text: T('shape') }));
+    if (creator && creator.kind !== 'frames') {
+      body.append(chips(T('shape'), opts.aspects.map((a) => [a, `${a} · ${T(ASPECT_LABEL[a] || a)}`]), choice.aspect, (v) => { choice.aspect = v; remember(); }));
+    } else {
+      body.append(el('p', { class: 'hint vd-shape-auto', text: T('shape_auto') }));
+    }
 
     const sw = el('input', { type: 'checkbox', class: 'vd-switch', id: 'vdSound' });
     sw.checked = choice.sound;
     sw.addEventListener('change', () => { choice.sound = sw.checked; remember(); });
     body.append(el('label', { class: 'vd-sound', for: 'vdSound' }, sw, el('span', { text: T('sound') })));
 
-    if (opts.admin) {
+    if (opts.admin && !creator) {
       const note = el('textarea', { class: 'input vd-note', rows: 2, maxlength: 500, placeholder: T('note') });
       note.value = choice.note || '';
       note.addEventListener('input', () => { choice.note = note.value; });
@@ -180,7 +232,14 @@
     function refreshPrice() {
       const { box, ok } = priceBox();
       priceSlot.innerHTML = ''; priceSlot.append(box);
-      if (ok) { go.textContent = T('make'); go.onclick = renderConfirm; }
+      if (ok) {
+        go.textContent = T('make');
+        go.onclick = () => {
+          const problem = creatorProblem();
+          if (problem) { renderForm(problem); sheet.querySelector('.vd-body').scrollTop = 0; return; }
+          renderConfirm();
+        };
+      }
       else { go.textContent = T('buy'); go.onclick = () => { location.href = 'buy.html'; }; }
     }
     refreshPrice();
@@ -197,7 +256,7 @@
     const yes = el('button', { type: 'button', class: 'btn btn-primary', text: T('confirm_yes') });
     body.append(
       el('h3', { class: 'vd-confirm-title', text: T('confirm_title') }),
-      el('p', { class: 'vd-summary', text: `${lvl} · ${T('secs', { n: choice.seconds })} · ${choice.aspect} · ${T('m_' + choice.motion)}` }),
+      el('p', { class: 'vd-summary', text: summaryLine(lvl) }),
       el('p', { class: 'vd-confirm-price' }, el('strong', { text: T('price', { c }) }),
         opts.admin ? null : document.createTextNode(' ' + T('approx', { a: round10(c * opts.dzd_per_credit.low), b: round10(c * opts.dzd_per_credit.high) }))),
       opts.admin ? el('p', { class: 'hint', text: T('admin_free', { usd: (USD[choice.level] * choice.seconds).toFixed(2) }) })
@@ -211,10 +270,13 @@
       yes.disabled = true;
       yes.textContent = '…';
       try {
-        const r = await api('/api/videos', {
-          method: 'POST',
-          body: { generation_id: current.id, level: choice.level, seconds: choice.seconds, aspect: choice.aspect, motion: choice.motion, sound: choice.sound, credits: c, note: choice.note || '' },
-        });
+        const r = creator
+          ? await api('/api/videos', { method: 'POST', form: creatorForm(c) })
+          : await api('/api/videos', {
+            method: 'POST',
+            body: { generation_id: current.id, level: choice.level, seconds: choice.seconds, motion: choice.motion, sound: choice.sound, credits: c, note: choice.note || '' },
+          });
+        creator = null;
         hooks.setCredits(r.credits);
         videos.unshift(r.video);
         close();
@@ -239,8 +301,9 @@
   }
   function close() { if (sheet && sheet.open) sheet.close(); }
 
-  async function open(g) {
-    current = g;
+  async function open(g, preset) {
+    current = preset ? null : g;
+    creator = preset || null;
     if (!opts) {
       try { opts = await api('/api/videos/options'); } catch (err) { alert(err.message); return; }
     }
@@ -260,6 +323,146 @@
     document.body.classList.add('vd-open');
   }
 
+
+  // ---------- Creator: description / your pictures / first & last frame ----------
+  const KINDS = [['text', '✍'], ['refs', '🖼'], ['frames', '⏭']];
+  const slotCount = () => (creator.kind === 'refs' ? (opts.max_refs || 4) : creator.kind === 'frames' ? 2 : 0);
+
+  function renderCreatorTop(body) {
+    body.append(el('h3', { class: 'vd-h', text: T('start') }),
+      chips(T('start'), KINDS.map(([k, icon]) => [k, T('k_' + k), icon]), creator.kind, (v) => {
+        creator.kind = v;
+        renderForm();
+      }),
+      el('p', { class: 'hint vd-kind-hint', text: T('k_' + creator.kind + '_hint') }));
+
+    if (creator.kind !== 'text') {
+      const grid = el('div', { class: 'vd-slots vd-slots-' + creator.kind });
+      const n = slotCount();
+      // Reference pictures fill in order: show the filled ones plus one empty slot.
+      const shown = creator.kind === 'refs' ? Math.min(n, creator.slots.filter(Boolean).length + 1) : n;
+      for (let i = 0; i < shown; i++) grid.append(slotView(i));
+      body.append(grid);
+    }
+
+    const label = creator.kind === 'frames' ? T('prompt_opt') : T('prompt');
+    const ta = el('textarea', { class: 'input vd-prompt', id: 'vdPrompt', rows: 3, maxlength: 1500, placeholder: T('ph_' + creator.kind) });
+    ta.value = creator.prompt || '';
+    ta.addEventListener('input', () => { creator.prompt = ta.value; });
+    body.append(el('label', { class: 'vd-h', for: 'vdPrompt', text: label }), ta);
+  }
+
+  function slotView(i) {
+    const item = creator.slots[i];
+    const title = creator.kind === 'frames' ? T(i === 0 ? 'first' : 'last') : T('pic_n', { n: i + 1 });
+    const box = el('div', { class: 'vd-slot' + (item ? ' vd-slot-full' : '') });
+    box.append(el('span', { class: 'vd-slot-title', text: title }));
+    if (item) {
+      box.append(el('img', { class: 'vd-slot-img', src: item.url, alt: title }),
+        el('button', { type: 'button', class: 'vd-slot-x', 'aria-label': T('remove') + ' · ' + title, text: '×', onclick: () => {
+          if (item.file && item.url) URL.revokeObjectURL(item.url);
+          if (creator.kind === 'refs') creator.slots.splice(i, 1); else creator.slots[i] = null;
+          renderForm();
+        } }));
+    } else {
+      const input = el('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp', hidden: true });
+      input.addEventListener('change', async () => {
+        const f = input.files && input.files[0];
+        if (!f) return;
+        box.classList.add('vd-slot-busy');
+        try {
+          const file = await shrink(f);
+          creator.slots[i] = { file, url: URL.createObjectURL(file) };
+          renderForm();
+        } catch (err) { renderForm(err.message); }
+      });
+      box.append(input,
+        el('button', { type: 'button', class: 'btn btn-ghost btn-sm', text: '⬆ ' + T('upload'), onclick: () => input.click() }),
+        el('button', { type: 'button', class: 'btn btn-ghost btn-sm', text: '🖼 ' + T('from_mine'), onclick: () => renderPicker(i) }));
+    }
+    return box;
+  }
+
+  // Big phone photos are made smaller before upload (the server takes up to 8 MB).
+  async function shrink(file) {
+    if (!/^image\/(jpeg|png|webp)$/.test(file.type) && !/^image\//.test(file.type)) throw new Error(T('need_pic'));
+    if (file.size <= 3 * 1024 * 1024 && /^image\/(jpeg|png|webp)$/.test(file.type)) return file;
+    const img = await new Promise((resolve, reject) => {
+      const im = new Image();
+      im.onload = () => resolve(im);
+      im.onerror = () => reject(new Error(T('need_pic')));
+      im.src = URL.createObjectURL(file);
+    });
+    const scale = Math.min(1, 2048 / Math.max(img.naturalWidth, img.naturalHeight));
+    const c = document.createElement('canvas');
+    c.width = Math.round(img.naturalWidth * scale);
+    c.height = Math.round(img.naturalHeight * scale);
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    URL.revokeObjectURL(img.src);
+    const blob = await new Promise((resolve) => c.toBlob(resolve, 'image/jpeg', 0.9));
+    return new File([blob], 'picture.jpg', { type: 'image/jpeg' });
+  }
+
+  async function renderPicker(i) {
+    const body = sheet.querySelector('.vd-body');
+    body.innerHTML = '';
+    body.append(el('div', { class: 'vd-pick-head' },
+      el('button', { type: 'button', class: 'btn btn-ghost btn-sm', text: '‹ ' + T('back'), onclick: () => renderForm() }),
+      el('h3', { class: 'vd-h', text: T('pick_title') })));
+    const grid = el('div', { class: 'vd-pick-grid' }, el('span', { class: 'vd-spin', 'aria-hidden': 'true' }));
+    body.append(grid);
+    body.scrollTop = 0;
+    try {
+      if (!myPictures) myPictures = await api('/api/generations');
+    } catch (err) { renderForm(err.message); return; }
+    grid.innerHTML = '';
+    if (!myPictures.length) grid.append(el('p', { class: 'hint', text: T('pick_empty') }));
+    myPictures.forEach((g) => {
+      grid.append(el('button', { type: 'button', class: 'vd-pick', onclick: () => {
+        creator.slots[i] = { gen: g.id, url: g.preview_url };
+        renderForm();
+      } }, el('img', { src: g.preview_url, alt: '', loading: 'lazy' })));
+    });
+  }
+
+  // What is missing before the creator can go on (shown above the form), or ''.
+  function creatorProblem() {
+    if (!creator) return '';
+    const text = (creator.prompt || '').trim();
+    if (creator.kind !== 'frames' && text.length < 5) return T('need_prompt');
+    if (creator.kind === 'refs' && !creator.slots.some(Boolean)) return T('need_pic');
+    if (creator.kind === 'frames' && !creator.slots[0]) return T('need_first');
+    return '';
+  }
+
+  function creatorForm(credits) {
+    const f = new FormData();
+    f.append('kind', creator.kind);
+    f.append('prompt', (creator.prompt || '').trim());
+    f.append('level', choice.level);
+    f.append('seconds', String(choice.seconds));
+    f.append('aspect', choice.aspect);
+    f.append('sound', choice.sound ? '1' : '0');
+    f.append('credits', String(credits));
+    creator.slots.slice(0, slotCount()).forEach((item, i) => {
+      if (!item) return;
+      if (item.file) f.append('img' + i, item.file, item.file.name || 'picture.jpg');
+      else if (item.gen) f.append('img' + i + '_gen', item.gen);
+    });
+    return f;
+  }
+
+  function summaryLine(lvl) {
+    const shape = creator && creator.kind !== 'frames' ? choice.aspect : (creator ? T('auto') : '');
+    const how = creator ? T('k_' + creator.kind) : T('m_' + choice.motion);
+    return [how, lvl, T('secs', { n: choice.seconds }), shape].filter(Boolean).join(' · ');
+  }
+
+  function openCreator(kind, slots) {
+    myPictures = null;  // fresh list each time (new pictures may have been made)
+    return open(null, { kind: kind || 'text', prompt: '', slots: slots || [] });
+  }
+
   // ---------- My videos ----------
   function fmtTime(ms) {
     const s = Math.max(0, Math.round(ms / 1000));
@@ -277,10 +480,10 @@
     const grid = el('div', { class: 'vd-grid' });
     videos.forEach((v) => {
       const card = el('article', { class: 'vd-card vd-' + v.status, 'data-id': v.id });
-      const meta = `${T('l_' + v.level)} · ${T('secs', { n: v.seconds })} · ${v.aspect}`;
+      const meta = `${T('l_' + v.level)} · ${T('secs', { n: v.seconds })} · ${v.aspect === 'auto' ? T('auto') : v.aspect}`;
       if (v.status === 'done') {
         const vid = el('video', { class: 'vd-video', controls: true, playsinline: true, preload: 'metadata', src: v.video_url, poster: v.preview_url || undefined });
-        vid.style.aspectRatio = v.aspect.replace(':', '/');
+        if (v.aspect !== 'auto') vid.style.aspectRatio = v.aspect.replace(':', '/');
         card.append(vid, el('div', { class: 'vd-meta' }, el('span', { class: 'hint', text: meta }),
           el('div', { class: 'vd-actions' },
             el('a', { class: 'btn btn-primary btn-sm', href: v.video_url + '?download=1', download: '', text: T('download') }),
@@ -334,21 +537,40 @@
     document.querySelectorAll('.vd-timer').forEach((t) => { t.textContent = fmtTime(Date.now() - Number(t.dataset.start)); });
   }, 1000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden && videos.some((v) => v.status === 'running')) refresh(); });
-  document.addEventListener('i18n:change', () => { renderList(); if (sheet) { sheet.remove(); sheet = null; } });
+  document.addEventListener('i18n:change', () => { renderList(); renderEntry(); if (sheet) { sheet.remove(); sheet = null; } });
+
+
+  // The "Make a video" card at the top of the Create tab.
+  function renderEntry() {
+    const slot = hooks.entry;
+    if (!slot) return;
+    slot.innerHTML = '';
+    slot.hidden = false;
+    slot.append(el('button', { type: 'button', class: 'vd-entry', onclick: () => openCreator('text') },
+      el('span', { class: 'vd-entry-ico', 'aria-hidden': 'true', text: '🎬' }),
+      el('span', { class: 'vd-entry-text' }, el('strong', { text: T('entry_title') }), el('span', { class: 'hint', text: T('entry_sub') })),
+      el('span', { class: 'vd-entry-go', 'aria-hidden': 'true', text: '›' })));
+  }
 
   window.LamsaVideo = {
     // Called by the studio once it knows the account may see videos.
     async init(a, h) {
       access = a; hooks = h || {};
+      renderEntry();
       await refresh();
     },
+    openCreator,
     enabled: () => !!access,
     // The 🎬 button for a picture card (product pictures only), or null.
     cardButton(g) {
-      if (!access || g.style === 'free') return null;
+      if (!access) return null;
+      // Product pictures get the ready-made motions; other pictures start the creator with it as the first frame.
+      const go = g.style === 'free'
+        ? () => openCreator('frames', [{ gen: g.id, url: g.preview_url }])
+        : () => open(g);
       return el('button', {
         type: 'button', class: 'btn btn-ghost btn-sm vd-card-btn', title: T('title'), 'aria-label': T('title'),
-        onclick: () => open(g),
+        onclick: go,
       }, el('span', { 'aria-hidden': 'true', text: '🎬' }), el('span', { text: ' ' + T('btn') }));
     },
   };

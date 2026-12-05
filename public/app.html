@@ -72,6 +72,7 @@
   </div>
 
   <section class="card" id="createPanel" role="tabpanel" aria-labelledby="tabCreate">
+    <div id="videoEntry" hidden></div>
     <div id="upSection">
     <h2 class="section-title step-h"><span id="upTitle" data-i18n="upload_title3">1. Your product photo</span><span class="badge badge-muted" data-i18n="opt_tag">Optional</span></h2>
     <div class="upload-box" id="drop">
@@ -332,6 +333,7 @@
       $('upSection').after($('promptSection'));
       $('promptSection').insertBefore(ideas, document.querySelector('#promptSection .prompt-main'));
     }
+    panel.insertBefore($('videoEntry'), panel.firstElementChild);  // the 🎬 video card stays on top
     document.body.classList.toggle('studio-personal', free);
     MODE_TEXT.forEach(([id, pk, fk, attr]) => {
       const el = $(id);
@@ -1532,6 +1534,7 @@
     if (user.video && window.LamsaVideo) {
       LamsaVideo.init(user.video, {
         list: $('videos'),
+        entry: $('videoEntry'),
         getCredits: () => credits,
         setCredits: (c) => { if (typeof c === 'number') { credits = c; renderCredits(); } },
       });
