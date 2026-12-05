@@ -132,3 +132,18 @@ CREATE TABLE IF NOT EXISTS visits (
   UNIQUE (day, vid, page, event)
 );
 CREATE INDEX IF NOT EXISTS idx_visits_day ON visits(day);
+
+-- Videos (made from a product picture; the Worker also creates these tables on first use).
+CREATE TABLE IF NOT EXISTS videos (
+  id TEXT PRIMARY KEY, user_id INTEGER NOT NULL, generation_id TEXT NOT NULL,
+  model TEXT NOT NULL, level TEXT NOT NULL, resolution TEXT NOT NULL, aspect TEXT NOT NULL,
+  seconds INTEGER NOT NULL, sound INTEGER NOT NULL DEFAULT 1, motion TEXT NOT NULL, prompt TEXT NOT NULL,
+  credits INTEGER NOT NULL DEFAULT 0, quote INTEGER NOT NULL DEFAULT 0, cost_usd REAL NOT NULL DEFAULT 0,
+  status TEXT NOT NULL, task_id TEXT, video_key TEXT, error TEXT, raw TEXT,
+  created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, finished_at INTEGER
+);
+CREATE INDEX IF NOT EXISTS videos_user ON videos (user_id, created_at);
+CREATE INDEX IF NOT EXISTS videos_status ON videos (status, updated_at);
+
+-- Small settings changed from the admin page (for example who can see videos).
+CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at INTEGER NOT NULL);

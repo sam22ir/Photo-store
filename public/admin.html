@@ -45,6 +45,7 @@
       <button type="button" class="admin-tab" role="tab" data-tab="users" aria-selected="false"><svg class="tab-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path d="M1 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1"/><path d="M16 4a4 4 0 0 1 0 8M23 21v-1a6 6 0 0 0-4-5.6"/></svg><span class="tab-label">Users</span></button>
       <button type="button" class="admin-tab" role="tab" data-tab="payments" aria-selected="false"><svg class="tab-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M6 15h4"/></svg><span class="tab-label">Payments</span> <span class="tab-count tab-warn" id="payCount" hidden></span></button>
       <button type="button" class="admin-tab" role="tab" data-tab="pictures" aria-selected="false"><svg class="tab-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-5-5L5 21"/></svg><span class="tab-label">Pictures</span></button>
+      <button type="button" class="admin-tab" role="tab" data-tab="videos" aria-selected="false"><svg class="tab-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="14" height="14" rx="2"/><path d="m16 10 6-3v10l-6-3"/></svg><span class="tab-label">Videos</span> <span class="tab-count" id="vidCount" hidden></span></button>
       <button type="button" class="admin-tab" role="tab" data-tab="errors" aria-selected="false"><svg class="tab-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></svg><span class="tab-label">Errors</span> <span class="tab-count tab-warn" id="errCount" hidden></span></button>
     </nav>
     <div id="msg" class="alert" role="alert" hidden></div>
@@ -165,6 +166,28 @@
       </div>
       <div id="pictures" class="admin-pics"></div>
       <button type="button" class="btn btn-ghost btn-block more-btn" id="picturesMore" hidden>Load more</button>
+    </section>
+
+    <!-- ---------- Videos (hidden from customers until switched on) ---------- -->
+    <section data-panel="videos" hidden>
+      <div class="card admin-card">
+        <h2 class="admin-h2">Who can make videos</h2>
+        <div class="a-chips vd-mode" id="vidMode" role="radiogroup" aria-label="Who can make videos">
+          <button type="button" role="radio" class="a-chip" data-v="off" aria-checked="true">Off · admins only</button>
+          <button type="button" role="radio" class="a-chip" data-v="beta" aria-checked="false">Beta · chosen accounts</button>
+          <button type="button" role="radio" class="a-chip" data-v="on" aria-checked="false">On · every paying customer</button>
+        </div>
+        <label class="hint" for="vidBeta" id="vidBetaLabel">Beta accounts (emails, one per line)</label>
+        <textarea id="vidBeta" class="input vid-beta" rows="3" placeholder="customer@example.com"></textarea>
+        <div class="vid-save-row">
+          <button type="button" class="btn btn-primary btn-sm" id="vidSave">Save</button>
+          <span class="hint" id="vidSaveOut" aria-live="polite"></span>
+        </div>
+        <p class="hint">Customers who never bought a pack can't make videos, even when it is On (free sign-up credits don't pay for videos). You make videos for free from the 🎬 button on your pictures; the video service still bills your key.</p>
+      </div>
+      <div class="card admin-card" id="vidMoney"></div>
+      <h2 class="admin-h2 admin-sub">Latest videos</h2>
+      <div id="vidJobs" class="admin-list"></div>
     </section>
 
     <!-- ---------- Errors ---------- -->
@@ -652,6 +675,79 @@
   });
   $('actions').addEventListener('click', (e) => { const u = e.target.closest('[data-user]'); if (u) openUser(u.dataset.user); });
 
+
+  // ---------- Videos ----------
+  let vidMode = 'off';
+  const STATUS_LABEL = { starting: 'starting', running: 'being made', saving: 'saving', done: 'done', failed: 'failed' };
+  async function loadVideos() {
+    const r = await api('/api/admin/videos');
+    vidMode = r.mode;
+    setChip($('vidMode'), r.mode);
+    $('vidBeta').value = r.beta.map((b) => b.email).join('\n');
+    $('vidBeta').hidden = $('vidBetaLabel').hidden = r.mode !== 'beta';
+    const running = r.jobs.filter((j) => ['starting', 'running', 'saving'].includes(j.status)).length;
+    $('vidCount').hidden = !running; $('vidCount').textContent = running;
+    const b = r.balance;
+    const rows = r.stats.map((s) => {
+      const rate = s.total ? Math.round((s.done / s.total) * 100) : 0;
+      const mins = s.avg_ms ? (s.avg_ms / 60000).toFixed(1) + ' min' : '–';
+      return `<tr><td>${esc(s.model)} · ${esc(s.level)}</td><td>${num(s.total)}</td><td>${rate}%</td><td>${mins}</td><td>$${Number(s.cost || 0).toFixed(2)}</td><td>${num(s.credits || 0)}</td></tr>`;
+    }).join('');
+    $('vidMoney').innerHTML = `
+      <h2 class="admin-h2">Video service</h2>
+      <dl class="kv">
+        <div><dt>Key balance left</dt><dd>${b ? '$' + esc(b.left.toFixed(2)) : '<span class="hint">unknown</span>'}</dd></div>
+        <div><dt>Being made now</dt><dd>${num(running)}</dd></div>
+      </dl>
+      ${b && b.left < 3 ? '<p class="alert">The video key is almost empty: top it up at codex-relay, or every video will fail (customers get their credits back).</p>' : ''}
+      ${rows ? `<div class="table-wrap"><table class="table vid-table"><thead><tr><th>Model · level</th><th>Videos</th><th>Worked</th><th>Avg time</th><th>Cost</th><th>Credits</th></tr></thead><tbody>${rows}</tbody></table></div>`
+        : '<p class="hint">No videos yet. Make one from the 🎬 button under any product picture in your studio.</p>'}`;
+    $('vidJobs').innerHTML = r.jobs.length ? r.jobs.map((j) => {
+      const busyJob = ['starting', 'running', 'saving'].includes(j.status);
+      return `
+      <article class="card admin-row vid-job">
+        ${j.video_url ? `<video class="vid-player" src="${esc(j.video_url)}" controls playsinline preload="metadata" ${j.preview_url ? `poster="${esc(j.preview_url)}"` : ''}></video>`
+          : (j.preview_url ? `<img class="vid-thumb" src="${esc(j.preview_url)}" alt="" loading="lazy">` : '')}
+        <div class="admin-row-main">
+          <span class="err-head"><strong>${esc(j.level)} · ${esc(j.seconds)} s · ${esc(j.aspect)}</strong><span class="pill ${j.status === 'done' ? 'approved' : j.status === 'failed' ? 'rejected' : 'pending'}">${esc(STATUS_LABEL[j.status] || j.status)}</span></span>
+          <button type="button" class="a-link email" data-user="${esc(j.user_id)}">${esc(j.email)}</button>
+          <span class="hint">${esc(j.motion)}${j.sound ? ' · music' : ''} · ${j.credits ? esc(num(j.credits)) + ' credits' : 'free (admin)'} · ~$${Number(j.cost_usd).toFixed(2)} · ${esc(ago(j.created_at))}${j.finished_at ? ' · took ' + ((j.finished_at - j.created_at) / 60000).toFixed(1) + ' min' : ''}</span>
+          ${j.error ? `<span class="vid-error">${esc(j.error)}</span>` : ''}
+          ${j.raw && j.status !== 'done' ? `<details class="vid-raw"><summary>Video service answer</summary><code>${esc(j.raw)}</code></details>` : ''}
+          ${busyJob ? `<div class="row-actions"><button type="button" class="btn btn-ghost btn-sm" data-vcheck="${esc(j.id)}">Check now</button></div>` : ''}
+        </div>
+      </article>`;
+    }).join('') : '<p class="hint empty">No videos yet.</p>';
+    $('vidJobs').querySelectorAll('.vid-thumb').forEach((img) => img.addEventListener('error', () => img.remove(), { once: true }));
+  }
+  $('vidMode').addEventListener('click', (e) => {
+    const b = e.target.closest('[role="radio"]');
+    if (!b) return;
+    setChip($('vidMode'), b.dataset.v);
+    $('vidBeta').hidden = $('vidBetaLabel').hidden = b.dataset.v !== 'beta';
+  });
+  $('vidSave').addEventListener('click', async (e) => {
+    const btn = e.currentTarget;
+    const mode = $('vidMode').querySelector('[aria-checked="true"]').dataset.v;
+    if (mode === 'on' && !confirm('Turn videos on for every paying customer?')) return;
+    busy(btn, true); $('vidSaveOut').textContent = '';
+    try {
+      const r = await api('/api/admin/videos/settings', { method: 'POST', body: { mode, beta_emails: $('vidBeta').value } });
+      $('vidSaveOut').textContent = r.mode === 'off' ? 'Saved: only admins see videos.' : r.mode === 'beta' ? `Saved: ${r.beta.length} beta account(s).` : 'Saved: videos are on.';
+      vidMode = r.mode;
+    } catch (err) { $('vidSaveOut').textContent = err.message; }
+    finally { busy(btn, false); }
+  });
+  $('vidJobs').addEventListener('click', async (e) => {
+    const u = e.target.closest('[data-user]');
+    if (u) { openUser(u.dataset.user); return; }
+    const c = e.target.closest('[data-vcheck]');
+    if (!c) return;
+    busy(c, true, 'Checking…');
+    try { await api(`/api/admin/videos/${c.dataset.vcheck}/check`, { method: 'POST' }); await loadVideos(); }
+    catch (err) { fail(err); busy(c, false, 'Checking…'); }
+  });
+
   // ---------- Sheets, tabs, refresh ----------
   function openSheet(d) { if (!d.open) d.showModal(); document.body.classList.add('sheet-open'); }
   function closeSheet(d) { d.close(); }
@@ -748,7 +844,7 @@
   window.addEventListener('resize', () => { if (currentTab === 'visits') renderVisitChart(); });
 
   const stale = { stats: false };
-  const LOADERS = { overview: loadStats, visits: () => loadVisits(), users: () => loadUsers(), payments: () => loadPayments(), pictures: () => loadPictures(), errors: () => loadErrors() };
+  const LOADERS = { overview: loadStats, visits: () => loadVisits(), users: () => loadUsers(), payments: () => loadPayments(), pictures: () => loadPictures(), errors: () => loadErrors(), videos: () => loadVideos() };
   async function showTab(name) {
     if (!LOADERS[name]) name = 'overview';
     currentTab = name;
