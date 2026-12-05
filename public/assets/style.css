@@ -1579,3 +1579,35 @@ html[lang="ar"] .studio-title, html[lang="dz"] .studio-title { letter-spacing: 0
   .vd-seg .vd-chip { padding: 6px 6px; font-size: .82rem; }
   .vd-per-sec { font-size: .76rem; }
 }
+
+/* Video model picker: simple name, the model's name as a tag, one line, price */
+.vd-models { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.vd-model {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; padding: 14px; text-align: start;
+  border: 1px solid var(--border); border-radius: 16px; background: var(--surface); color: var(--text); font: inherit; cursor: pointer;
+  transition: border-color .15s, box-shadow .15s, opacity .15s;
+}
+.vd-model:hover { border-color: var(--border-strong); }
+.vd-model[aria-checked="true"] { border-color: var(--text); box-shadow: inset 0 0 0 .5px var(--text), var(--shadow-sm); }
+.vd-model:disabled { opacity: .45; cursor: not-allowed; }
+.vd-model-top { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.vd-model-top strong { font-size: .95rem; font-weight: 600; }
+.vd-model-beta { padding: 2px 7px; border-radius: 999px; background: #FFF4E5; color: #8A4B08; font-size: .68rem; font-weight: 600; }
+.vd-model-tag {
+  padding: 3px 9px; border-radius: 999px; background: var(--alt); border: 1px solid var(--border);
+  color: var(--text2); font-size: .74rem; font-weight: 500; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; direction: ltr;
+}
+.vd-model[aria-checked="true"] .vd-model-tag { background: var(--text); border-color: var(--text); color: #fff; }
+.vd-model-desc { color: var(--text3); font-size: .78rem; line-height: 1.4; }
+.vd-model-price { margin-top: auto; padding-top: 4px; color: var(--text2); font-size: .78rem; font-weight: 500; }
+.vd-sound > span { display: flex; flex-direction: column; gap: 2px; }
+.vd-sound-note { font-weight: 400; font-size: .78rem; }
+.vd-switch:disabled { opacity: .6; cursor: not-allowed; }
+@media (max-width: 640px) {
+  .vd-models { grid-template-columns: 1fr; }
+  .vd-model { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 4px 10px; }
+  .vd-model-top { grid-column: 1; }
+  .vd-model-tag { grid-column: 2; grid-row: 1; justify-self: end; }
+  .vd-model-desc { grid-column: 1 / -1; }
+  .vd-model-price { grid-column: 1 / -1; margin-top: 0; padding-top: 0; }
+}
