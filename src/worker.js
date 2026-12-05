@@ -2281,18 +2281,28 @@ async function startVideo(request, env) {
   }
   if (kind === 'refs') request_.reference_images = links.map((x) => x.url);
 
+  // The guide: retry a start at most once, and only when the service says it is busy or briefly down
+  // (never after a lost answer: that video may already be running and paid).
   let res, text = '', data = null, requestId = '';
-  try {
-    res = await fetch(`${svc.base}/videos`, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${svc.key}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify(request_),
-    });
-    requestId = res.headers.get('X-Request-Id') || '';
-    text = await res.text();
-    try { data = JSON.parse(text); } catch { data = null; }
-  } catch (err) {
-    text = `Could not reach the video service: ${err && err.message}`;
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    try {
+      res = await fetch(`${svc.base}/videos`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${svc.key}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify(request_),
+      });
+      requestId = [requestId, res.headers.get('X-Request-Id') || ''].filter(Boolean).join(', ');
+      text = await res.text();
+      try { data = JSON.parse(text); } catch { data = null; }
+    } catch (err) {
+      text = `Could not reach the video service: ${err && err.message}`;
+      break;
+    }
+    if (attempt === 1 && (res.status === 429 || res.status >= 500)) {
+      await new Promise((r) => setTimeout(r, res.status === 429 ? 1500 : 3000));
+      continue;
+    }
+    break;
   }
   const taskId = data && pick(data, ['task_id', 'id', 'data.task_id', 'data.id', 'output.task_id']);
   if (!res || !res.ok || !taskId) {
@@ -2301,7 +2311,8 @@ async function startVideo(request, env) {
     const code = String((data && (pick(data, ['error.code', 'code']))) || '');
     await failVideo(env, { id, user_id: user.id, credits }, `Start failed (${res ? res.status : 'network'}${code ? ' ' + code : ''}): ${reason}`,
       JSON.stringify({ request: shown, request_id: requestId, answer: text.slice(0, 1500) }));
-    if (code === 'content_policy_violation') fail(422, 'The video service refused this picture or description (its content rules). Your credits were given back.');
+    if (code === 'content_policy_violation' || code === 'generation_rejected') fail(422, 'The video service refused this picture or description (its content rules). Please change it and try again. Your credits were given back.');
+    if (code === 'invalid_input_image') fail(422, 'The video service could not use this picture. Please try another picture. Your credits were given back.');
     fail(502, 'The video service did not accept the video. Your credits were given back. Please try again later.');
   }
   await env.DB.prepare("UPDATE videos SET status = 'running', task_id = ?, raw = ?, updated_at = ? WHERE id = ?")
@@ -2344,9 +2355,11 @@ async function checkVideo(env, v) {
   }
   const status = String(pick(data, ['status', 'data.status', 'state', 'task_status', 'output.task_status', 'data.task_status']) || '').toLowerCase();
   if (VIDEO_FAILED.includes(status)) {
-    if (pick(data, ['error.code']) === 'content_policy_violation') {
-      return failVideo(env, v, 'The video service refused this picture or description (its content rules).', text);
+    const code = pick(data, ['error.code']);
+    if (code === 'content_policy_violation' || code === 'generation_rejected') {
+      return failVideo(env, v, 'The video service refused this picture or description (its content rules). Please change it and try again.', text);
     }
+    if (code === 'invalid_input_image') return failVideo(env, v, 'The video service could not use this picture. Please try another picture.', text);
     const reason = pick(data, ['error.message', 'fail_reason', 'data.fail_reason', 'error', 'message', 'output.message', 'data.error']) || status;
     return failVideo(env, v, `The video service said: ${typeof reason === 'string' ? reason : JSON.stringify(reason)}`, text);
   }
