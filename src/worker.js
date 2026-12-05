@@ -2098,7 +2098,7 @@ function videoService(env) {
   const key = env.VIDEO_API_KEY || env.IMAGE_API_KEY;
   if (!base || !key) fail(503, 'The video service is not set up.');
   const clean = base.replace(/\/+$/, '');
-  return { base: clean, root: clean.replace(/\/v\d+$/, ''), key, model: env.VIDEO_MODEL || VIDEO_MODEL };
+  return { base: clean, key, model: env.VIDEO_MODEL || VIDEO_MODEL };
 }
 
 // Reads a value from the first of several places an answer may keep it.
@@ -2109,14 +2109,6 @@ function pick(obj, paths) {
   }
   return undefined;
 }
-// "720x1280"-style size for the OpenAI-style address, from the short side and a shape like "9:16".
-function videoSize(short, aspect) {
-  const [w, h] = VIDEO_ASPECTS[aspect];
-  return w >= h ? `${Math.round((short * w) / h / 2) * 2}x${short}` : `${short}x${Math.round((short * h) / w / 2) * 2}`;
-}
-
-// Where video jobs start and are checked: /v1/videos first (codex-relay), the older address as backup.
-const VIDEO_START_PATHS = ['/videos', '/video/generations'];
 const VIDEO_DONE = ['completed', 'succeeded', 'success', 'succeed', 'finished', 'done'];
 const VIDEO_FAILED = ['failed', 'failure', 'fail', 'error', 'cancelled', 'canceled', 'expired', 'rejected'];
 
@@ -2275,52 +2267,29 @@ async function startVideo(request, env) {
     fail(502, 'Your pictures could not be saved. Your credits were given back. Please try again.');
   }
 
-  // Wan 3.0 gets its own (DashScope) address first: it keeps every field, unlike /v1/videos, which drops the
-  // reference pictures and the shape. media: first_frame / last_frame or reference_image, never both.
-  const media = [];
-  if (kind === 'product') media.push({ type: 'first_frame', url: links[0].url });
+  // codex-relay's video API (its integration guide): POST /v1/videos with only the fields the model takes
+  // (anything else is refused). wan-3.0: seconds 2-30, resolution 480p/720p/1080p, aspect_ratio, generate_audio,
+  // input_reference = start frame, last_frame = end frame, reference_images = 0-10 pictures (https links).
+  // Frames and reference pictures can't be mixed; with a start frame the video takes the picture's shape.
+  const request_ = { model: svc.model, prompt, seconds, resolution: l.resolution, generate_audio: sound };
+  if (kind === 'text' || kind === 'refs') request_.aspect_ratio = aspect;
+  if (kind === 'product') request_.input_reference = links[0].url;
   if (kind === 'frames') {
-    media.push({ type: 'first_frame', url: links.find((x) => x.slot === 0).url });
+    request_.input_reference = links.find((x) => x.slot === 0).url;
     const last = links.find((x) => x.slot === 1);
-    if (last) media.push({ type: 'last_frame', url: last.url });
+    if (last) request_.last_frame = last.url;
   }
-  if (kind === 'refs') for (const x of links) media.push({ type: 'reference_image', url: x.url });
-  const native = {
-    model: svc.model,
-    input: { prompt, ...(media.length ? { media } : {}) },
-    parameters: { resolution: l.resolution.toUpperCase(), ratio, duration: seconds, audio: sound, watermark: false, prompt_extend: true },
-  };
-  // Backup for gateways without that address: the OpenAI-style /v1/videos (standard fields, and the rest in metadata).
-  const first = media.find((m) => m.type === 'first_frame') || media[0];
-  const openai = {
-    model: svc.model, prompt, seconds: String(seconds), duration: seconds,
-    resolution: l.resolution.toUpperCase(), ratio, audio: sound, watermark: false,
-    ...(VIDEO_ASPECTS[ratio] ? { size: videoSize(l.short, ratio) } : {}),
-    ...(first ? { image: first.url, input_reference: first.url } : {}),
-    ...(media.length > 1 && kind === 'frames' ? { images: media.map((m) => m.url) } : {}),
-    metadata: { input: media.length ? { media } : {}, parameters: native.parameters },
-  };
-  let res, text = '', data = null, route = 'native', request_ = native;
+  if (kind === 'refs') request_.reference_images = links.map((x) => x.url);
+
+  let res, text = '', data = null, requestId = '';
   try {
-    res = await fetch(`${svc.root}/api/v1/services/aigc/video-generation/video-synthesis`, {
+    res = await fetch(`${svc.base}/videos`, {
       method: 'POST',
-      headers: { Authorization: `Bearer ${svc.key}`, 'Content-Type': 'application/json', 'X-DashScope-Async': 'enable' },
-      body: JSON.stringify(native),
+      headers: { Authorization: `Bearer ${svc.key}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(request_),
     });
+    requestId = res.headers.get('X-Request-Id') || '';
     text = await res.text();
-    // This gateway does not have Wan's own address: use /v1/videos (then the older address).
-    if (res.status === 404 || res.status === 405 || /invalid url|not found|no route|unsupported (path|endpoint)/i.test(res.ok ? '' : text)) {
-      route = 'openai'; request_ = openai;
-      for (const path of VIDEO_START_PATHS) {
-        res = await fetch(`${svc.base}${path}`, {
-          method: 'POST',
-          headers: { Authorization: `Bearer ${svc.key}`, 'Content-Type': 'application/json' },
-          body: JSON.stringify(openai),
-        });
-        text = await res.text();
-        if (res.status !== 404 && res.status !== 405) break;
-      }
-    }
     try { data = JSON.parse(text); } catch { data = null; }
   } catch (err) {
     text = `Could not reach the video service: ${err && err.message}`;
@@ -2329,12 +2298,14 @@ async function startVideo(request, env) {
   if (!res || !res.ok || !taskId) {
     const reason = (data && pick(data, ['error.message', 'message', 'error', 'msg'])) || text.slice(0, 200) || 'no answer';
     const shown = JSON.parse(JSON.stringify(request_, (k, v) => (typeof v === 'string' && v.includes('/pub/') ? '(private link)' : v)));
-    await failVideo(env, { id, user_id: user.id, credits }, `Start failed (${res ? res.status : 'network'}): ${reason}`,
-      JSON.stringify({ request: shown, answer: text.slice(0, 1500) }));
+    const code = String((data && (pick(data, ['error.code', 'code']))) || '');
+    await failVideo(env, { id, user_id: user.id, credits }, `Start failed (${res ? res.status : 'network'}${code ? ' ' + code : ''}): ${reason}`,
+      JSON.stringify({ request: shown, request_id: requestId, answer: text.slice(0, 1500) }));
+    if (code === 'content_policy_violation') fail(422, 'The video service refused this picture or description (its content rules). Your credits were given back.');
     fail(502, 'The video service did not accept the video. Your credits were given back. Please try again later.');
   }
   await env.DB.prepare("UPDATE videos SET status = 'running', task_id = ?, raw = ?, updated_at = ? WHERE id = ?")
-    .bind((route === 'native' ? 'ds:' : '') + String(taskId), text.slice(0, 1500), Date.now(), id).run();
+    .bind(String(taskId), (requestId ? `request ${requestId}: ` : '') + text.slice(0, 1500), Date.now(), id).run();
   const row = await env.DB.prepare(
     'SELECT v.*, g.output_key FROM videos v LEFT JOIN generations g ON g.id = v.generation_id WHERE v.id = ?'
   ).bind(id).first();
@@ -2363,24 +2334,19 @@ async function checkVideo(env, v) {
   if (!claimed) return;
   let res, text = '', data = null;
   try {
-    if (v.task_id.startsWith('ds:')) {
-      res = await fetch(`${svc.root}/api/v1/tasks/${encodeURIComponent(v.task_id.slice(3))}`, { headers: { Authorization: `Bearer ${svc.key}` } });
-      text = await res.text();
-    } else {
-      for (const path of VIDEO_START_PATHS) {
-        res = await fetch(`${svc.base}${path}/${encodeURIComponent(v.task_id)}`, { headers: { Authorization: `Bearer ${svc.key}` } });
-        text = await res.text();
-        if (res.status !== 404 && res.status !== 405) break;
-      }
-    }
+    res = await fetch(`${svc.base}/videos/${encodeURIComponent(v.task_id)}`, { headers: { Authorization: `Bearer ${svc.key}` } });
+    text = await res.text();
     try { data = JSON.parse(text); } catch { data = null; }
   } catch { return; }  // the service is unreachable for a moment: try again next time
   if (!res.ok || !data) {
-    if (res.status === 404) return failVideo(env, v, 'The video service lost the job (404).', text);
+    if (res.status === 404 || (data && data.code === 'task_not_exist')) return failVideo(env, v, 'The video service lost the job.', text);
     return;
   }
   const status = String(pick(data, ['status', 'data.status', 'state', 'task_status', 'output.task_status', 'data.task_status']) || '').toLowerCase();
   if (VIDEO_FAILED.includes(status)) {
+    if (pick(data, ['error.code']) === 'content_policy_violation') {
+      return failVideo(env, v, 'The video service refused this picture or description (its content rules).', text);
+    }
     const reason = pick(data, ['error.message', 'fail_reason', 'data.fail_reason', 'error', 'message', 'output.message', 'data.error']) || status;
     return failVideo(env, v, `The video service said: ${typeof reason === 'string' ? reason : JSON.stringify(reason)}`, text);
   }
@@ -2399,7 +2365,7 @@ async function checkVideo(env, v) {
     .bind(text.slice(0, 1500), Date.now(), v.id).first();
   if (!claim) return;
   try {
-    const target = url ? new URL(String(url), svc.base) : new URL(`${svc.base}/videos/${encodeURIComponent(v.task_id.replace(/^ds:/, ''))}/content`);
+    const target = url ? new URL(String(url), svc.base) : new URL(`${svc.base}/videos/${encodeURIComponent(v.task_id)}/content`);
     const sameHost = target.host === new URL(svc.base).host;
     const file = await fetch(target, sameHost ? { headers: { Authorization: `Bearer ${svc.key}` } } : {});
     const type = (file.headers.get('Content-Type') || '').toLowerCase();
@@ -2510,10 +2476,11 @@ async function adminVideos(request, env) {
       ? env.DB.prepare(`SELECT id, email FROM users WHERE id IN (${settings.beta.map(() => '?').join(',')})`).bind(...settings.beta)
       : env.DB.prepare('SELECT id, email FROM users WHERE 0'),
   ]);
-  const cron = await env.DB.prepare("SELECT updated_at FROM settings WHERE key = 'video_cron'").first();
+  const cron = await env.DB.prepare("SELECT value, updated_at FROM settings WHERE key = 'video_cron'").first();
   return json({
     mode: settings.mode,
     cron_last: cron ? cron.updated_at : null,
+    cron_source: cron ? cron.value : null,
     beta: beta.results,
     stats: stats.results,
     balance: await videoKeyBalance(env),
@@ -2606,6 +2573,7 @@ const routes = [
     path: /^\/api\/try\/([A-Za-z0-9-]+)\/preview$/,
     handler: (req, env, url, match) => tryPreview(req, env, match[1]),
   },
+  { method: 'GET', path: /^\/api\/videos\/tick$/, handler: async (req, env) => { await videoTick(env, 'schedule'); return json({ ok: true }); } },
   { method: 'GET', path: /^\/api\/public-stats$/, handler: (req, env) => publicStats(req, env) },
   { method: 'POST', path: /^\/api\/hit$/, handler: (req, env) => hit(req, env) },
   { method: 'GET', path: /^\/api\/admin\/visits$/, handler: (req, env, url) => adminVisits(req, env, url) },
@@ -2763,26 +2731,42 @@ async function cleanup(env) {
   ]);
 }
 
+// ---------- Background check for videos ----------
+// Runs from three places: Cloudflare's every-minute trigger (if set), visits to the site, and a GitHub
+// schedule calling /api/videos/tick every 5 minutes (.github/workflows/video-tick.yml).
+const VIDEO_TICK_MS = 20 * 1000;
+let lastVideoTick = 0;
+async function videoTick(env, source, force = false) {
+  if (!force && Date.now() - lastVideoTick < VIDEO_TICK_MS) return;
+  lastVideoTick = Date.now();
+  try {
+    await checkRunningVideos(env);
+    await env.DB.prepare("INSERT INTO settings (key, value, updated_at) VALUES ('video_cron', ?1, ?2) ON CONFLICT(key) DO UPDATE SET value = ?1, updated_at = ?2")
+      .bind(source, Date.now()).run();
+  } catch (err) {
+    console.error('video tick', source, err);
+  }
+}
+
 export default {
   async scheduled(event, env, ctx) {
     const e = withStorage(env);
     if (event.cron === '* * * * *') {
-      // Every minute: move videos on (most minutes there is nothing to do, so this is one quick query).
-      // The time of each run is kept so the admin page can show whether this check is really running.
-      ctx.waitUntil((async () => {
-        await checkRunningVideos(e);
-        await e.DB.prepare("INSERT INTO settings (key, value, updated_at) VALUES ('video_cron', '1', ?1) ON CONFLICT(key) DO UPDATE SET updated_at = ?1")
-          .bind(Date.now()).run();
-      })().catch((err) => console.error('video cron', err)));
+      // Every minute (when Cloudflare has this trigger): move videos on.
+      ctx.waitUntil(videoTick(e, 'cron', true));
       return;
     }
     ctx.waitUntil(Promise.all([cleanup(e), cleanupVideos(e)]));
   },
 
   async fetch(request, env, ctx) {
+    const e = withStorage(env);
+    // Any visit also moves videos on (at most every 20 s), so finished videos are collected even when the
+    // every-minute trigger is missing and nobody has the studio open.
+    if (ctx && ctx.waitUntil && Date.now() - lastVideoTick > VIDEO_TICK_MS) ctx.waitUntil(videoTick(e, 'visit'));
     // Keep working for a short while if the customer closes the app mid-generation, so the
     // picture they paid for still lands in their history.
-    const work = handle(request, withStorage(env));
+    const work = handle(request, e);
     if (ctx && ctx.waitUntil) ctx.waitUntil(work.catch(() => {}));
     return work;
   },
