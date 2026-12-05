@@ -2042,6 +2042,41 @@ const VIDEO_LEVELS = {
   premium: { resolution: '1080p', short: 1080, usdPerSec: 0.1644, creditsPerSec: 3 },
 };
 const VIDEO_SECONDS = { min: 5, max: 15, adminMin: 2, adminMax: 30 };
+// Video models (codex-relay's models & pricing pages, Dec 2026). Customers see a simple name plus the model's name.
+//   levels: price per resolution (usdPerSec = codex-relay, creditsPerSec = ours, about 2x cost at the cheapest credit).
+//   seconds: what the model accepts. refs: takes reference pictures ("Your pictures"; never mixed with frames).
+//   sound: 'toggle' = generate_audio on/off (free); 'always' = always has sound, the field is not sent.
+//   beta: true = only admins see it, until it has been tested on real products.
+const VIDEO_MODELS = {
+  'wan-3.0': { levels: VIDEO_LEVELS, seconds: [2, 30], refs: true, sound: 'toggle', beta: false },
+  'minimax-h3-video': {
+    levels: {
+      standard: { resolution: '768p', short: 768, usdPerSec: 0.0714, creditsPerSec: 2 },
+      premium: { resolution: '2k', short: 1440, usdPerSec: 0.1143, creditsPerSec: 3 },
+    },
+    seconds: [4, 15], refs: true, sound: 'always', beta: true,
+  },
+  'kling-4.0': {
+    levels: {
+      standard: { resolution: '720p', short: 720, usdPerSec: 0.175, creditsPerSec: 4 },
+      premium: { resolution: '1080p', short: 1080, usdPerSec: 0.2625, creditsPerSec: 6 },
+    },
+    seconds: [3, 30], refs: true, sound: 'always', beta: true,
+  },
+  'seedance-2.5': {
+    levels: {
+      test: { resolution: '480p', short: 480, usdPerSec: 0.1201, creditsPerSec: 3, adminOnly: true },
+      standard: { resolution: '720p', short: 720, usdPerSec: 0.27, creditsPerSec: 6 },
+      premium: { resolution: '1080p', short: 1080, usdPerSec: 0.6683, creditsPerSec: 14 },
+    },
+    seconds: [4, 30], refs: true, sound: 'toggle', beta: true,
+  },
+};
+const videoModelsFor = (user) => Object.entries(VIDEO_MODELS).filter(([, m]) => !m.beta || user.is_admin);
+function videoRange(m, user) {
+  const r = user.is_admin ? [VIDEO_SECONDS.adminMin, VIDEO_SECONDS.adminMax] : [VIDEO_SECONDS.min, VIDEO_SECONDS.max];
+  return [Math.max(r[0], m.seconds[0]), Math.min(r[1], m.seconds[1])];
+}
 const VIDEO_ASPECTS = { '9:16': [9, 16], '1:1': [1, 1], '16:9': [16, 9], '3:4': [3, 4] };
 // Ready-made motions for product videos. Wan follows one named camera move with a duration far better than
 // vague words ("slowly", "cinematic"), and without one it barely moves; so each motion is one clear move,
@@ -2143,8 +2178,8 @@ async function videoAccess(env, user) {
   return paid ? 'yes' : 'buy';
 }
 
-function videoQuote(level, seconds) {
-  const l = VIDEO_LEVELS[level];
+function videoQuote(level, seconds, model = VIDEO_MODEL) {
+  const l = (VIDEO_MODELS[model] || VIDEO_MODELS[VIDEO_MODEL]).levels[level];
   return { credits: Math.ceil(l.creditsPerSec * seconds), cost: Math.round(l.usdPerSec * seconds * 10000) / 10000 };
 }
 
@@ -2154,6 +2189,10 @@ function videoService(env) {
   if (!base || !key) fail(503, 'The video service is not set up.');
   const clean = base.replace(/\/+$/, '');
   return { base: clean, key, model: env.VIDEO_MODEL || VIDEO_MODEL };
+}
+// The same service, for the model the customer chose.
+function videoServiceFor(env, model) {
+  return { ...videoService(env), model };
 }
 
 // Reads a value from the first of several places an answer may keep it.
@@ -2169,7 +2208,7 @@ const VIDEO_FAILED = ['failed', 'failure', 'fail', 'error', 'cancelled', 'cancel
 
 function videoRow(v) {
   return {
-    id: v.id, generation_id: v.generation_id, level: v.level, resolution: v.resolution, aspect: v.aspect,
+    id: v.id, generation_id: v.generation_id, model: v.model, level: v.level, resolution: v.resolution, aspect: v.aspect,
     seconds: v.seconds, sound: !!v.sound, motion: v.motion, credits: v.credits, status: v.status,
     error: v.status === 'failed' ? (v.error || 'The video could not be made.') : null,
     created_at: v.created_at, finished_at: v.finished_at,
@@ -2182,12 +2221,17 @@ async function videoOptions(request, env) {
   const user = await requireUser(request, env);
   const access = await videoAccess(env, user);
   if (!access) fail(404, 'Not found.');
-  const levels = Object.entries(VIDEO_LEVELS)
+  const levelsOf = (m) => Object.entries(m.levels)
     .filter(([, l]) => !l.adminOnly || user.is_admin)
-    .map(([id, l]) => ({ id, resolution: l.resolution, credits_per_second: l.creditsPerSec }));
+    .map(([id, l]) => ({ id, resolution: l.resolution, credits_per_second: l.creditsPerSec, ...(user.is_admin ? { usd_per_second: l.usdPerSec } : {}) }));
+  const models = videoModelsFor(user).map(([id, m]) => {
+    const [min, max] = videoRange(m, user);
+    return { id, levels: levelsOf(m), seconds: { min, max }, refs: m.refs, sound: m.sound, beta: m.beta };
+  });
+  const levels = levelsOf(VIDEO_MODELS[VIDEO_MODEL]);
   const perCredit = PACKS.map((p) => p.dzd / p.credits);
   return json({
-    access, admin: !!user.is_admin, credits: user.credits, levels,
+    access, admin: !!user.is_admin, credits: user.credits, levels, models, default_model: VIDEO_MODEL,
     seconds: user.is_admin ? { min: VIDEO_SECONDS.adminMin, max: VIDEO_SECONDS.adminMax } : { min: VIDEO_SECONDS.min, max: VIDEO_SECONDS.max },
     aspects: Object.keys(VIDEO_ASPECTS), motions: Object.keys(VIDEO_MOTIONS), kinds: VIDEO_KINDS, max_refs: VIDEO_MAX_REFS,
     cameras: Object.keys(VIDEO_CAMERAS), speeds: Object.keys(VIDEO_SPEEDS), looks: Object.keys(VIDEO_LOOKS),
@@ -2224,13 +2268,17 @@ async function startVideo(request, env) {
   const kind = isForm ? String(body.kind || '') : 'product';
   if (isForm && !VIDEO_KINDS.includes(kind)) fail(400, 'Please choose how to start the video.');
 
+  const modelId = String(body.model || VIDEO_MODEL);
+  const vm = VIDEO_MODELS[modelId];
+  if (!vm || (vm.beta && !user.is_admin)) fail(400, 'Please choose a video model.');
+  if (kind === 'refs' && !vm.refs) fail(400, 'This model does not take reference pictures yet. Choose Wan 3.0.');
   const level = String(body.level || '');
-  const l = VIDEO_LEVELS[level];
+  const l = vm.levels[level];
   if (!l || (l.adminOnly && !user.is_admin)) fail(400, 'Please choose a level.');
   const seconds = parseInt(body.seconds, 10);
-  const range = user.is_admin ? [VIDEO_SECONDS.adminMin, VIDEO_SECONDS.adminMax] : [VIDEO_SECONDS.min, VIDEO_SECONDS.max];
+  const range = videoRange(vm, user);
   if (!(seconds >= range[0] && seconds <= range[1])) fail(400, `Choose a length from ${range[0]} to ${range[1]} seconds.`);
-  const sound = body.sound !== false;
+  const sound = vm.sound === 'always' ? true : body.sound !== false;
   const soundLine = sound ? VIDEO_MUSIC[oneOf(VIDEO_MUSIC, String(body.music || ''), 'calm')] : 'No sound.';
   // Director choices (all optional). Unknown values fall back to the default instead of failing.
   const speed = VIDEO_SPEEDS[oneOf(VIDEO_SPEEDS, String(body.speed || ''), 'normal')];
@@ -2289,7 +2337,7 @@ async function startVideo(request, env) {
   }
 
   // The price shown on the phone is only a display: the server decides, and asks again if it changed.
-  const quote = videoQuote(level, seconds);
+  const quote = videoQuote(level, seconds, modelId);
   if (parseInt(body.credits, 10) !== quote.credits) {
     return json({ error: 'The price has changed. Please check it and confirm again.', credits: quote.credits }, 409);
   }
@@ -2303,7 +2351,7 @@ async function startVideo(request, env) {
   if ((counts.busy || 0) >= VIDEO_AT_ONCE) fail(429, 'You already have videos being made. Please wait for them to finish.');
   if ((counts.today || 0) >= (user.is_admin ? 30 : VIDEO_DAILY)) fail(429, 'You reached today\'s video limit. Please try again tomorrow.');
 
-  const svc = videoService(env);
+  const svc = videoServiceFor(env, modelId);
   const credits = user.is_admin ? 0 : quote.credits;  // admins test for free (codex-relay still bills you)
   if (credits) await charge(env, user.id, credits);
 
@@ -2335,7 +2383,8 @@ async function startVideo(request, env) {
   // (anything else is refused). wan-3.0: seconds 2-30, resolution 480p/720p/1080p, aspect_ratio, generate_audio,
   // input_reference = start frame, last_frame = end frame, reference_images = 0-10 pictures (https links).
   // Frames and reference pictures can't be mixed; with a start frame the video takes the picture's shape.
-  const request_ = { model: svc.model, prompt, seconds, resolution: l.resolution, generate_audio: sound };
+  const request_ = { model: svc.model, prompt, seconds, resolution: l.resolution };
+  if (vm.sound === 'toggle') request_.generate_audio = sound;
   if (kind === 'text' || kind === 'refs') request_.aspect_ratio = aspect;
   if (kind === 'product') request_.input_reference = links[0].url;
   if (kind === 'frames') {

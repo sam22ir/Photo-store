@@ -42,6 +42,8 @@
       k_product_hint: 'Choose one of your product pictures and a motion. The product stays exactly as it is.',
       need_product: 'Choose one of your product pictures.',
       refs_tip: 'Tip: name the pictures by their order, for example "the bottle from image 1".',
+      model: 'Model', mn_fast: 'Fast', mn_cinema: 'Cinematic', mn_best: 'Best quality', mdesc_fast: 'Quick, and the best from a description. Up to 1080p.', mdesc_cinema: 'Smooth, realistic camera motion.', mdesc_best: 'The richest detail and the most natural motion.', refs_wan_only: '"Your pictures" works with Wan 3.0 only for now.', sound_always: 'Sound is always included with this model.', beta_tag: 'Admin test',
+      mn_value: 'Best value', mdesc_value: 'Near-top quality at a low price, up to 2K.', lv_test: 'Test', lv_standard: 'Standard', lv_premium: 'Premium', from_per_sec: 'from {n} credits a second', up_to: 'up to {r}',
       ks_product: 'Animate a product photo', ks_text: 'From your words only', ks_refs: 'Keeps what is in them', ks_frames: 'From one picture to another',
       camera: 'Camera', settings: 'Settings', per_sec: '{n} credits a second', no_music: 'No music',
       c_auto: 'Auto', c_push: 'Push in', c_orbit: 'Orbit', c_pan: 'Pan', c_pull: 'Pull back', c_crane: 'Rise up', c_handheld: 'Handheld', c_static: 'Still',
@@ -93,6 +95,8 @@
       k_product_hint: 'Choisissez une de vos images produit et un mouvement. Le produit reste exactement tel quel.',
       need_product: 'Choisissez une de vos images produit.',
       refs_tip: 'Astuce : nommez les images par leur ordre, par exemple « le flacon de l\'image 1 ».',
+      model: 'Modèle', mn_fast: 'Rapide', mn_cinema: 'Cinéma', mn_best: 'Meilleure qualité', mdesc_fast: 'Rapide, et le meilleur à partir d\'une description. Jusqu\'à 1080p.', mdesc_cinema: 'Mouvements de caméra fluides et réalistes.', mdesc_best: 'Le plus de détails et le mouvement le plus naturel.', refs_wan_only: '« Vos images » fonctionne pour l\'instant avec Wan 3.0 seulement.', sound_always: 'Le son est toujours inclus avec ce modèle.', beta_tag: 'Test admin',
+      mn_value: 'Meilleur prix', mdesc_value: 'Qualité presque au sommet pour un petit prix, jusqu\'à 2K.', lv_test: 'Test', lv_standard: 'Standard', lv_premium: 'Premium', from_per_sec: 'dès {n} crédits la seconde', up_to: 'jusqu\'à {r}',
       ks_product: 'Animer une photo produit', ks_text: 'Seulement avec vos mots', ks_refs: 'Garde ce qu\'elles montrent', ks_frames: 'D\'une image à l\'autre',
       camera: 'Caméra', settings: 'Réglages', per_sec: '{n} crédits la seconde', no_music: 'Sans musique',
       c_auto: 'Auto', c_push: 'Avancer', c_orbit: 'Tourner autour', c_pan: 'Panoramique', c_pull: 'Reculer', c_crane: 'Monter', c_handheld: 'À la main', c_static: 'Fixe',
@@ -144,6 +148,8 @@
       k_product_hint: 'اختر إحدى صور منتجاتك وحركة. يبقى المنتج كما هو تمامًا.',
       need_product: 'اختر إحدى صور منتجاتك.',
       refs_tip: 'نصيحة: سمِّ الصور حسب ترتيبها، مثلًا «القارورة من الصورة 1».',
+      model: 'النموذج', mn_fast: 'سريع', mn_cinema: 'سينمائي', mn_best: 'أفضل جودة', mdesc_fast: 'سريع، والأفضل انطلاقًا من وصف. حتى 1080p.', mdesc_cinema: 'حركة كاميرا سلسة وواقعية.', mdesc_best: 'أدق التفاصيل وأكثر حركة طبيعية.', refs_wan_only: '«صورك» تعمل حاليًا مع Wan 3.0 فقط.', sound_always: 'الصوت مضمَّن دائمًا مع هذا النموذج.', beta_tag: 'تجربة المشرف',
+      mn_value: 'أفضل قيمة', mdesc_value: 'جودة قريبة من القمة بسعر منخفض، حتى 2K.', lv_test: 'تجربة', lv_standard: 'عادي', lv_premium: 'ممتاز', from_per_sec: 'ابتداءً من {n} رصيد للثانية', up_to: 'حتى {r}',
       ks_product: 'حرّك صورة منتج', ks_text: 'من كلماتك فقط', ks_refs: 'يحافظ على ما فيها', ks_frames: 'من صورة إلى أخرى',
       camera: 'الكاميرا', settings: 'الإعدادات', per_sec: '{n} رصيد للثانية', no_music: 'بدون موسيقى',
       c_auto: 'تلقائي', c_push: 'اقتراب', c_orbit: 'دوران', c_pan: 'تحريك أفقي', c_pull: 'ابتعاد', c_crane: 'صعود', c_handheld: 'باليد', c_static: 'ثابتة',
@@ -224,11 +230,23 @@
   function save(key, v) { try { localStorage.setItem('lamsa_video_' + key, JSON.stringify(v)); } catch (e) { /* private mode */ } }
 
   // ---------- Price ----------
-  function quote() {
-    const lvl = opts.levels.find((l) => l.id === choice.level) || opts.levels[0];
-    return Math.ceil(lvl.credits_per_second * choice.seconds);
+  // Video models: simple name + the model's own name as a tag (the server says which ones this account sees).
+  const MODEL_INFO = {
+    'wan-3.0': { name: 'mn_fast', desc: 'mdesc_fast', tag: 'Wan 3.0' },
+    'minimax-h3-video': { name: 'mn_value', desc: 'mdesc_value', tag: 'MiniMax H3' },
+    'kling-4.0': { name: 'mn_cinema', desc: 'mdesc_cinema', tag: 'Kling 4.0' },
+    'seedance-2.5': { name: 'mn_best', desc: 'mdesc_best', tag: 'Seedance 2.5' },
+  };
+  const modelInfo = (id) => MODEL_INFO[id] || { name: '', desc: '', tag: id };
+  function curModel() {
+    const list = opts.models && opts.models.length ? opts.models : [{ id: opts.default_model || 'wan-3.0', levels: opts.levels, seconds: opts.seconds, refs: true, sound: 'toggle' }];
+    return list.find((m) => m.id === choice.model) || list[0];
   }
-  const USD = { test: 0.0411, standard: 0.0822, premium: 0.1644 };
+  const resLabel = (r) => (String(r).toLowerCase() === '2k' ? '2K' : r);
+  const levelLabel = (l) => `${T('lv_' + l.id)} ${resLabel(l.resolution)}`;
+  const curLevel = () => { const m = curModel(); return m.levels.find((l) => l.id === choice.level) || m.levels[0]; };
+  function quote() { return Math.ceil(curLevel().credits_per_second * choice.seconds); }
+  const usd = () => ((curLevel().usd_per_second || 0) * choice.seconds).toFixed(2);
   const round10 = (n) => Math.round(n / 10) * 10;
 
   // ---------- Panel ----------
@@ -248,8 +266,7 @@
     const credits = hooks.getCredits();
     const c = quote();
     if (opts.admin) {
-      const usd = (USD[choice.level] * choice.seconds).toFixed(2);
-      box.append(el('strong', { text: T('price', { c }) }), el('span', { class: 'hint', text: T('admin_free', { usd }) }));
+      box.append(el('strong', { text: T('price', { c }) }), el('span', { class: 'hint', text: T('admin_free', { usd: usd() }) }));
       return { box, ok: true };
     }
     box.append(
@@ -288,6 +305,10 @@
           const keep = creator.slots.filter(Boolean).slice(0, 1);
           creator.kind = k;
           creator.slots = k === 'product' ? keep.filter((x) => x.gen && x.product !== false) : keep;
+          if (k === 'refs' && !curModel().refs) {
+            const withRefs = (opts.models || []).find((m) => m.refs);
+            if (withRefs) { choice.model = withRefs.id; fitModel(); remember(); }
+          }
           save('kind', k);
           renderForm();
         },
@@ -318,9 +339,39 @@
   }
 
   function lengths() {
-    const { min, max } = opts.seconds;
+    const { min, max } = curModel().seconds;
     const base = opts.admin ? [2, 5, 10, 15, 30] : [5, 8, 10, 15];
     return [...new Set(base.map((n) => Math.min(max, Math.max(min, n))))];
+  }
+
+  // After a model change: keep the level, length and kind valid for that model.
+  function fitModel() {
+    const m = curModel();
+    choice.model = m.id;
+    if (!m.levels.some((l) => l.id === choice.level)) choice.level = (m.levels.find((l) => l.id === 'standard') || m.levels[0]).id;
+    const lens = lengths();
+    if (!lens.includes(choice.seconds)) choice.seconds = lens.reduce((a, n) => (Math.abs(n - choice.seconds) < Math.abs(a - choice.seconds) ? n : a), lens[0]);
+  }
+
+  function modelCards() {
+    const list = opts.models || [];
+    const grid = el('div', { class: 'vd-models', role: 'radiogroup', 'aria-label': T('model') });
+    list.forEach((m) => {
+      const info = modelInfo(m.id);
+      const off = creator.kind === 'refs' && !m.refs;
+      const top = m.levels[m.levels.length - 1].resolution;
+      const from = m.levels.filter((l) => l.id !== 'test').reduce((a, l) => Math.min(a, l.credits_per_second), Infinity);
+      grid.append(el('button', {
+        type: 'button', role: 'radio', class: 'vd-model', 'aria-checked': String(choice.model === m.id), disabled: off,
+        onclick: () => { if (choice.model === m.id) return; choice.model = m.id; fitModel(); remember(); renderForm(); },
+      },
+      el('span', { class: 'vd-model-top' }, el('strong', { text: info.name ? T(info.name) : m.id }),
+        m.beta ? el('span', { class: 'vd-model-beta', text: T('beta_tag') }) : null),
+      el('span', { class: 'vd-model-tag', text: info.tag }),
+      info.desc ? el('small', { class: 'vd-model-desc', text: T(info.desc) }) : null,
+      el('span', { class: 'vd-model-price', text: `${T('from_per_sec', { n: Number.isFinite(from) ? from : m.levels[0].credits_per_second })} · ${T('up_to', { r: resLabel(top) })}` })));
+    });
+    return grid;
   }
 
   function directorChanged() {
@@ -374,14 +425,21 @@
     }
     b.append(input);
 
-    // 2. Camera
+    // 2. Model (only shown when this account has more than one)
+    if ((opts.models || []).length > 1) {
+      b.append(section(T('model'), modelCards(),
+        creator.kind === 'refs' && (opts.models || []).some((m) => !m.refs) ? el('p', { class: 'hint vd-tile-desc', text: T('refs_wan_only') }) : null));
+    }
+
+    // 3. Camera
     const camera = creator.kind === 'product'
       ? tiles(T('motion'), opts.motions.map((m) => [m, T('m_' + m), ICON[m]]), choice.motion, (v) => { choice.motion = v; remember(); }, (v) => T('d_' + v))
       : tiles(T('camera'), (opts.cameras || ['auto']).map((c) => [c, T('c_' + c), CAMERA_ICON[c] || 'video']), choice.camera, (v) => { choice.camera = v; remember(); }, (v) => T('cd_' + v));
     b.append(section(creator.kind === 'product' ? T('motion') : T('camera'), ...camera));
 
     // 3. Settings: quality, length, shape, sound
-    const quality = chips(T('level'), opts.levels.map((l) => [l.id, T('l_' + l.id)]), choice.level, (v) => { choice.level = v; remember(); refreshPrice(); });
+    const levels = curModel().levels;
+    const quality = chips(T('level'), levels.map((l) => [l.id, levelLabel(l)]), choice.level, (v) => { choice.level = v; remember(); refreshPrice(); });
     quality.classList.add('vd-seg');
     const lenRow = chips(T('length'), lengths().map((n) => [String(n), T('secs', { n })]), String(choice.seconds), (v) => { choice.seconds = parseInt(v, 10); remember(); refreshPrice(); });
     lenRow.classList.add('vd-seg');
@@ -389,13 +447,16 @@
       ? chips(T('shape'), opts.aspects.map((x) => [x, `${x} · ${T(ASPECT_LABEL[x] || x)}`]), choice.aspect, (v) => { choice.aspect = v; remember(); })
       : el('p', { class: 'hint vd-shape-auto', text: T('shape_auto') });
     const sw = el('input', { type: 'checkbox', class: 'vd-switch', id: 'vdSound', role: 'switch' });
-    sw.checked = choice.sound;
+    const soundAlways = curModel().sound === 'always';
+    sw.checked = soundAlways || choice.sound;
+    sw.disabled = soundAlways;
     b.append(section(T('settings'),
       field(T('level'), quality),
-      el('p', { class: 'hint vd-per-sec', text: opts.levels.map((l) => `${T('l_' + l.id)}: ${T('per_sec', { n: l.credits_per_second })}`).join(' · ') }),
+      el('p', { class: 'hint vd-per-sec', text: levels.map((l) => `${levelLabel(l)}: ${T('per_sec', { n: l.credits_per_second })}`).join(' · ') }),
       field(T('length'), lenRow),
       field(T('shape'), shape),
-      el('label', { class: 'vd-sound', for: 'vdSound' }, el('span', { text: T('sound') }), sw)));
+      el('label', { class: 'vd-sound', for: 'vdSound' }, el('span', {}, el('span', { text: T('sound') }),
+        soundAlways ? el('small', { class: 'hint vd-sound-note', text: T('sound_always') }) : null), sw)));
 
     // 4. Director (optional): more control for those who want it
     const det = el('details', { class: 'more vd-director' });
@@ -405,7 +466,7 @@
     const updateCount = () => { const n = directorChanged(); count.textContent = n ? T('changed_n', { n }) : ''; count.hidden = !n; };
     const pick = (key, list, prefix) => chips(T(key), list.map((v) => [v, T(prefix + v)]), choice[key], (v) => { choice[key] = v; remember(); updateCount(); });
     const musicRow = field(T('music_style'), pick('music', opts.music || ['calm'], 'mu_'));
-    musicRow.hidden = !choice.sound;
+    musicRow.hidden = !(soundAlways || choice.sound);
     sw.addEventListener('change', () => { choice.sound = sw.checked; musicRow.hidden = !sw.checked; remember(); updateCount(); });
     const inner = el('div', { class: 'vd-director-in' },
       field(T('speed'), pick('speed', opts.speeds || ['normal'], 'sp_')),
@@ -451,7 +512,7 @@
 
   function remember() {
     save('choice', {
-      motion: choice.motion, camera: choice.camera, level: choice.level, seconds: choice.seconds, aspect: choice.aspect, sound: choice.sound,
+      motion: choice.motion, camera: choice.camera, model: choice.model, level: choice.level, seconds: choice.seconds, aspect: choice.aspect, sound: choice.sound,
       speed: choice.speed, look: choice.look, light: choice.light, music: choice.music,
     });
   }
@@ -460,7 +521,7 @@
     const b = body();
     const c = quote();
     const credits = hooks.getCredits();
-    const lvl = T('l_' + choice.level);
+    const lvl = levelLabel(curLevel());
     b.innerHTML = '';
     const yes = el('button', { type: 'button', class: 'btn btn-primary', text: T('confirm_yes') });
     const pic = creator.slots[0];
@@ -471,7 +532,7 @@
       creator.kind !== 'product' && (creator.prompt || '').trim() ? el('p', { class: 'vd-confirm-prompt', dir: 'auto', text: '“' + creator.prompt.trim() + '”' }) : null,
       el('p', { class: 'vd-confirm-price' }, el('strong', { text: T('price', { c }) }),
         opts.admin ? null : document.createTextNode(' ' + T('approx', { a: round10(c * opts.dzd_per_credit.low), b: round10(c * opts.dzd_per_credit.high) }))),
-      opts.admin ? el('p', { class: 'hint', text: T('admin_free', { usd: (USD[choice.level] * choice.seconds).toFixed(2) }) })
+      opts.admin ? el('p', { class: 'hint', text: T('admin_free', { usd: usd() }) })
         : el('p', { text: T('confirm_used', { c, m: credits - c }) }),
       el('p', { class: 'hint', text: T('confirm_wait') }),
       el('div', { class: 'vd-confirm-actions' }, el('button', { type: 'button', class: 'btn btn-ghost', text: T('cancel'), onclick: () => renderForm() }), yes),
@@ -487,7 +548,7 @@
           ? await api('/api/videos', {
             method: 'POST',
             body: {
-              generation_id: pic.gen, level: choice.level, seconds: choice.seconds, motion: choice.motion, sound: choice.sound, credits: c,
+              generation_id: pic.gen, model: choice.model, level: choice.level, seconds: choice.seconds, motion: choice.motion, sound: choice.sound, credits: c,
               note: choice.note || '', avoid: choice.avoid || '', speed: choice.speed, look: choice.look, light: choice.light, music: choice.music,
             },
           })
@@ -604,6 +665,7 @@
   function creatorForm(credits) {
     const f = new FormData();
     f.append('kind', creator.kind);
+    f.append('model', choice.model);
     f.append('prompt', (creator.prompt || '').trim());
     f.append('level', choice.level);
     f.append('seconds', String(choice.seconds));
@@ -626,23 +688,24 @@
       choice.speed !== 'normal' ? T('sp_' + choice.speed) : '',
       choice.look !== 'auto' ? T('lk_' + choice.look) : '',
       choice.light !== 'auto' ? T('lt_' + choice.light) : '',
-      choice.sound ? T('mu_' + choice.music) : T('no_music'),
+      choice.sound || curModel().sound === 'always' ? T('mu_' + choice.music) : T('no_music'),
     ].filter(Boolean);
-    return [how, lvl, T('secs', { n: choice.seconds }), shape, ...extra].join(' · ');
+    return [how, modelInfo(choice.model).tag, lvl, T('secs', { n: choice.seconds }), shape, ...extra].join(' · ');
   }
 
   // Opens the video studio's form; preset = { kind, slots } (e.g. from a picture's 🎬 button).
   async function startStudio(preset) {
     opts = await api('/api/videos/options');
     const saved = load('choice', {});
-    const lvlIds = opts.levels.map((l) => l.id);
     const has = (list, v, d) => ((list || []).includes(v) ? v : d);
+    choice = { model: (opts.models || []).some((m) => m.id === saved.model) ? saved.model : (opts.default_model || 'wan-3.0') };
     const lens = lengths();
     const want = saved.seconds || 5;
     choice = {
+      model: choice.model,
       motion: has(opts.motions, saved.motion, opts.motions[0]),
       camera: has(opts.cameras, saved.camera, 'auto'),
-      level: lvlIds.includes(saved.level) ? saved.level : (lvlIds.includes('standard') ? 'standard' : lvlIds[0]),
+      level: saved.level || 'standard',
       seconds: lens.reduce((a, n) => (Math.abs(n - want) < Math.abs(a - want) ? n : a), lens[0]),
       aspect: opts.aspects.includes(saved.aspect) ? saved.aspect : '9:16',
       sound: saved.sound !== false,
@@ -652,6 +715,7 @@
       music: has(opts.music, saved.music, 'calm'),
       note: '', avoid: '',
     };
+    fitModel();
     const kinds = KINDS.map((k) => k[0]);
     const kind = preset && kinds.includes(preset.kind) ? preset.kind : (kinds.includes(load('kind', '')) ? load('kind', '') : 'product');
     creator = { kind, prompt: '', slots: (preset && preset.slots) || [] };
@@ -677,7 +741,7 @@
     const grid = el('div', { class: 'vd-grid' });
     videos.forEach((v) => {
       const card = el('article', { class: 'vd-card vd-' + v.status, 'data-id': v.id });
-      const meta = `${T('l_' + v.level)} · ${T('secs', { n: v.seconds })} · ${v.aspect === 'auto' ? T('auto') : v.aspect}`;
+      const meta = [v.model ? modelInfo(v.model).tag : '', `${T('lv_' + v.level)} ${resLabel(v.resolution || '')}`.trim(), T('secs', { n: v.seconds }), v.aspect === 'auto' ? T('auto') : v.aspect].filter(Boolean).join(' · ');
       if (v.status === 'done') {
         const vid = el('video', { class: 'vd-video', controls: true, playsinline: true, preload: 'metadata', src: v.video_url, poster: v.preview_url || undefined });
         if (v.aspect !== 'auto') vid.style.aspectRatio = v.aspect.replace(':', '/');
