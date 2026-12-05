@@ -2038,15 +2038,21 @@ const VIDEO_LEVELS = {
 };
 const VIDEO_SECONDS = { min: 5, max: 15, adminMin: 2, adminMax: 30 };
 const VIDEO_ASPECTS = { '9:16': [9, 16], '1:1': [1, 1], '16:9': [16, 9], '3:4': [3, 4] };
+// Ready-made motions for product videos. Wan follows one named camera move with a duration far better than
+// vague words ("slowly", "cinematic"), and without one it barely moves; so each motion is one clear move,
+// timed to the whole clip, starting from the first second. s = the video's length in seconds.
 const VIDEO_MOTIONS = {
-  orbit: 'The camera slowly orbits around the product, showing it from different angles.',
-  push: 'Slow cinematic camera push-in toward the product.',
-  light: 'The camera stays still while soft light sweeps slowly across the product, with gentle reflections.',
-  reveal: 'Start close on the product details, then the camera slowly pulls back to show the whole product.',
+  orbit: (s) => `Camera orbits smoothly clockwise around the product at product height, a continuous half circle over the full ${s} seconds, keeping it centred in frame and showing its front, side and back. The camera is clearly moving from the first second to the last.`,
+  push: (s) => `Camera starts on a wide shot of the product and pushes forward steadily over the full ${s} seconds, ending in a tight close-up on its label and details. Clear forward movement, the background shifts with perspective.`,
+  light: (s) => `A bright band of light sweeps slowly from left to right across the product over ${s} seconds, so highlights and reflections glide across its surface and shadows move with it, while the camera drifts gently closer.`,
+  reveal: (s) => `Starts on an extreme close-up of the product's texture and details, then the camera pulls back steadily over ${s} seconds to reveal the whole product in its setting.`,
+  spin: (s) => `The product turns a full 360 degrees on a slowly rotating turntable over ${s} seconds, showing every side, while the camera stays fixed at product height.`,
+  float: (s) => `The product lifts gently off the surface and floats in the air, rotating slowly, with soft light particles drifting around it, over ${s} seconds; the camera slowly circles it.`,
 };
+// What must not change. Kept short: long "keep it still" wording makes the model freeze the shot.
 const VIDEO_KEEP =
-  'Professional product video with smooth, stable motion. Keep the product exactly as in the image: ' +
-  'same shape, proportions, colors, logo, label and text. Do not add new objects, people, hands or text. No morphing.';
+  'The product itself stays identical to the picture: same shape, proportions, colors, logo, label and text, ' +
+  'in sharp focus. No people, hands or new text. Smooth professional advertising video.';
 const VIDEO_DAILY = 5;          // videos per account per 24 hours (admins: 30)
 const VIDEO_AT_ONCE = 2;        // videos being made at the same time per account
 const VIDEO_TIMEOUT_MS = 30 * 60 * 1000;
@@ -2195,7 +2201,7 @@ async function startVideo(request, env) {
     aspect = SIZE_ASPECT[gen.size] || '1:1';
     ratio = 'adaptive';
     const extra = user.is_admin ? String(body.note || '').trim().slice(0, 500) : '';
-    prompt = [VIDEO_MOTIONS[motion], extra, VIDEO_KEEP, soundLine].filter(Boolean).join(' ');
+    prompt = [VIDEO_MOTIONS[motion](seconds), extra, VIDEO_KEEP, soundLine].filter(Boolean).join(' ');
     pictures.push({ key: gen.output_key });
   } else {
     motion = kind;

@@ -8,7 +8,8 @@
     en: {
       btn: 'Video', title: 'Make a video', motion: 'Motion', level: 'Quality', length: 'Length', shape: 'Shape',
       sound: 'Background music', note: 'Extra instruction (admin only)',
-      m_orbit: 'Turn around', m_push: 'Move closer', m_light: 'Light sweep', m_reveal: 'Reveal',
+      m_orbit: 'Turn around', m_push: 'Move closer', m_light: 'Light sweep', m_reveal: 'Reveal', m_spin: 'Turntable', m_float: 'Floating',
+      d_orbit: 'The camera circles around the product.', d_push: 'The camera moves in from wide to a close-up.', d_light: 'A band of light glides across the product.', d_reveal: 'Starts on the details, then pulls back to show it all.', d_spin: 'The product spins 360° on a turntable.', d_float: 'The product floats and turns in the air.',
       l_test: 'Test 480p', l_standard: 'Standard 720p', l_premium: 'Premium 1080p',
       s_916: 'TikTok / Reels', s_11: 'Square', s_169: 'Wide', s_34: 'Portrait',
       price: '{c} credits', approx: '≈ {a}–{b} DA', have: 'You have {n} → {m} left', short: 'You need {n} more credits.',
@@ -45,7 +46,8 @@
     fr: {
       btn: 'Vidéo', title: 'Créer une vidéo', motion: 'Mouvement', level: 'Qualité', length: 'Durée', shape: 'Format',
       sound: 'Musique de fond', note: 'Instruction en plus (admin)',
-      m_orbit: 'Tour du produit', m_push: 'Rapprochement', m_light: 'Balayage de lumière', m_reveal: 'Révélation',
+      m_orbit: 'Tour du produit', m_push: 'Rapprochement', m_light: 'Balayage de lumière', m_reveal: 'Révélation', m_spin: 'Plateau tournant', m_float: 'Lévitation',
+      d_orbit: 'La caméra tourne autour du produit.', d_push: 'La caméra avance du plan large au gros plan.', d_light: 'Une bande de lumière glisse sur le produit.', d_reveal: 'Commence sur les détails, puis recule pour tout montrer.', d_spin: 'Le produit tourne à 360° sur un plateau.', d_float: 'Le produit flotte et tourne dans les airs.',
       l_test: 'Test 480p', l_standard: 'Standard 720p', l_premium: 'Premium 1080p',
       s_916: 'TikTok / Reels', s_11: 'Carré', s_169: 'Large', s_34: 'Portrait',
       price: '{c} crédits', approx: '≈ {a}–{b} DA', have: 'Vous avez {n} → il restera {m}', short: 'Il vous manque {n} crédits.',
@@ -82,7 +84,8 @@
     ar: {
       btn: 'فيديو', title: 'إنشاء فيديو', motion: 'الحركة', level: 'الجودة', length: 'المدة', shape: 'الشكل',
       sound: 'موسيقى خلفية', note: 'تعليمات إضافية (للمشرف فقط)',
-      m_orbit: 'دوران حول المنتج', m_push: 'اقتراب', m_light: 'مرور الضوء', m_reveal: 'كشف تدريجي',
+      m_orbit: 'دوران حول المنتج', m_push: 'اقتراب', m_light: 'مرور الضوء', m_reveal: 'كشف تدريجي', m_spin: 'قاعدة دوّارة', m_float: 'طفو في الهواء',
+      d_orbit: 'تدور الكاميرا حول المنتج.', d_push: 'تقترب الكاميرا من لقطة واسعة إلى لقطة قريبة.', d_light: 'يمرّ شريط من الضوء على المنتج.', d_reveal: 'تبدأ بالتفاصيل ثم تبتعد لتُظهر المنتج كاملًا.', d_spin: 'يدور المنتج 360° على قاعدة دوّارة.', d_float: 'يطفو المنتج ويدور في الهواء.',
       l_test: 'تجربة 480p', l_standard: 'عادي 720p', l_premium: 'ممتاز 1080p',
       s_916: 'تيك توك / ريلز', s_11: 'مربع', s_169: 'عريض', s_34: 'طولي',
       price: '{c} رصيد', approx: '≈ {a}–{b} دج', have: 'لديك {n} ← يتبقى {m}', short: 'تحتاج {n} رصيد إضافي.',
@@ -124,7 +127,7 @@
     return s;
   };
   const ASPECT_LABEL = { '9:16': 's_916', '1:1': 's_11', '16:9': 's_169', '3:4': 's_34' };
-  const ICON = { orbit: '⟳', push: '⤢', light: '☀', reveal: '◎' };
+  const ICON = { orbit: '⟳', push: '⤢', light: '☀', reveal: '◎', spin: '↻', float: '✦' };
 
   function el(tag, attrs, ...kids) {
     const n = document.createElement(tag);
@@ -336,8 +339,10 @@
     }
 
     if (creator.kind === 'product') {
+      const desc = el('p', { class: 'hint vd-motion-desc', 'aria-live': 'polite', text: T('d_' + choice.motion) });
       b.append(el('h3', { class: 'vd-h', text: T('motion') }),
-        chips(T('motion'), opts.motions.map((m) => [m, T('m_' + m), ICON[m]]), choice.motion, (v) => { choice.motion = v; remember(); }));
+        chips(T('motion'), opts.motions.map((m) => [m, T('m_' + m), ICON[m]]), choice.motion, (v) => { choice.motion = v; desc.textContent = T('d_' + v); remember(); }),
+        desc);
       return;
     }
     const label = creator.kind === 'frames' ? T('prompt_opt') : T('prompt');
