@@ -1,5 +1,5 @@
-# Every 5 minutes, asks the site to collect finished videos. Cloudflare's every-minute trigger is not set
-# on the live Worker, and visits only help while people are on the site; this covers quiet hours.
+# Every 5 minutes, asks the site to collect finished videos. Cloudflare cron triggers are not used (see wrangler.toml)
+# Visits help only while people are on the site; this covers quiet hours.
 name: Video check
 on:
   schedule:
