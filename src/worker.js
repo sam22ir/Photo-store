@@ -2510,8 +2510,10 @@ async function adminVideos(request, env) {
       ? env.DB.prepare(`SELECT id, email FROM users WHERE id IN (${settings.beta.map(() => '?').join(',')})`).bind(...settings.beta)
       : env.DB.prepare('SELECT id, email FROM users WHERE 0'),
   ]);
+  const cron = await env.DB.prepare("SELECT updated_at FROM settings WHERE key = 'video_cron'").first();
   return json({
     mode: settings.mode,
+    cron_last: cron ? cron.updated_at : null,
     beta: beta.results,
     stats: stats.results,
     balance: await videoKeyBalance(env),
@@ -2766,7 +2768,12 @@ export default {
     const e = withStorage(env);
     if (event.cron === '* * * * *') {
       // Every minute: move videos on (most minutes there is nothing to do, so this is one quick query).
-      ctx.waitUntil(checkRunningVideos(e).catch((err) => console.error('video cron', err)));
+      // The time of each run is kept so the admin page can show whether this check is really running.
+      ctx.waitUntil((async () => {
+        await checkRunningVideos(e);
+        await e.DB.prepare("INSERT INTO settings (key, value, updated_at) VALUES ('video_cron', '1', ?1) ON CONFLICT(key) DO UPDATE SET updated_at = ?1")
+          .bind(Date.now()).run();
+      })().catch((err) => console.error('video cron', err)));
       return;
     }
     ctx.waitUntil(Promise.all([cleanup(e), cleanupVideos(e)]));

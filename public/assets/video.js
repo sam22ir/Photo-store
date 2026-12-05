@@ -531,12 +531,12 @@
   function schedulePoll() {
     clearTimeout(pollTimer);
     const busy = videos.some((v) => v.status === 'running' || v.status === 'starting' || v.status === 'saving');
-    if (busy) pollTimer = setTimeout(() => { if (!document.hidden) refresh(); else schedulePoll(); }, 10000);
+    if (busy) pollTimer = setTimeout(() => { if (!document.hidden) refresh(); else schedulePoll(); }, 5000);
   }
   setInterval(() => {
     document.querySelectorAll('.vd-timer').forEach((t) => { t.textContent = fmtTime(Date.now() - Number(t.dataset.start)); });
   }, 1000);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && videos.some((v) => v.status === 'running')) refresh(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && videos.some((v) => ['starting', 'running', 'saving'].includes(v.status))) refresh(); });
   document.addEventListener('i18n:change', () => { renderList(); renderEntry(); if (sheet) { sheet.remove(); sheet = null; } });
 
 
