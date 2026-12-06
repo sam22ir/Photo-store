@@ -1,5 +1,6 @@
-// Animate: the customer picks a template, adds a few words (or has Claude write them from one line) and pictures,
-// watches a live preview, and the phone draws the video and uploads the MP4 (animate-canvas.js, animate-encode.js).
+// Animate: the customer describes the video in a few words, optionally adds pictures, and chooses how long it is and what
+// shape. Claude writes the words and picks the colours from the description; the number of pictures decides the design.
+// A live preview shows the result; the phone then draws the video and uploads the MP4 (animate-canvas.js, animate-encode.js).
 // Lives in the "Animate" tab of the video studio.
 // English only for now (the tab is admin/beta only); every string is in TXT so it can be translated later.
 (function () {
@@ -11,18 +12,28 @@
   const lt = (s) => `\u2066${s}\u2069`;
   const TXT = {
     tab: 'Animate',
-    intro: 'Make a short promo video from your pictures and a few words. Ready in about a minute.',
-    t_template: '1. Choose a style',
-    t_idea: 'Describe it in one line',
-    idea_ph: 'Example: summer perfume, 20% off, delivery to all wilayas',
-    idea_btn: 'Fill it for me',
-    idea_busy: 'Writing…',
-    idea_hint: 'Claude writes the words below from your line. You can change anything after.',
-    t_pics: '2. Pictures',
-    t_words: '3. Words',
-    t_colour: '4. Colour',
+    intro: 'Describe the video you want. Add pictures if you have them, then choose how long it is and what shape.',
+    t_prompt: 'Your video',
+    prompt_ph: 'Example: summer perfume, 20% off, free delivery to all wilayas. Call 0555 00 00 00',
+    prompt_hint: 'Say what it is about, the offer, and a phone number if you want one shown. Arabic, French or English.',
+    t_pics: 'Pictures (optional)',
+    pics_hint: 'No picture: words on a colour. One picture: an offer. Two to four: a slideshow with a price card.',
+    t_length: 'Length',
+    t_ratio: 'Shape',
+    write: 'Write my video',
+    write_again: 'Write again',
+    writing: 'Writing…',
+    stale: 'You changed something. Tap “Write my video” to update the preview.',
+    need_prompt: 'Describe your video first.',
+    need_write: 'Tap “Write my video” first.',
+    t_words: 'Words',
+    length_off: 'A short video cannot show this many pictures.',
+    preview_sample: 'This is a sample. Tap “Write my video” to see yours.',
+    plan_failed: 'Could not write the words this time. You can write them yourself under “Edit words”.',
     t_preview: 'Preview',
     preview_hint: 'This is how your video will look. It plays again and again.',
+    edit_words: 'Edit words',
+    t_colour: 'Colour',
     pic: 'Picture',
     pic_add: 'Add picture',
     pic_sub: 'Camera · phone · my pictures',
@@ -39,10 +50,9 @@
     free: 'Free (admin)',
     credits: (n) => (n === 1 ? '1 credit' : `${n} credits`),
     confirm_title: 'Make this video?',
-    confirm_text: (price, sec, onPhone) => `${price ? TXT.credits(price) : 'No credits'} · ${sec} seconds. ${onPhone ? 'Your phone makes it in about a minute. Keep this page open.' : 'It usually takes about a minute and appears in My videos.'}`,
+    confirm_text: (price, sec, shape, onPhone) => `${price ? TXT.credits(price) : 'No credits'} · ${sec} seconds · ${shape}. ${onPhone ? 'Your phone makes it in about a minute. Keep this page open.' : 'It usually takes about a minute and appears in My videos.'}`,
     confirm_yes: 'Yes, make it',
     started: 'Your video is being made.',
-    need_pic: (n) => (n === 1 ? 'Add a picture first.' : `Add at least ${n} pictures first.`),
     need_headline: 'Write the headline first.',
     reading: 'Reading the picture…',
     not_pic: 'Please choose a picture file.',
@@ -64,21 +74,32 @@
     secs: (n) => `${n} s`,
   };
 
-  const S = { opts: null, tpl: 'offer', palette: 'green', fields: {}, slots: [], idea: '', myPictures: null, planBusy: false, makeBusy: false, phone: false };
+  const MAX_PICS = 4;
+  // idea: what the customer typed. planned: Claude wrote the words; planFor / planTpl: the description and the design they were
+  // written for. edit: the "Edit words" box is open.
+  const S = { opts: null, palette: 'green', fields: {}, slots: [], idea: '', ratio: '9:16', seconds: 10, planned: false, planFor: '', planTpl: '',
+    edit: false, myPictures: null, planBusy: false, makeBusy: false, phone: false };
   let hooks = {};
   let root = null;
   let previewTimer = null;
   let canvasEl = null;
 
-  const tpl = () => S.opts.templates.find((t) => t.id === S.tpl);
-  const slotsNeeded = () => tpl().photos.max;
-  const usedSlots = () => S.slots.filter(Boolean).slice(0, slotsNeeded());
+  const usedSlots = () => S.slots.filter(Boolean).slice(0, MAX_PICS);
   const photoCount = () => usedSlots().length;
+  // The design follows the pictures (the same rule as the server's templateFor).
+  const tplId = () => { const n = photoCount(); return n <= 0 ? 'title' : n === 1 ? 'offer' : 'showcase'; };
+  const tpl = () => S.opts.templates.find((t) => t.id === tplId());
+  // The render server only makes 9:16 at the design's own length; a phone makes what the customer picked.
+  const choosable = () => S.phone;
+  const ratioInfo = () => S.opts.ratios.find((r) => r.id === S.ratio) || S.opts.ratios[0];
   const lengthNow = () => {
+    if (S.phone) return S.seconds;
     const t = tpl();
-    if (t.id === 'showcase') return 3 * Math.max(photoCount(), t.photos.min) + 3;
-    return t.seconds[0];
+    return t.id === 'showcase' ? 3 * Math.max(photoCount(), t.photos.min) + 3 : t.seconds[0];
   };
+  const hasWords = () => !!String(S.fields.headline || '').trim();
+  // Claude wrote the words for one description and one design; they are out of date when either changes.
+  const isStale = () => S.planned && (S.idea.trim() !== S.planFor || S.planTpl !== tplId());
 
   // ---------- Text, the same cleaning as the server ----------
   const CONTROL = /[\u0000-\u0008\u000B-\u001F\u007F-\u009F‎‏‪-‮⁦-⁩]/g;
@@ -114,6 +135,11 @@
   // ---------- Live preview: the same drawing code as the real video ----------
   const PV = { ctx: null, scene: null, start: 0, raf: 0, on: false, seq: 0 };
   const FONTS = '/assets/animate/';
+  // The render server only makes 9:16 at the design's own length; a phone makes what the customer picked.
+  const shapeNow = () => (S.phone ? S.ratio : '9:16');
+  const secondsNow = () => (S.phone ? S.seconds : undefined);
+  const sceneSpec = (images, preview) => ({ template: tplId(), palette: palette(), sizes: S.opts.sizes, images, fields: words(preview), ratio: shapeNow(), seconds: secondsNow() });
+
   async function rebuildPreview() {
     const seq = ++PV.seq;
     let images = [];
@@ -121,9 +147,19 @@
     await window.LamsaAnimateCanvas.loadFonts(FONTS);
     if (seq !== PV.seq || !PV.on) return;
     try {
-      PV.scene = window.LamsaAnimateCanvas.build({ template: S.tpl, palette: palette(), sizes: S.opts.sizes, images, fields: words(true) });
+      PV.scene = window.LamsaAnimateCanvas.build(sceneSpec(images, true));
       PV.start = performance.now();
     } catch (e) { /* keep the picture that is showing */ }
+  }
+  // The preview box has the shape of the chosen video.
+  function sizeCanvas() {
+    if (!canvasEl) return;
+    const r = S.opts.ratios.find((x) => x.id === shapeNow()) || S.opts.ratios[0];
+    const k = 540 / Math.min(r.width, r.height);
+    canvasEl.width = Math.round(r.width * k);
+    canvasEl.height = Math.round(r.height * k);
+    const box = canvasEl.parentNode;
+    if (box) { box.dataset.ratio = r.id; box.style.setProperty('--ar', `${r.width} / ${r.height}`); }
   }
   function startPreview() {
     stopPreview();
@@ -133,7 +169,7 @@
     const mine = canvasEl;
     const tick = () => {
       if (!PV.on || mine !== canvasEl || !mine.isConnected) { PV.on = false; return; }
-      if (PV.scene && !document.hidden) PV.scene.draw(PV.ctx, ((performance.now() - PV.start) / 1000) % PV.scene.seconds, mine.width / 1080);
+      if (PV.scene && !document.hidden) PV.scene.draw(PV.ctx, ((performance.now() - PV.start) / 1000) % PV.scene.seconds, mine.width / PV.scene.W);
       PV.raf = requestAnimationFrame(tick);
     };
     PV.raf = requestAnimationFrame(tick);
@@ -144,11 +180,15 @@
     clearTimeout(previewTimer);
     previewTimer = setTimeout(() => { if (PV.on) rebuildPreview(); }, 150);
   }
+  let noteEl = null;
+  const noteText = () => (hasWords() ? TXT.preview_hint : TXT.preview_sample);
   function previewCard() {
-    canvasEl = el('canvas', { class: 'an-canvas', width: '540', height: '960', 'aria-hidden': 'true' });
+    canvasEl = el('canvas', { class: 'an-canvas', 'aria-hidden': 'true' });
     const phoneBox = el('div', { class: 'an-phone' }, canvasEl);
+    sizeCanvas();
+    noteEl = el('p', { class: 'hint an-note', text: noteText() });
     requestAnimationFrame(startPreview);
-    return el('div', { class: 'an-side' }, el('h3', { class: 'vd-h an-h', text: TXT.t_preview }), phoneBox, el('p', { class: 'hint an-note', text: TXT.preview_hint }));
+    return el('div', { class: 'an-side' }, el('h3', { class: 'vd-h an-h', text: TXT.t_preview }), phoneBox, noteEl);
   }
 
   // ---------- Pictures ----------
@@ -170,12 +210,17 @@
     const blob = await new Promise((resolve) => c.toBlob(resolve, 'image/jpeg', 0.9));
     return new File([blob], 'picture.jpg', { type: 'image/jpeg' });
   }
+  // The pictures changed: the design may change with them, and a short video may no longer fit them all.
+  function picturesChanged() {
+    if (!lengthOk(S.seconds)) S.seconds = S.opts.defaults.seconds;
+    renderForm();
+  }
   async function takeFile(i, f) {
     UI.toast(TXT.reading);
     try {
       const file = await shrink(f);
       S.slots[i] = { file, url: URL.createObjectURL(file) };
-      renderForm();
+      picturesChanged();
     } catch (err) { UI.toast(err.message); }
   }
   function addPicture(i) {
@@ -208,7 +253,7 @@
     grid.replaceChildren();
     if (!list.length) grid.append(el('p', { class: 'hint', text: TXT.pick_empty }));
     list.forEach((g) => {
-      grid.append(el('button', { type: 'button', class: 'vd-pick', onclick: () => { S.slots[i] = { gen: g.id, url: g.preview_url, full: g.output_url }; renderForm(); } },
+      grid.append(el('button', { type: 'button', class: 'vd-pick', onclick: () => { S.slots[i] = { gen: g.id, url: g.preview_url, full: g.output_url }; picturesChanged(); } },
         el('img', { src: g.preview_url, alt: '', loading: 'lazy' })));
     });
   }
@@ -222,7 +267,7 @@
         el('button', { type: 'button', class: 'vd-slot-x', 'aria-label': `${TXT.remove} · ${title}`, text: '×', onclick: () => {
           if (item.file && item.url) { URL.revokeObjectURL(item.url); imgCache.delete(item.url); }
           S.slots.splice(i, 1);
-          renderForm();
+          picturesChanged();
         } }));
     }
     return el('button', { type: 'button', class: 'vd-slot vd-slot-add', onclick: () => addPicture(i) },
@@ -232,58 +277,111 @@
       el('small', { text: TXT.pic_sub }));
   }
   function picturesSection() {
-    const t = tpl();
-    if (!t.photos.max) return null;
-    const filled = S.slots.filter(Boolean).length;
-    const shown = Math.min(t.photos.max, Math.max(t.photos.min, filled + 1));
+    S.slots = S.slots.filter(Boolean);   // filled ones keep their order; the empty tile comes right after them
+    const filled = S.slots.length;
     const tiles = [];
-    // Filled slots keep their place; the first empty one comes right after them.
-    const compact = S.slots.filter(Boolean);
-    S.slots = compact;
-    for (let i = 0; i < shown; i++) tiles.push(slotView(i));
-    return el('section', { class: 'vd-sec' }, el('h3', { class: 'vd-h' }, el('span', { text: TXT.t_pics })), el('div', { class: 'vd-slots' }, tiles));
+    for (let i = 0; i < Math.min(MAX_PICS, filled + 1); i++) tiles.push(slotView(i));
+    return el('section', { class: 'vd-sec' },
+      el('h3', { class: 'vd-h' }, el('span', { text: TXT.t_pics })),
+      el('div', { class: 'vd-slots' }, tiles),
+      el('p', { class: 'hint an-blurb', text: TXT.pics_hint }));
+  }
+
+  // ---------- Length and shape ----------
+  // A slideshow gives each picture a share of the length; below this many seconds a picture goes by too fast to see.
+  const MIN_SLIDE = 1.5;
+  function lengthOk(sec) {
+    if (tplId() !== 'showcase') return true;
+    const card = Math.max(2.4, Math.min(3, sec * 0.25));
+    return (sec - card) / photoCount() >= MIN_SLIDE;
+  }
+  function chipRow(label, items, current, pick) {
+    const row = el('div', { class: 'an-chips', role: 'radiogroup', 'aria-label': label });
+    items.forEach((it) => {
+      const b = el('button', { type: 'button', role: 'radio', class: 'an-chip', 'aria-checked': String(current === it.id), disabled: it.disabled },
+        it.shape ? el('span', { class: 'an-chip-shape', style: `--ar:${it.shape}`, 'aria-hidden': 'true' }) : null,
+        el('span', { text: it.text }));
+      b.addEventListener('click', () => pick(it.id));
+      row.append(b);
+    });
+    return row;
+  }
+  function lengthSection() {
+    const items = S.opts.lengths.map((n) => ({ id: n, text: TXT.secs(n), disabled: !lengthOk(n) }));
+    const off = items.some((it) => it.disabled);
+    return el('section', { class: 'vd-sec', 'data-sec': 'length' }, el('h3', { class: 'vd-h' }, el('span', { text: TXT.t_length })),
+      chipRow(TXT.t_length, items, S.seconds, (n) => { S.seconds = n; refreshOptions(); }),
+      off ? el('p', { class: 'hint an-blurb', text: TXT.length_off }) : null);
+  }
+  function shapeSection() {
+    const items = S.opts.ratios.map((r) => ({ id: r.id, text: `${r.name} ${r.id}`, shape: `${r.width} / ${r.height}` }));
+    return el('section', { class: 'vd-sec', 'data-sec': 'shape' }, el('h3', { class: 'vd-h' }, el('span', { text: TXT.t_ratio })),
+      chipRow(TXT.t_ratio, items, S.ratio, (id) => { S.ratio = id; refreshOptions(); }));
+  }
+  // A length or shape was chosen: redraw the two rows, the preview and the price line, nothing else.
+  function refreshOptions() {
+    ['length', 'shape'].forEach((name) => {
+      const old = root.querySelector(`[data-sec="${name}"]`);
+      if (old) old.replaceWith(name === 'length' ? lengthSection() : shapeSection());
+    });
+    sizeCanvas();
+    if (PV.on) rebuildPreview();
+    const bar = root.querySelector('.vd-bar');
+    if (bar) bar.replaceWith(barView());
   }
 
   // ---------- Words ----------
-  async function fillForMe(btn, ta) {
+  async function writeVideo(btn, ta) {
     const idea = ta.value.trim();
     S.idea = idea;
-    if (idea.length < 3) { UI.toast('Write your idea first.'); ta.focus(); return; }
+    if ([...idea].length < 3) { UI.toast(lt(TXT.need_prompt)); ta.focus(); return; }
     if (S.planBusy) return;
-    S.planBusy = true; btn.disabled = true; btn.textContent = TXT.idea_busy;
+    S.planBusy = true; btn.disabled = true; btn.textContent = TXT.writing;
     try {
-      const r = await api('/api/animate/plan', { method: 'POST', body: { template: S.tpl, idea } });
-      S.fields = { ...S.fields, ...r.fields };
+      const r = await api('/api/animate/plan', { method: 'POST', body: { idea, photos: photoCount() } });
+      S.fields = { ...r.fields };
+      if (S.opts.palettes.some((p) => p.id === r.palette)) S.palette = r.palette;
+      S.planned = true; S.planFor = idea; S.planTpl = r.template || tplId();
       renderForm();
+      const side = root.querySelector('.an-side');
+      if (side) side.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     } catch (err) {
-      UI.toast(lt(err.message));
-      btn.disabled = false; btn.textContent = TXT.idea_btn;
+      UI.toast(lt(err.message || TXT.plan_failed));
+      S.edit = true;   // let the customer write the words by hand
+      renderForm();
     } finally { S.planBusy = false; }
   }
-  function ideaSection() {
-    if (!S.opts.planner) return null;
-    const ta = el('textarea', { class: 'input an-idea', rows: '2', maxlength: '400', dir: 'auto', placeholder: TXT.idea_ph, 'aria-label': TXT.t_idea });
+  function promptSection() {
+    const ta = el('textarea', { class: 'input an-idea', rows: '3', maxlength: '500', dir: 'auto', placeholder: TXT.prompt_ph, 'aria-label': TXT.t_prompt });
     ta.value = S.idea;
-    ta.addEventListener('input', () => { S.idea = ta.value; });
-    const btn = el('button', { type: 'button', class: 'btn btn-ghost an-fill', text: TXT.idea_btn });
-    btn.addEventListener('click', () => fillForMe(btn, ta));
-    return el('section', { class: 'vd-sec' }, el('h3', { class: 'vd-h' }, el('span', { text: TXT.t_idea })), ta,
-      el('div', { class: 'an-fill-row' }, btn, el('small', { class: 'hint', text: TXT.idea_hint })));
+    const stale = el('p', { class: 'hint an-stale', role: 'status', text: TXT.stale });
+    stale.hidden = !isStale();
+    ta.addEventListener('input', () => { S.idea = ta.value; stale.hidden = !isStale(); });
+    const btn = el('button', { type: 'button', class: `btn ${hasWords() ? 'btn-ghost' : 'btn-primary'} an-write`, text: hasWords() ? TXT.write_again : TXT.write });
+    btn.addEventListener('click', () => writeVideo(btn, ta));
+    return {
+      box: el('section', { class: 'vd-sec' }, el('h3', { class: 'vd-h' }, el('span', { text: TXT.t_prompt })), ta,
+        el('p', { class: 'hint an-blurb', text: TXT.prompt_hint })),
+      write: el('div', { class: 'vd-sec an-write-row' }, btn, stale),
+    };
   }
-  function wordsSection() {
+  function wordsFields() {
     const t = tpl();
-    const rows = t.fields.map((name) => {
+    return t.fields.map((name) => {
       const def = S.opts.fields[name];
       const input = el('input', { class: 'input', type: 'text', dir: 'auto', maxlength: String(def.max), placeholder: def.hint, 'data-field': name,
         autocomplete: 'off', 'aria-required': t.required.includes(name) ? 'true' : null });
       input.value = S.fields[name] || '';
-      input.addEventListener('input', () => { S.fields[name] = input.value; schedulePreview(); });
+      input.addEventListener('input', () => {
+        S.fields[name] = input.value;
+        if (noteEl) noteEl.textContent = noteText();
+        schedulePreview();
+      });
       const label = el('span', { class: 'vd-field-label', text: def.label + (t.required.includes(name) ? ` (${TXT.required})` : '') });
-      return el('label', { class: 'vd-field' }, label, input);
+      return el('label', { class: 'vd-field', 'data-name': name }, label, input);
     });
-    return el('section', { class: 'vd-sec' }, el('h3', { class: 'vd-h' }, el('span', { text: TXT.t_words })), ...rows);
   }
-  function colourSection() {
+  function colourRow() {
     const row = el('div', { class: 'an-colours', role: 'radiogroup', 'aria-label': TXT.t_colour });
     S.opts.palettes.forEach((p) => {
       row.append(el('button', {
@@ -292,25 +390,27 @@
         onclick: () => { S.palette = p.id; row.querySelectorAll('.an-sw').forEach((b) => b.setAttribute('aria-checked', String(b.title === p.name))); schedulePreview(); },
       }, el('span', { class: 'an-sw-dot' }), el('span', { class: 'an-sw-name', text: p.name })));
     });
-    return el('section', { class: 'vd-sec' }, el('h3', { class: 'vd-h' }, el('span', { text: TXT.t_colour })), row);
+    return row;
+  }
+  // The words and the colour, for the customer who wants to change what Claude wrote: behind a small "Edit words" link.
+  function editWords() {
+    if (!S.opts.planner) {
+      // Nothing writes the words here, so the customer does.
+      return el('section', { class: 'vd-sec an-edit-open' }, el('h3', { class: 'vd-h' }, el('span', { text: TXT.t_words })), ...wordsFields(),
+        el('h3', { class: 'vd-h' }, el('span', { text: TXT.t_colour })), colourRow());
+    }
+    if (!hasWords() && !S.edit) return null;
+    const box = el('details', { class: 'an-edit' }, el('summary', { text: TXT.edit_words }),
+      el('div', { class: 'an-edit-body' }, ...wordsFields(), el('h3', { class: 'vd-h' }, el('span', { text: TXT.t_colour })), colourRow()));
+    box.open = !!S.edit;
+    box.addEventListener('toggle', () => { S.edit = box.open; });
+    return box;
   }
 
-  // ---------- Style cards, price bar, start ----------
-  function styleCards() {
-    const grid = el('div', { class: 'vd-kinds an-kinds', role: 'radiogroup', 'aria-label': TXT.t_template });
-    S.opts.templates.forEach((t) => {
-      grid.append(el('button', {
-        type: 'button', role: 'radio', class: 'vd-kind', 'aria-checked': String(S.tpl === t.id),
-        onclick: () => { if (S.tpl !== t.id) { S.tpl = t.id; renderForm(); } },
-      }, el('strong', { text: t.name }), el('small', { text: t.seconds.length > 1 ? `${t.seconds[0]}-${t.seconds[t.seconds.length - 1]} s` : `${t.seconds[0]} s` })));
-    });
-    return el('section', { class: 'vd-sec' }, el('h3', { class: 'vd-h' }, el('span', { text: TXT.t_template })), grid, el('p', { class: 'hint an-blurb', text: tpl().blurb }));
-  }
+  // ---------- Price bar, start ----------
   function problem() {
-    const t = tpl();
-    if (photoCount() < t.photos.min) return TXT.need_pic(t.photos.min);
-    if (!(S.fields.headline || '').trim()) return TXT.need_headline;
-    return '';
+    if (hasWords()) return '';
+    return S.opts.planner && !S.edit ? TXT.need_write : TXT.need_headline;
   }
   function barView() {
     const price = S.opts.price;
@@ -318,20 +418,27 @@
     const short = price > have;
     const priceBox = el('div', { class: 'vd-price' },
       el('strong', { text: S.opts.admin ? TXT.free : TXT.credits(price) }),
-      el('span', { class: 'hint', text: `${TXT.secs(lengthNow())} · 9:16` }));
+      el('span', { class: 'hint', text: `${TXT.secs(lengthNow())} · ${shapeNow()}` }));
     const go = el('button', { type: 'button', class: 'btn btn-primary vd-go', text: short ? TXT.buy : TXT.make });
     if (!S.phone && !S.opts.server) go.disabled = true;
     go.addEventListener('click', () => {
       if (short) { location.href = 'buy.html'; return; }
       const p = problem();
-      if (p) { UI.toast(lt(p)); const first = root.querySelector('[data-field="headline"]'); if (first && p === TXT.need_headline) first.focus(); return; }
+      if (p) {
+        UI.toast(lt(p));
+        const first = root.querySelector('[data-field="headline"]');
+        if (first && p === TXT.need_headline) first.focus();
+        return;
+      }
       confirmStart(go);
     });
     return el('div', { class: 'vd-bar' }, el('div', { class: 'vd-bar-price' }, priceBox), go);
   }
   async function confirmStart(go) {
     if (S.makeBusy) return;
-    const ok = await UI.confirm({ title: lt(TXT.confirm_title), text: lt(TXT.confirm_text(S.opts.price, lengthNow(), S.phone)), yes: TXT.confirm_yes });
+    const r = ratioInfo();
+    const shape = S.phone ? `${r.name} ${r.id}` : '9:16';
+    const ok = await UI.confirm({ title: lt(TXT.confirm_title), text: lt(TXT.confirm_text(S.opts.price, lengthNow(), shape, S.phone)), yes: TXT.confirm_yes });
     if (!ok) return;
     S.makeBusy = true; go.disabled = true; go.textContent = '…';
     try {
@@ -348,7 +455,7 @@
 
   function startForm() {
     const form = new FormData();
-    form.append('template', S.tpl);
+    form.append('template', tplId());
     form.append('palette', S.palette);
     form.append('fields', JSON.stringify(words(false)));
     form.append('credits', String(S.opts.price));
@@ -412,6 +519,8 @@
     const form = startForm();
     form.append('render', 'phone');
     form.append('photos', String(items.length));
+    form.append('ratio', S.ratio);
+    form.append('seconds', String(S.seconds));
     const r = await api('/api/animate', { method: 'POST', form });
     hooks.setCredits(r.credits);
     const id = r.video.id;
@@ -426,7 +535,7 @@
       ui.set(TXT.step_pics, 0.02);
       const images = await Promise.all(items.map((it) => loadImg(it.full || it.url)));
       await window.LamsaAnimateCanvas.loadFonts(FONTS);
-      const scene = window.LamsaAnimateCanvas.build({ template: S.tpl, palette: palette(), sizes: S.opts.sizes, images, fields });
+      const scene = window.LamsaAnimateCanvas.build({ ...sceneSpec(images, false), fields });
       ui.set(TXT.step_draw, 0.05);
       const made = await LamsaAnimateEncode.make(scene, { signal: stop.signal, onProgress: (p) => ui.set(TXT.step_draw, 0.05 + 0.85 * p) });
       const still = await LamsaAnimateEncode.poster(scene);
@@ -475,13 +584,21 @@
       return;
     }
     const keepScroll = window.scrollY;
-    const main = el('div', { class: 'an-main' }, ideaSection(), picturesSection(), wordsSection(), colourSection());
-    root.replaceChildren(
+    const prompt = S.opts.planner ? promptSection() : null;
+    const main = el('div', { class: 'an-main' },
+      prompt && prompt.box,
+      picturesSection(),
+      choosable() ? lengthSection() : null,
+      choosable() ? shapeSection() : null,
+      prompt && prompt.write);
+    // replaceChildren turns a null into the text "null", so empty parts are left out first.
+    root.replaceChildren(...[
       el('p', { class: 'hint an-intro', text: TXT.intro }),
       S.phone || S.opts.server ? null : el('p', { class: 'hint an-warn', role: 'alert', text: TXT.no_support }),
-      styleCards(),
       el('div', { class: 'an-grid' }, main, previewCard()),
-      barView());
+      editWords(),
+      barView(),
+    ].filter(Boolean));
     if (document.activeElement === document.body) window.scrollTo({ top: keepScroll });
   }
 
@@ -494,6 +611,7 @@
       } catch (err) {
         return false;   // this account cannot use Animate: no tab
       }
+      S.ratio = S.opts.defaults.ratio; S.seconds = S.opts.defaults.seconds;
       // Can this phone draw and encode the video itself? (Needs the page's own H.264 encoder.)
       try { S.phone = !!(window.LamsaAnimateEncode && window.LamsaAnimateCanvas && await LamsaAnimateEncode.supported()); } catch (e) { S.phone = false; }
       renderForm();

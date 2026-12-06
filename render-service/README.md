@@ -73,7 +73,7 @@ In Cloudflare, Worker `lamsa-studio` > Settings > Variables and Secrets:
 | --- | --- | --- |
 | `RENDER_API_BASE` | text | the render server's address, e.g. `https://render.example.com` |
 | `RENDER_API_KEY` | secret | the same secret as the server |
-| `PLAN_MODEL` | text | optional: the Claude model name at codex-relay. Without it the "Fill it for me" box is hidden and the form still works. |
+| `PLAN_MODEL` | text | optional: the Claude model name at codex-relay. Without it the description box is hidden and the customer writes the words under "Edit words". |
 | `PLAN_API_BASE`, `PLAN_API_KEY` | text, secret | optional: another address/key for that model. Default: the same as the image service. |
 | `PLAN_API_STYLE` | text | optional: `anthropic` if the service takes the Anthropic messages format. Default is the OpenAI chat format. |
 | `ANIMATE_CREDITS` | text | optional: price of one video in credits. Default 3. Admins pay nothing. |

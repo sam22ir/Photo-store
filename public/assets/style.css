@@ -2226,10 +2226,9 @@ body.gx-selecting .studio { padding-bottom: 84px; }
 
 /* Animate tab (video studio): style cards, live preview, colours */
 .an-intro { margin: 0 0 16px; }
-.an-kinds { grid-template-columns: repeat(3, 1fr); }
 .an-grid { display: grid; gap: 4px; }
 .an-side { display: flex; flex-direction: column; align-items: center; padding: 22px 0 18px; border-top: 1px solid var(--border); }
-.an-phone { position: relative; width: min(230px, 62vw); aspect-ratio: 9 / 16; overflow: hidden; border-radius: 22px; background: #0F172A; box-shadow: 0 14px 34px rgba(16, 24, 40, .22); }
+.an-phone { position: relative; width: min(230px, 62vw); aspect-ratio: var(--ar, 9 / 16); overflow: hidden; border-radius: 22px; background: #0F172A; box-shadow: 0 14px 34px rgba(16, 24, 40, .22); }
 .an-canvas { display: block; width: 100%; height: 100%; background: #0F172A; }
 .an-warn { margin: 0 0 12px; padding: 10px 12px; border-radius: var(--r-sm); background: var(--danger-bg); color: var(--danger); }
 .an-render { position: fixed; inset: 0; z-index: 2000; display: flex; align-items: center; justify-content: center; padding: 20px; background: rgba(15, 23, 42, .62); }
@@ -2250,9 +2249,25 @@ body.gx-selecting .studio { padding-bottom: 84px; }
 .an-sw:hover { border-color: var(--border-strong); }
 .an-sw[aria-checked="true"] { border-color: var(--accent); background: var(--tint); color: var(--accent-h); font-weight: 600; }
 .an-sw-dot { width: 28px; height: 28px; border-radius: 50%; background: var(--sw); box-shadow: inset 0 0 0 1.5px rgba(0, 0, 0, .2); }
-.an-kinds .vd-kind { padding: 12px 10px; gap: 2px; }
-.an-kinds .vd-kind strong { font-size: .84rem; overflow-wrap: normal; word-break: keep-all; }
-.an-kinds .vd-kind small { font-size: .74rem; }
+.an-phone[data-ratio="4:5"], .an-phone[data-ratio="1:1"] { width: min(280px, 76vw); }
+.an-phone[data-ratio="16:9"] { width: min(320px, 86vw); }
+.an-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.an-chip { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px; border: 1.5px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--text); font: inherit; font-size: .88rem; cursor: pointer; }
+.an-chip:hover:not(:disabled) { border-color: var(--border-strong); }
+.an-chip[aria-checked="true"] { border-color: var(--accent); background: var(--tint); color: var(--accent-h); font-weight: 600; }
+.an-chip:disabled { opacity: .45; cursor: not-allowed; }
+.an-chip-shape { display: inline-block; height: 22px; aspect-ratio: var(--ar, 9 / 16); border: 2px solid currentColor; border-radius: 4px; opacity: .8; }
+.an-write-row { display: flex; flex-direction: column; gap: 8px; }
+.an-write { width: 100%; }
+.an-stale { margin: 0; color: var(--danger); }
+.an-edit { margin: 18px 0 0; border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--surface); }
+.an-edit > summary { min-height: 44px; display: flex; align-items: center; padding: 0 14px; cursor: pointer; font-size: .9rem; font-weight: 600; color: var(--accent-h); list-style: none; }
+.an-edit > summary::-webkit-details-marker { display: none; }
+.an-edit > summary::after { content: ''; width: 7px; height: 7px; margin: -3px 0 0 10px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg); transition: transform .15s; }
+.an-edit[open] > summary::after { margin-top: 3px; transform: rotate(-135deg); }
+.an-edit-body { padding: 4px 14px 14px; }
+.an-edit-body .vd-h { margin-top: 14px; }
+.an-edit-open { margin-top: 18px; }
 .an-blurb { margin: 10px 0 0; }
 .an-form .vd-slot-full .vd-slot-title { display: none; }
 .an-form .vd-slots { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -2261,4 +2276,5 @@ body.gx-selecting .studio { padding-bottom: 84px; }
   .an-main { grid-column: 1; grid-row: 1; }
   .an-side { grid-column: 2; grid-row: 1; position: sticky; top: 16px; border-top: 0; padding-top: 6px; }
   .an-phone { width: 270px; }
+  .an-phone[data-ratio="4:5"], .an-phone[data-ratio="1:1"], .an-phone[data-ratio="16:9"] { width: 280px; }
 }

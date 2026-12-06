@@ -1,7 +1,7 @@
 // Lamsa Studio - Cloudflare Worker (API and private file access). No dependencies.
 
 import { withStorage } from './storage.js';
-import { ANIMATE_ASPECT, TEMPLATES, PALETTES, FIELDS, SIZES as ANIMATE_SIZES, scrimRgb, normalizeProps, cleanFields, templateSeconds, plannerPrompt } from './animate.js';
+import { ANIMATE_ASPECT, ANIMATE_RATIOS, ANIMATE_LENGTHS, ANIMATE_DEFAULTS, TEMPLATES, PALETTES, FIELDS, SIZES as ANIMATE_SIZES, scrimRgb, normalizeProps, cleanPlan, templateSeconds, templateFor, plannerPrompt } from './animate.js';
 
 const PACKS = [
   // 35 DZD a picture in Starter, about 26 in Shop and about 23 in Pro.
@@ -2830,7 +2830,7 @@ const ANIMATE_COST_USD = 0.002;             // rough machine time per video, onl
 const ANIMATE_TIMEOUT_MS = 20 * 60 * 1000;  // a render server job may wait in its queue first
 const ANIMATE_PHONE_TIMEOUT_MS = 10 * 60 * 1000;   // a phone that never sends the file
 const ANIMATE_MAX_BYTES = 40 * 1024 * 1024; // a 12 s video is 4-8 MB
-const ANIMATE_PLANS_PER_HOUR = 20;          // "Fill it for me" tries per account per hour (admins: 100)
+const ANIMATE_PLANS_PER_HOUR = 20;          // "Write my video" tries per account per hour (admins: 100)
 const isAnimate = (v) => String(v.model || '').startsWith('animate-');
 
 const animatePrice = (env) => {
@@ -2866,6 +2866,8 @@ async function animateOptions(request, env) {
     access, admin: !!user.is_admin, credits: user.credits, price: user.is_admin ? 0 : animatePrice(env),
     available: true, server: !!(env.RENDER_API_BASE && env.RENDER_API_KEY), planner: !!env.PLAN_MODEL,
     templates, fields: FIELDS, aspect: ANIMATE_ASPECT, sizes: ANIMATE_SIZES,
+    ratios: Object.entries(ANIMATE_RATIOS).map(([id, r]) => ({ id, name: r.name, width: r.width, height: r.height })),
+    lengths: ANIMATE_LENGTHS, defaults: ANIMATE_DEFAULTS,
     palettes: Object.entries(PALETTES).map(([id, p]) => ({
       id, name: p.name, swatch: p.swatch, bg: p.bg, fg: p.fg, hi: p.hi, accent: p.accent, accentInk: p.accentInk, scrim: scrimRgb(p),
     })),
@@ -2878,7 +2880,7 @@ async function animateOptions(request, env) {
 async function animateAsk(env, system, userText) {
   const base = String(env.PLAN_API_BASE || env.IMAGE_API_BASE || '').replace(/\/+$/, '');
   const key = env.PLAN_API_KEY || env.IMAGE_API_KEY;
-  if (!env.PLAN_MODEL || !base || !key) fail(503, 'Writing the text for you is not set up yet. You can fill the form yourself.');
+  if (!env.PLAN_MODEL || !base || !key) fail(503, 'Writing the text for you is not set up yet. You can write the words yourself.');
   const anthropic = String(env.PLAN_API_STYLE || '').toLowerCase() === 'anthropic';
   const res = await fetch(anthropic ? `${base}/messages` : `${base}/chat/completions`, {
     method: 'POST',
@@ -2902,17 +2904,18 @@ async function animateAsk(env, system, userText) {
   return String(out);
 }
 
-// "Fill it for me": one line of idea in, the template's fields out. Only text comes back, and every field is cleaned
+// "Write my video": the customer's description in, the design (from the picture count), the colours and the words out. Only text comes back, and every field is cleaned
 // and limited here, so whatever the model says can never be more than a few words on a fixed template.
 async function animatePlan(request, env) {
   const user = await requireUser(request, env);
   if (!(await videoAccess(env, user))) fail(404, 'Not found.');
-  if (!env.PLAN_MODEL) fail(503, 'Writing the text for you is not set up yet. You can fill the form yourself.');
+  if (!env.PLAN_MODEL) fail(503, 'Writing the text for you is not set up yet. You can write the words yourself.');
   const body = await readJson(request);
-  const templateId = String(body.template || '');
-  if (!TEMPLATES[templateId]) fail(400, 'Please choose a template.');
-  const idea = String(body.idea || '').replace(/\s+/g, ' ').trim().slice(0, 400);
-  if ([...idea].length < 3) fail(400, 'Write your idea in a few words.');
+  // The design follows the number of pictures the customer added (a template named by an older page still works).
+  const photos = Math.max(0, Math.min(4, parseInt(String(body.photos == null ? '' : body.photos), 10) || 0));
+  const templateId = TEMPLATES[String(body.template || '')] ? String(body.template) : templateFor(photos);
+  const idea = String(body.idea || body.prompt || '').replace(/\s+/g, ' ').trim().slice(0, 500);
+  if ([...idea].length < 3) fail(400, 'Describe your video in a few words.');
   await ensureAnimateTables(env);
   const used = await env.DB.prepare('SELECT COUNT(*) AS n FROM animate_plans WHERE user_id = ? AND created_at > ?')
     .bind(user.id, Date.now() - 3600 * 1000).first();
@@ -2921,19 +2924,19 @@ async function animatePlan(request, env) {
   if (Math.random() < 0.02) await env.DB.prepare('DELETE FROM animate_plans WHERE created_at < ?').bind(Date.now() - 24 * 3600 * 1000).run();
   let answer;
   try {
-    answer = await animateAsk(env, plannerPrompt(templateId), `The shop owner's idea:\n"""\n${idea}\n"""`);
+    answer = await animateAsk(env, plannerPrompt(templateId), `The shop owner's description:\n"""\n${idea}\n"""`);
   } catch (err) {
     if (err instanceof HttpError) throw err;
     await logError(env, 'animate', 0, `plan: ${err && err.message}`);
-    fail(502, 'Could not write the text this time. You can fill the form yourself.');
+    fail(502, 'Could not write the text this time. You can write the words yourself.');
   }
   const m = answer.match(/\{[\s\S]*\}/);
   let parsed = null;
   try { parsed = m ? JSON.parse(m[0]) : null; } catch { parsed = null; }
-  if (!parsed || typeof parsed !== 'object') fail(502, 'Could not write the text this time. You can fill the form yourself.');
-  const fields = cleanFields(templateId, parsed);
-  if (!fields.headline) fail(502, 'Could not write the text this time. You can fill the form yourself.');
-  return json({ fields });
+  if (!parsed || typeof parsed !== 'object') fail(502, 'Could not write the text this time. You can write the words yourself.');
+  const plan = cleanPlan(templateId, parsed);
+  if (!plan.fields.headline) fail(502, 'Could not write the text this time. You can write the words yourself.');
+  return json(plan);
 }
 
 async function startAnimate(request, env) {
@@ -2974,7 +2977,18 @@ async function startAnimate(request, env) {
   }
   let props;
   try { props = normalizeProps(templateId, { palette: String(form.get('palette') || ''), fields }, photoCount); } catch (err) { fail(400, err.message); }
-  const seconds = templateSeconds(templateId, photoCount);
+  // The shape and the length are the customer's choice for a phone-made video (the render server only makes 9:16, its own length).
+  let ratioId = ANIMATE_DEFAULTS.ratio;
+  let seconds = templateSeconds(templateId, photoCount);
+  if (onPhone) {
+    ratioId = String(form.get('ratio') || ANIMATE_DEFAULTS.ratio);
+    if (!ANIMATE_RATIOS[ratioId]) fail(400, 'Please choose the shape of the video.');
+    const asked = parseInt(String(form.get('seconds') || ''), 10);
+    if (asked) {
+      if (!ANIMATE_LENGTHS.includes(asked)) fail(400, 'Please choose how long the video is.');
+      seconds = asked;
+    }
+  }
 
   // The price on the phone is only a display: the server decides, and asks again if it changed.
   const price = user.is_admin ? 0 : animatePrice(env);
@@ -2998,7 +3012,7 @@ async function startAnimate(request, env) {
     `INSERT INTO videos (id, user_id, generation_id, model, level, resolution, aspect, seconds, sound, motion, prompt,
                          credits, quote, cost_usd, status, task_id, created_at, updated_at, idea)
      VALUES (?, ?, '', ?, 'animate', '1080p', ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-  ).bind(id, user.id, `animate-${templateId}`, ANIMATE_ASPECT, seconds, templateId, JSON.stringify(props).slice(0, 1500),
+  ).bind(id, user.id, `animate-${templateId}`, ratioId, seconds, templateId, JSON.stringify(props).slice(0, 1500),
     price, price, onPhone ? 0 : ANIMATE_COST_USD, onPhone ? 'running' : 'starting', onPhone ? 'phone' : null,
     now, now, props.fields.headline.slice(0, 200)).run();
 
@@ -3165,8 +3179,12 @@ async function animateUpload(request, env, id) {
   const bytes = new Uint8Array(await request.arrayBuffer());
   let info = null;
   try { info = mp4Info(bytes); } catch { info = null; }
-  const ratio = info ? info.height / info.width : 0;
-  if (!info || info.width < 480 || info.width > 1080 || Math.abs(ratio - 16 / 9) > 0.02 || Math.abs(info.seconds - v.seconds) > 1.5) {
+  // The shape must be the one the customer chose (9:16 if the row has none), the sizes those a phone makes (720p or full HD).
+  const shape = ANIMATE_RATIOS[v.aspect] || ANIMATE_RATIOS[ANIMATE_DEFAULTS.ratio];
+  const short = info ? Math.min(info.width, info.height) : 0;
+  const long = info ? Math.max(info.width, info.height) : 0;
+  if (!info || short < 480 || long > 1920 || Math.abs((info.width / info.height) / (shape.width / shape.height) - 1) > 0.015
+    || Math.abs(info.seconds - v.seconds) > 1.5) {
     fail(422, 'The video file is not complete. Please try again.');
   }
   const claim = await env.DB.prepare("UPDATE videos SET status = 'saving', updated_at = ? WHERE id = ? AND status = 'running' AND task_id = 'phone' RETURNING id")
@@ -3179,7 +3197,7 @@ async function animateUpload(request, env, id) {
     const info2 = { phone: true, bytes: bytes.byteLength, width: info.width, height: info.height, seconds: Math.round(info.seconds * 10) / 10,
       render_ms: Math.max(0, parseInt(request.headers.get('X-Render-Ms') || '', 10) || 0), ua: (request.headers.get('User-Agent') || '').slice(0, 160) };
     await env.DB.prepare("UPDATE videos SET status = 'done', video_key = ?, resolution = ?, raw = ?, updated_at = ?, finished_at = ? WHERE id = ?")
-      .bind(key, info.width >= 1080 ? '1080p' : '720p', JSON.stringify(info2), now, now, id).run();
+      .bind(key, short >= 1080 ? '1080p' : '720p', JSON.stringify(info2), now, now, id).run();
   } catch (err) {
     await env.DB.prepare("UPDATE videos SET status = 'running', updated_at = ? WHERE id = ? AND status = 'saving'").bind(Date.now(), id).run();
     await logError(env, 'animate', 0, `video ${id} upload: ${err && err.message}`);

@@ -4,11 +4,21 @@
 // fonts, palettes and font sizes come from /api/animate/options, so there is one list of each.
 //
 // Everything is drawn from numbers and text with fillText: customer words are never placed in a page as markup.
+//
+// Shapes: the video can be 9:16, 4:5, 1:1 or 16:9. Each is drawn on a "design" canvas (G.W x G.H, 1080 wide or 1920 wide)
+// and scaled to whatever pixel size is wanted (the k that draw() gets is pixels per design unit). Text that does not fit
+// the shape is made a little smaller until it does.
 (function () {
   'use strict';
 
-  const W = 1080;
-  const H = 1920;
+  // top/bottom: space kept free above and below the words; textW: how wide a line of words may be.
+  const GEOM = {
+    '9:16': { W: 1080, H: 1920, top: 130, bottom: 150, textW: 920 },
+    '4:5': { W: 1080, H: 1350, top: 90, bottom: 100, textW: 920 },
+    '1:1': { W: 1080, H: 1080, top: 70, bottom: 80, textW: 920 },
+    '16:9': { W: 1920, H: 1080, top: 70, bottom: 80, textW: 1500 },
+  };
+  let G = GEOM['9:16'];                              // the shape of the scene being drawn (set again at every draw)
   const LH = 1.28;                                   // line height of the text lines
   const FAMILY = 'LamsaCairo, Cairo, sans-serif';
   const RTL = /[֐-ࣿיִ-﷿ﹰ-﻿]/;
@@ -84,7 +94,7 @@
   // A piece of text with its size worked out: lines, height, and where the baseline sits in each line box.
   function block(str, o) {
     const ctx = mctx();
-    const opts = { weight: 700, lh: LH, width: 920, anywhere: true, dir: dirOf(str), ...o };
+    const opts = { weight: 700, lh: LH, width: G.textW, anywhere: true, dir: dirOf(str), ...o };
     setFont(ctx, opts);
     const lines = wrap(ctx, str, opts.width, opts.anywhere);
     const m = ctx.measureText('Hg');
@@ -113,10 +123,10 @@
     ctx.globalAlpha = st.a;
     if (st.sc != null && st.sc !== 1) {
       const cy = top + b.h / 2;
-      ctx.translate(W / 2, cy + (st.dy || 0)); ctx.scale(st.sc, st.sc); ctx.translate(-W / 2, -cy);
-      paint(ctx, b, W / 2, top, color, k, shadow);
+      ctx.translate(G.W / 2, cy + (st.dy || 0)); ctx.scale(st.sc, st.sc); ctx.translate(-G.W / 2, -cy);
+      paint(ctx, b, G.W / 2, top, color, k, shadow);
     } else {
-      paint(ctx, b, W / 2, top + (st.dy || 0), color, k, shadow);
+      paint(ctx, b, G.W / 2, top + (st.dy || 0), color, k, shadow);
     }
     ctx.restore();
   }
@@ -147,7 +157,13 @@
     }
     return out;
   }
-  const STACK = { top: 130, height: 1920 - 130 - 150 };
+  const usedOf = (items) => items.reduce((sum, i) => sum + i.h + (i.mt || 0) + (i.mb || 0), 0);
+  // Builds the layout with full-size text first, then a little smaller each time (down to half) until it fits the frame.
+  function fitScale(make) {
+    let L;
+    for (let i = 0; i <= 10; i++) { L = make(1 - i * 0.05); if (L.ok) break; }
+    return L;
+  }
 
   // ---------- Pictures ----------
   const dims = (img) => [img.naturalWidth || img.width, img.naturalHeight || img.height];
@@ -155,24 +171,24 @@
   function drawPhoto(ctx, img, sc, ox, oy) {
     const [iw, ih] = dims(img);
     if (!iw || !ih) return;
-    const s = Math.max(W / iw, H / ih);
+    const s = Math.max(G.W / iw, G.H / ih);
     const dw = iw * s;
     const dh = ih * s;
     ctx.save();
-    ctx.translate(ox * W, oy * H); ctx.scale(sc, sc); ctx.translate(-ox * W, -oy * H);
-    ctx.drawImage(img, (W - dw) / 2, (H - dh) / 2, dw, dh);
+    ctx.translate(ox * G.W, oy * G.H); ctx.scale(sc, sc); ctx.translate(-ox * G.W, -oy * G.H);
+    ctx.drawImage(img, (G.W - dw) / 2, (G.H - dh) / 2, dw, dh);
     ctx.restore();
   }
   // A dark veil on the picture, tinted with the palette, so white words can be read on any picture.
   function veil(ctx, rgb) {
-    const g = ctx.createLinearGradient(0, 0, 0, H);
+    const g = ctx.createLinearGradient(0, 0, 0, G.H);
     g.addColorStop(0, `rgba(${rgb},.84)`);
     g.addColorStop(0.22, `rgba(${rgb},.62)`);
     g.addColorStop(0.46, `rgba(${rgb},.14)`);
     g.addColorStop(0.62, `rgba(${rgb},.1)`);
     g.addColorStop(1, `rgba(${rgb},.9)`);
     ctx.fillStyle = g;
-    ctx.fillRect(0, 0, W, H);
+    ctx.fillRect(0, 0, G.W, G.H);
   }
   function pill(ctx, x, y, w, h) {
     const r = Math.min(h / 2, w / 2);
@@ -188,7 +204,7 @@
     if (alpha <= 0.003) return;
     ctx.globalAlpha = alpha;
     ctx.fillStyle = color;
-    ctx.fillRect(0, 0, W, H);
+    ctx.fillRect(0, 0, G.W, G.H);
     ctx.globalAlpha = 1;
   }
   const endFade = (ctx, t, D, color) => wash(ctx, color, prog(t, D - 0.5, 0.5, EASE.in2));
@@ -200,107 +216,132 @@
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
     ctx.fillStyle = pal.bg;
-    ctx.fillRect(0, 0, W, H);
+    ctx.fillRect(0, 0, G.W, G.H);
   }
 
   // The round badge ("-20%") that pops in with a little turn.
-  function badgeParts(f) {
+  function badgeParts(f, s) {
     if (!f.badge) return null;
-    const main = block(f.badge, { size: 120, weight: 800, lh: 1, width: 360, dir: 'ltr', anywhere: false });
-    const label = f.badge_label ? block(f.badge_label, { size: 46, weight: 700, lh: 1.2, width: 360, anywhere: false }) : null;
-    return { main, label };
+    const main = block(f.badge, { size: Math.round(120 * s), weight: 800, lh: 1, width: 360 * s, dir: 'ltr', anywhere: false });
+    const label = f.badge_label ? block(f.badge_label, { size: Math.round(46 * s), weight: 700, lh: 1.2, width: 360 * s, anywhere: false }) : null;
+    return { main, label, r: 180 * s, h: 360 * s, gap: 6 * s };
   }
   function drawBadge(ctx, parts, pal, cy, t, at, k) {
     const p = prog(t, at, 0.7, EASE.back);
     if (p <= 0.003) return;
     const rot = (-10 * (1 - p) * Math.PI) / 180;
     ctx.save();
-    ctx.translate(W / 2, cy); ctx.rotate(rot); ctx.scale(p, p);
+    ctx.translate(G.W / 2, cy); ctx.rotate(rot); ctx.scale(p, p);
     ctx.shadowColor = 'rgba(0,0,0,.35)';
     ctx.shadowBlur = 80 * k * p;
     ctx.shadowOffsetX = -30 * p * k * Math.sin(rot);
     ctx.shadowOffsetY = 30 * p * k * Math.cos(rot);
     ctx.fillStyle = pal.accent;
-    ctx.beginPath(); ctx.arc(0, 0, 180, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(0, 0, parts.r, 0, Math.PI * 2); ctx.fill();
     ctx.shadowColor = 'rgba(0,0,0,0)'; ctx.shadowBlur = 0; ctx.shadowOffsetX = 0; ctx.shadowOffsetY = 0;
-    const total = parts.main.h + (parts.label ? 6 + parts.label.h : 0);
+    const total = parts.main.h + (parts.label ? parts.gap + parts.label.h : 0);
     let y = -total / 2;
     paint(ctx, parts.main, 0, y, pal.accentInk, k, null);
-    if (parts.label) paint(ctx, parts.label, 0, y + parts.main.h + 6, pal.accentInk, k, null);
+    if (parts.label) paint(ctx, parts.label, 0, y + parts.main.h + parts.gap, pal.accentInk, k, null);
     ctx.restore();
   }
 
   // ---------- The templates ----------
+  // Each one takes S = { f: words, pal, sizes, images, seconds } and returns { seconds, poster, draw }.
   const BUILD = {
     // One picture with a slow zoom, headline, badge.
     offer(S) {
       const { f, pal, sizes, images } = S;
-      const D = 10;
-      const head = block(f.headline, { size: fit(f.headline, sizes.offer.head), weight: 800 });
-      const sub = f.subline ? block(f.subline, { size: fit(f.subline, sizes.offer.sub) }) : null;
-      const brand = f.brand ? block(f.brand, { size: 46, letter: 0.92 }) : null;
-      const phone = f.phone ? block(f.phone, { size: 64, weight: 800, dir: 'ltr' }) : null;
-      const badge = badgeParts(f);
-      const items = [];
-      if (brand) items.push({ key: 'brand', h: brand.h });
-      items.push({ key: 'mid', h: head.h + (sub ? 36 + sub.h : 0), mt: 80 });
-      items.push({ key: 'low', h: badge ? 360 : 0, mb: 70, auto: true });
-      if (phone) items.push({ key: 'phone', h: phone.h });
-      const at = column(items, STACK.top, STACK.height, 'start');
+      const D = S.seconds || 10;
+      const height = G.H - G.top - G.bottom;
+      const L = fitScale((s) => {
+        const head = block(f.headline, { size: Math.round(fit(f.headline, sizes.offer.head) * s), weight: 800 });
+        const sub = f.subline ? block(f.subline, { size: Math.round(fit(f.subline, sizes.offer.sub) * s) }) : null;
+        const brand = f.brand ? block(f.brand, { size: Math.round(46 * s), letter: 0.92 }) : null;
+        const phone = f.phone ? block(f.phone, { size: Math.round(64 * s), weight: 800, dir: 'ltr' }) : null;
+        const badge = badgeParts(f, s);
+        const gap = Math.round(36 * s);
+        const items = [];
+        if (brand) items.push({ key: 'brand', h: brand.h });
+        items.push({ key: 'mid', h: head.h + (sub ? gap + sub.h : 0), mt: Math.round(80 * s) });
+        items.push({ key: 'low', h: badge ? badge.h : 0, mb: Math.round(70 * s), auto: true });
+        if (phone) items.push({ key: 'phone', h: phone.h });
+        return { head, sub, brand, phone, badge, gap, items, ok: usedOf(items) <= height };
+      });
+      const { head, sub, brand, phone, badge, gap } = L;
+      const at = column(L.items, G.top, height, 'start');
+      const g = G;
       return {
         seconds: D,
-        poster: 3.5,
+        poster: Math.min(3.5, D * 0.6),
         draw(ctx, t, k) {
+          G = g;
           start(ctx, k, pal);
           drawPhoto(ctx, images[0], 1 + 0.16 * clamp01(t / D), 0.5, 0.5);
           veil(ctx, pal.scrim);
           if (brand) paintAnim(ctx, brand, at.brand, '#FFFFFF', k, SH_LINE, rise(t, 0.2, -24));
           paintAnim(ctx, head, at.mid, '#FFFFFF', k, SH_HEAD, rise(t, 0.7, 60));
-          if (sub) paintAnim(ctx, sub, at.mid + head.h + 36, '#FFD166', k, SH_LINE, rise(t, 1.6, 40));
-          if (badge) drawBadge(ctx, badge, pal, at.low + 180, t, 3.0, k);
+          if (sub) paintAnim(ctx, sub, at.mid + head.h + gap, '#FFD166', k, SH_LINE, rise(t, 1.6, 40));
+          if (badge) drawBadge(ctx, badge, pal, at.low + badge.r, t, 3.0, k);
           if (phone) paintAnim(ctx, phone, at.phone, '#FFFFFF', k, SH_LINE, rise(t, 4.2, 40));
           endFade(ctx, t, D, pal.bg);
         },
       };
     },
 
-    // 2-4 pictures in turn (3 seconds each), then a card with the price.
+    // 2-4 pictures in turn, then a card with the price. The card takes the last 2.4 to 3 seconds, the pictures share the rest.
     showcase(S) {
       const { f, pal, sizes, images } = S;
       const n = images.length;
-      const D = 3 * n + 3;
-      const end = 3 * n;
-      const head = block(f.headline, { size: fit(f.headline, sizes.showcase.head), weight: 800 });
-      const sub = f.subline ? block(f.subline, { size: fit(f.subline, sizes.showcase.sub) }) : null;
-      const endHead = block(f.headline, { size: fit(f.headline, sizes.showcase.endHead), weight: 800 });
-      const brand = f.brand ? block(f.brand, { size: 46, letter: 0.92 }) : null;
-      const phone = f.phone ? block(f.phone, { size: 64, weight: 800, dir: 'ltr' }) : null;
-      let tag = null;
-      if (f.price) {
-        const one = block(f.price, { size: 112, weight: 800, lh: 1.2, width: 100000, dir: 'ltr', anywhere: false });
-        const text = one.widest + 140 <= 920 ? one : block(f.price, { size: 112, weight: 800, lh: 1.2, width: 780, dir: 'ltr', anywhere: false });
-        tag = { text, w: one.widest + 140 <= 920 ? one.widest + 140 : 920, h: text.h + 52 };
-      }
-      const top = column([{ key: 'head', h: head.h }, ...(sub ? [{ key: 'sub', h: sub.h, mt: 36 }] : [])], 150, 1920 - 150 - 150, 'start');
-      const midH = endHead.h + (tag ? 36 + tag.h : 0);
-      const items = [];
-      if (brand) items.push({ key: 'brand', h: brand.h });
-      items.push({ key: 'mid', h: midH, center: true });
-      if (phone) items.push({ key: 'phone', h: phone.h });
-      const card = column(items, STACK.top, STACK.height, 'between');
+      const D = S.seconds || 3 * n + 3;
+      // The card takes the last 3 seconds of the design's own length; in a length the customer chose, a quarter of it (2.4 to 3 s).
+      const cardLen = S.seconds ? Math.max(2.4, Math.min(3, D * 0.25)) : 3;
+      const end = D - cardLen;                 // when the price card starts
+      const slide = end / n;                   // how long each picture stays
+      const height = G.H - G.top - G.bottom;
+      const topY = G.top + 20;
+      const L = fitScale((s) => {
+        const head = block(f.headline, { size: Math.round(fit(f.headline, sizes.showcase.head) * s), weight: 800 });
+        const sub = f.subline ? block(f.subline, { size: Math.round(fit(f.subline, sizes.showcase.sub) * s) }) : null;
+        const endHead = block(f.headline, { size: Math.round(fit(f.headline, sizes.showcase.endHead) * s), weight: 800 });
+        const brand = f.brand ? block(f.brand, { size: Math.round(46 * s), letter: 0.92 }) : null;
+        const phone = f.phone ? block(f.phone, { size: Math.round(64 * s), weight: 800, dir: 'ltr' }) : null;
+        let tag = null;
+        if (f.price) {
+          const size = Math.round(112 * s);
+          const pad = 140 * s;
+          const one = block(f.price, { size, weight: 800, lh: 1.2, width: 100000, dir: 'ltr', anywhere: false });
+          const fits = one.widest + pad <= G.textW;
+          const text = fits ? one : block(f.price, { size, weight: 800, lh: 1.2, width: G.textW - 140, dir: 'ltr', anywhere: false });
+          tag = { text, w: fits ? one.widest + pad : G.textW, h: text.h + 52 * s, pad: 26 * s };
+        }
+        const gap = Math.round(36 * s);
+        const topItems = [{ key: 'head', h: head.h }, ...(sub ? [{ key: 'sub', h: sub.h, mt: gap }] : [])];
+        const cardItems = [];
+        if (brand) cardItems.push({ key: 'brand', h: brand.h });
+        cardItems.push({ key: 'mid', h: endHead.h + (tag ? gap + tag.h : 0), center: true });
+        if (phone) cardItems.push({ key: 'phone', h: phone.h });
+        return { head, sub, endHead, brand, phone, tag, gap, topItems, cardItems,
+          ok: usedOf(topItems) <= G.H - topY - G.bottom && usedOf(cardItems) <= height };
+      });
+      const { head, sub, endHead, brand, phone, tag, gap } = L;
+      const top = column(L.topItems, topY, G.H - topY - G.bottom, 'start');
+      const card = column(L.cardItems, G.top, height, 'between');
+      const g = G;
       return {
         seconds: D,
-        poster: 2.4,
+        poster: Math.min(2.4, D * 0.3),
         draw(ctx, t, k) {
+          G = g;
           start(ctx, k, pal);
           for (let i = 0; i < n; i++) {
-            const a0 = 3 * i;
+            const a0 = slide * i;
             const last = i === n - 1;
             let o = prog(t, a0 === 0 ? 0 : a0 - 0.25, 0.5, EASE.none);
-            if (!last && t > a0 + 3) o = 1 - prog(t, a0 + 3, 0.01, EASE.out2);
+            if (!last && t > a0 + slide) o = 1 - prog(t, a0 + slide, 0.01, EASE.out2);
             if (o <= 0.003) continue;
             const odd = i % 2 === 1;
-            const z = prog(t, a0, 3.6, EASE.none);
+            const z = prog(t, a0, slide + 0.6, EASE.none);
             const sc = odd ? 1.18 - 0.18 * z : 1 + 0.18 * z;
             ctx.globalAlpha = o;
             drawPhoto(ctx, images[i], sc, odd ? 0.6 : 0.4, odd ? 0.4 : 0.6);
@@ -311,22 +352,22 @@
           const gone = 1 - prog(t, end - 0.5, 0.4, EASE.out2);
           const h = rise(t, 0.4, 50);
           paintAnim(ctx, head, top.head, '#FFFFFF', k, SH_HEAD, { a: h.a * gone, dy: h.dy });
-          if (sub) { const s = rise(t, 1.1, 40); paintAnim(ctx, sub, top.sub, '#FFD166', k, SH_LINE, { a: s.a * gone, dy: s.dy }); }
+          if (sub) { const s2 = rise(t, 1.1, 40); paintAnim(ctx, sub, top.sub, '#FFD166', k, SH_LINE, { a: s2.a * gone, dy: s2.dy }); }
           wash(ctx, pal.bg, prog(t, end - 0.3, 0.5, EASE.none));
           if (brand) paintAnim(ctx, brand, card.brand, pal.hi, k, null, rise(t, end + 0.1, -24));
           paintAnim(ctx, endHead, card.mid, pal.fg, k, null, rise(t, end + 0.2, 50));
           if (tag) {
             const p = prog(t, end + 0.8, 0.7, EASE.back);
             if (p > 0.003) {
-              const cx = W / 2;
-              const cy = card.mid + endHead.h + 36 + tag.h / 2;
+              const cx = G.W / 2;
+              const cy = card.mid + endHead.h + gap + tag.h / 2;
               ctx.save();
               ctx.translate(cx, cy); ctx.scale(p, p);
               ctx.shadowColor = 'rgba(0,0,0,.3)'; ctx.shadowBlur = 80 * k * p; ctx.shadowOffsetY = 30 * k * p;
               ctx.fillStyle = pal.accent;
               pill(ctx, -tag.w / 2, -tag.h / 2, tag.w, tag.h); ctx.fill();
               ctx.shadowColor = 'rgba(0,0,0,0)'; ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
-              paint(ctx, tag.text, 0, -tag.h / 2 + 26, pal.accentInk, k, null);
+              paint(ctx, tag.text, 0, -tag.h / 2 + tag.pad, pal.accentInk, k, null);
               ctx.restore();
             }
           }
@@ -339,27 +380,36 @@
     // Words on a colour.
     title(S) {
       const { f, pal, sizes } = S;
-      const D = 8;
-      const head = block(f.headline, { size: fit(f.headline, sizes.title.head), weight: 800 });
-      const sub = f.subline ? block(f.subline, { size: fit(f.subline, sizes.title.sub) }) : null;
-      const brand = f.brand ? block(f.brand, { size: 46, letter: 0.92 }) : null;
-      const phone = f.phone ? block(f.phone, { size: 64, weight: 800, dir: 'ltr' }) : null;
-      const items = [];
-      if (brand) items.push({ key: 'brand', h: brand.h });
-      items.push({ key: 'mid', h: head.h + (sub ? 44 + sub.h : 0), center: true });
-      if (phone) items.push({ key: 'phone', h: phone.h });
-      const at = column(items, STACK.top, STACK.height, 'between');
+      const D = S.seconds || 8;
+      const height = G.H - G.top - G.bottom;
+      const L = fitScale((s) => {
+        const head = block(f.headline, { size: Math.round(fit(f.headline, sizes.title.head) * s), weight: 800 });
+        const sub = f.subline ? block(f.subline, { size: Math.round(fit(f.subline, sizes.title.sub) * s) }) : null;
+        const brand = f.brand ? block(f.brand, { size: Math.round(46 * s), letter: 0.92 }) : null;
+        const phone = f.phone ? block(f.phone, { size: Math.round(64 * s), weight: 800, dir: 'ltr' }) : null;
+        const gap = Math.round(44 * s);
+        const items = [];
+        if (brand) items.push({ key: 'brand', h: brand.h });
+        items.push({ key: 'mid', h: head.h + (sub ? gap + sub.h : 0), center: true });
+        if (phone) items.push({ key: 'phone', h: phone.h });
+        return { head, sub, brand, phone, gap, items, ok: usedOf(items) <= height };
+      });
+      const { head, sub, brand, phone, gap } = L;
+      const at = column(L.items, G.top, height, 'between');
+      // The coloured bar starts in the middle of the frame and moves up to sit just above the words.
+      const barUp = Math.min(0, Math.max(G.top + 30, at.mid - 70) - G.H / 2);
+      const g = G;
       return {
         seconds: D,
-        poster: 3.4,
+        poster: Math.min(3.4, D * 0.45),
         draw(ctx, t, k) {
+          G = g;
           start(ctx, k, pal);
-          // The coloured bar grows, then moves up to sit above the words.
           const grow = prog(t, 0.2, 0.8, EASE.out4);
-          const up = -330 * prog(t, 1.0, 0.8, EASE.inOut4);
+          const up = barUp * prog(t, 1.0, 0.8, EASE.inOut4);
           if (grow > 0.003) {
             ctx.save();
-            ctx.translate(W / 2, H / 2 + up); ctx.scale(grow, 1);
+            ctx.translate(G.W / 2, G.H / 2 + up); ctx.scale(grow, 1);
             ctx.fillStyle = pal.hi;
             pill(ctx, -130, -7, 260, 14); ctx.fill();
             ctx.restore();
@@ -367,7 +417,7 @@
           if (brand) paintAnim(ctx, brand, at.brand, pal.hi, k, null, rise(t, 0.4, -24));
           const p = prog(t, 1.1, 0.9, EASE.out4);
           paintAnim(ctx, head, at.mid, pal.fg, k, null, { a: p, dy: 70 * (1 - p), sc: 0.94 + 0.06 * p });
-          if (sub) paintAnim(ctx, sub, at.mid + head.h + 44, pal.hi, k, null, rise(t, 2.0, 40));
+          if (sub) paintAnim(ctx, sub, at.mid + head.h + gap, pal.hi, k, null, rise(t, 2.0, 40));
           if (phone) paintAnim(ctx, phone, at.phone, pal.fg, k, null, rise(t, 3.0, 40));
           endFade(ctx, t, D, pal.bg);
         },
@@ -388,17 +438,22 @@
     return (placeholder = c);
   }
 
-  // spec: { template, palette: {bg, fg, hi, accent, accentInk, scrim}, fields, images: [Image...], sizes }
-  // Returns { seconds, poster, draw(ctx, t, k) }: k is how many pixels wide the canvas is, over 1080; poster is the moment
-  // (in seconds) that makes a good still picture of the video.
+  // spec: { template, palette: {bg, fg, hi, accent, accentInk, scrim}, fields, images: [Image...], sizes,
+  //         ratio: '9:16' | '4:5' | '1:1' | '16:9' (default 9:16), seconds: how long (default: the design's own length) }
+  // Returns { W, H, seconds, poster, draw(ctx, t, k) }: W x H is the design size, k is how many pixels wide the canvas
+  // is, over W; poster is the moment (in seconds) that makes a good still picture of the video.
   function build(spec) {
     const make = BUILD[spec.template];
     if (!make) throw new Error('Unknown template');
+    const geom = GEOM[spec.ratio || '9:16'];
+    if (!geom) throw new Error('Unknown shape');
+    G = geom;
     const images = (spec.images || []).slice();
     const wanted = spec.template === 'showcase' ? Math.max(images.length, 2) : spec.template === 'offer' ? 1 : 0;
     while (images.length < wanted) images.push(stand());
-    return make({ f: spec.fields, pal: spec.palette, sizes: spec.sizes, images });
+    const scene = make({ f: spec.fields, pal: spec.palette, sizes: spec.sizes, images, seconds: spec.seconds });
+    return { W: geom.W, H: geom.H, ...scene };
   }
 
-  window.LamsaAnimateCanvas = { W, H, build, loadFonts };
+  window.LamsaAnimateCanvas = { GEOM, build, loadFonts };
 })();
