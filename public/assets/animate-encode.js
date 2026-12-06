@@ -5,37 +5,46 @@
   'use strict';
 
   const FPS = 30;
-  // From sharpest to lightest. The first one the phone's encoder accepts is used; if it fails half way, the next is tried.
+  // From sharpest to lightest. short: the length of the short side of the picture (1080 = full HD). The first one the phone's
+  // encoder accepts is used; if it fails half way, the next is tried. A 1080 x 1920 and a 1920 x 1080 picture are the same size to H.264.
   const LADDER = [
-    { width: 1080, height: 1920, bitrate: 5000000, codecs: ['avc1.64002A', 'avc1.640028', 'avc1.4D0028', 'avc1.42E028'] },
-    { width: 720, height: 1280, bitrate: 3000000, codecs: ['avc1.64001F', 'avc1.640028', 'avc1.4D001F', 'avc1.42E01F'] },
+    { short: 1080, bitrate: 5000000, codecs: ['avc1.64002A', 'avc1.640028', 'avc1.4D0028', 'avc1.42E028'] },
+    { short: 720, bitrate: 3000000, codecs: ['avc1.64001F', 'avc1.640028', 'avc1.4D001F', 'avc1.42E01F'] },
   ];
+  const even = (n) => Math.round(n / 2) * 2;
+  // The pixel size for a scene (design size W x H) at one step of the ladder.
+  const sizeFor = (design, short) => { const k = short / Math.min(design.W, design.H); return { width: even(design.W * k), height: even(design.H * k) }; };
+  const NINE_SIXTEEN = { W: 1080, H: 1920 };
 
   const hasApi = () => typeof VideoEncoder === 'function' && typeof VideoFrame === 'function'
     && typeof Mp4Muxer !== 'undefined' && window.isSecureContext !== false;
 
-  // Phones with a strong processor start at full HD; the rest at 720 x 1280 (smaller file, quicker, fewer failures).
+  // Phones with a strong processor start at full HD; the rest at 720p (smaller file, quicker, fewer failures).
   const strong = () => (navigator.hardwareConcurrency || 4) >= 6 && (navigator.deviceMemory || 4) >= 4;
 
-  let probe = null;
-  // The encoder settings this phone can use, best first. An empty list means it cannot make videos.
-  function configs() {
-    if (probe) return probe;
-    probe = (async () => {
-      if (!hasApi()) return [];
-      const out = [];
-      for (const step of LADDER.slice(strong() ? 0 : 1)) {
-        for (const codec of step.codecs) {
-          const cfg = { codec, width: step.width, height: step.height, bitrate: step.bitrate, framerate: FPS, avc: { format: 'avc' }, latencyMode: 'quality' };
-          try {
-            const r = await VideoEncoder.isConfigSupported(cfg);
-            if (r && r.supported) { out.push(cfg); break; }
-          } catch (e) { /* try the next codec */ }
+  const probes = new Map();
+  // The encoder settings this phone can use for a scene of this design size, best first. An empty list means it cannot make videos.
+  function configs(design) {
+    const d = design || NINE_SIXTEEN;
+    const key = `${d.W}x${d.H}`;
+    if (!probes.has(key)) {
+      probes.set(key, (async () => {
+        if (!hasApi()) return [];
+        const out = [];
+        for (const step of LADDER.slice(strong() ? 0 : 1)) {
+          const { width, height } = sizeFor(d, step.short);
+          for (const codec of step.codecs) {
+            const cfg = { codec, width, height, bitrate: step.bitrate, framerate: FPS, avc: { format: 'avc' }, latencyMode: 'quality' };
+            try {
+              const r = await VideoEncoder.isConfigSupported(cfg);
+              if (r && r.supported) { out.push(cfg); break; }
+            } catch (e) { /* try the next codec */ }
+          }
         }
-      }
-      return out;
-    })();
-    return probe;
+        return out;
+      })());
+    }
+    return probes.get(key);
   }
   const supported = async () => (await configs()).length > 0;
 
@@ -62,7 +71,7 @@
     const canvas = document.createElement('canvas');
     canvas.width = cfg.width; canvas.height = cfg.height;
     const ctx = canvas.getContext('2d', { alpha: false });
-    const k = cfg.width / 1080;
+    const k = cfg.width / scene.W;
     const total = Math.round(scene.seconds * FPS);
     const muxer = new Mp4Muxer.Muxer({
       target: new Mp4Muxer.ArrayBufferTarget(),
@@ -103,7 +112,7 @@
   // Makes the video. Tries the sharpest setting this phone supports; if that fails, the next one. Throws if all fail.
   // makeScene(): builds a fresh scene (pictures are loaded once by the caller). Returns { blob, width, height, ms }.
   async function make(scene, { onProgress, signal } = {}) {
-    const list = await configs();
+    const list = await configs(scene);
     if (!list.length) throw new Error('This browser cannot make videos.');
     const lock = await wake();
     const began = Date.now();
@@ -150,13 +159,15 @@
   }
 
   // A small still picture of the video (a JPEG), shown in "My videos" before the video itself is opened. null if the phone cannot.
-  function poster(scene, width) {
+  // Its short side is 360 pixels long.
+  function poster(scene) {
     return new Promise((resolve) => {
       try {
+        const k = 360 / Math.min(scene.W, scene.H);
         const c = document.createElement('canvas');
-        c.width = width || 360;
-        c.height = Math.round(c.width * 16 / 9);
-        scene.draw(c.getContext('2d'), Math.min(scene.poster || 2, scene.seconds - 0.2), c.width / 1080);
+        c.width = Math.round(scene.W * k);
+        c.height = Math.round(scene.H * k);
+        scene.draw(c.getContext('2d'), Math.min(scene.poster || 2, scene.seconds - 0.2), c.width / scene.W);
         c.toBlob((b) => resolve(b && b.type === 'image/jpeg' ? b : null), 'image/jpeg', 0.82);
       } catch (e) { resolve(null); }
     });

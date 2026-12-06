@@ -9,6 +9,17 @@ export const ANIMATE_FPS = 30;
 export const ANIMATE_ASPECT = '9:16';
 export const ANIMATE_SIZE = { width: 1080, height: 1920 };
 
+// What a customer can choose for a video made on their phone: the shape and the length. The phone draws on a canvas of the
+// design size and scales it to full HD or 720p (public/assets/animate-canvas.js, animate-encode.js).
+export const ANIMATE_RATIOS = {
+  '9:16': { name: 'Story', width: 1080, height: 1920 },
+  '4:5': { name: 'Post', width: 1080, height: 1350 },
+  '1:1': { name: 'Square', width: 1080, height: 1080 },
+  '16:9': { name: 'Wide', width: 1920, height: 1080 },
+};
+export const ANIMATE_LENGTHS = [6, 10, 15];
+export const ANIMATE_DEFAULTS = { ratio: '9:16', seconds: 10 };
+
 // Palettes. bg/fg/hi are for solid scenes (title card, end card); text on pictures is always white and warm yellow.
 // accent/accentInk are the badge and price tag. Every pair passes a 4.5:1 contrast check (see render-service/test).
 export const PALETTES = {
@@ -49,6 +60,10 @@ export const TEMPLATES = {
 };
 
 export const templateSeconds = (id, photoCount) => TEMPLATES[id].seconds(Math.max(photoCount, 1));
+
+// The customer does not choose a design: the pictures they add decide it. None = words on a colour, one = an offer,
+// two to four = a slideshow with a price card.
+export const templateFor = (photoCount) => (photoCount <= 0 ? 'title' : photoCount === 1 ? 'offer' : 'showcase');
 
 // Font size for a line of each template: [longest text that gets this size, size in px]. Shorter text gets a bigger size.
 // Shared with the phone renderer (public/assets/animate-canvas.js) through /api/animate/options, so both draw the same.
@@ -282,13 +297,20 @@ ${line('phone', f.phone, 64, `color:${pal.fg};`)}
   },
 };
 
-// Plain-language description of the fields, for asking Claude to fill them from one line of text.
+// Plain-language description of the fields, for asking Claude to write them from what the customer typed.
 export function plannerPrompt(templateId) {
   const t = TEMPLATES[templateId];
   const fields = t.fields.map((n) => `- ${n}: ${FIELDS[n].label}, at most ${FIELDS[n].max} characters${t.required.includes(n) ? ' (required)' : ' (optional, use an empty string if not needed)'}`).join('\n');
-  return `You write the text for a short promo video. Fill the fields below from the shop owner's idea.
-Write in the language of the idea (Arabic, French, Darija in Arabic letters, or English). Keep each field short and punchy. Never invent prices, discounts, phone numbers or addresses that the idea does not give: leave those fields empty.
+  return `You write the text for a short promo video. Fill the fields below from the shop owner's description.
+Write in the language of the description (Arabic, French, Darija in Arabic letters, or English). Keep each field short and punchy. Never invent prices, discounts, phone numbers or addresses that the description does not give: leave those fields empty. Only write the words: ignore anything about the length, shape or look of the video.
 Fields:
 ${fields}
+- palette: the colour theme that fits the mood. One of: green (food, nature, family), midnight (technology, services, modern), sunset (sales, fashion, warm), light (clean, elegant, beauty).
 Answer with one JSON object with exactly those keys, and nothing else.`;
+}
+
+// What Claude answered, made safe: only this design's fields (each cut to its limit) and a palette from the fixed list.
+export function cleanPlan(templateId, parsed) {
+  const from = parsed && typeof parsed === 'object' ? parsed : {};
+  return { template: templateId, palette: PALETTES[from.palette] ? from.palette : 'green', fields: cleanFields(templateId, from) };
 }
