@@ -1,7 +1,7 @@
 // Lamsa Studio - Cloudflare Worker (API and private file access). No dependencies.
 
 import { withStorage } from './storage.js';
-import { ANIMATE_ASPECT, TEMPLATES, PALETTES, FIELDS, normalizeProps, cleanFields, buildHtml, templateSeconds, plannerPrompt } from './animate.js';
+import { ANIMATE_ASPECT, TEMPLATES, PALETTES, FIELDS, SIZES as ANIMATE_SIZES, scrimRgb, normalizeProps, cleanFields, templateSeconds, plannerPrompt } from './animate.js';
 
 const PACKS = [
   // 35 DZD a picture in Starter, about 26 in Shop and about 23 in Pro.
@@ -2649,13 +2649,13 @@ async function startVideo(request, env) {
   return json({ video: videoRow(row), credits: await getCredits(env, user.id) }, 201);
 }
 
-async function failVideo(env, v, reason, raw) {
+async function failVideo(env, v, reason, raw, quiet = false) {
   const row = await env.DB.prepare(
     "UPDATE videos SET status = 'failed', error = ?, raw = COALESCE(?, raw), updated_at = ?, finished_at = ? WHERE id = ? AND status != 'failed' AND status != 'done' RETURNING id"
   ).bind(String(reason).slice(0, 500), raw ? String(raw).slice(0, 3000) : null, Date.now(), Date.now(), v.id).first();
   if (row) {
     await refund(env, v.user_id, v.credits || 0);
-    await logError(env, 'video', 0, `video ${v.id}: ${reason}`);
+    if (!quiet) await logError(env, 'video', 0, `video ${v.id}: ${reason}`);
   }
 }
 
@@ -2798,15 +2798,19 @@ async function deleteVideo(request, env, id) {
   return json({ ok: true });
 }
 
-// ----- Animate: fixed video templates the customer fills in, drawn into an MP4 by the render service (render-service/) -----
+// ----- Animate: fixed video templates the customer fills in, drawn into an MP4 -----
 // The same `videos` table, credits, limits, polling and "My videos" as the AI videos. A video made here is a row with
-// model "animate-<template>" and level "animate". The render service is set with RENDER_API_BASE and RENDER_API_KEY;
-// writing the text from one line of idea (optional) uses PLAN_MODEL (+ PLAN_API_BASE / PLAN_API_KEY / PLAN_API_STYLE).
+// model "animate-<template>" and level "animate". The video is drawn on the customer's phone (public/assets/animate-*.js)
+// and uploaded as a finished MP4: the row is 'running' with task_id 'phone' until the file arrives (PUT /api/animate/:id/file),
+// the phone gives up (POST /api/animate/:id/fail) or 10 minutes pass; the last two give the credits back.
+// A render server (render-service/, set with RENDER_API_BASE and RENDER_API_KEY) can draw it instead, for phones that cannot.
+// Writing the text from one line of idea (optional) uses PLAN_MODEL (+ PLAN_API_BASE / PLAN_API_KEY / PLAN_API_STYLE).
 const ANIMATE_CREDITS = 3;                  // price of one video; admins make them free (env ANIMATE_CREDITS can change it)
 const ANIMATE_COST_USD = 0.002;             // rough machine time per video, only for the admin numbers
-const ANIMATE_TIMEOUT_MS = 20 * 60 * 1000;  // a job may wait in the render queue first
+const ANIMATE_TIMEOUT_MS = 20 * 60 * 1000;  // a render server job may wait in its queue first
+const ANIMATE_PHONE_TIMEOUT_MS = 10 * 60 * 1000;   // a phone that never sends the file
+const ANIMATE_MAX_BYTES = 40 * 1024 * 1024; // a 12 s video is 4-8 MB
 const ANIMATE_PLANS_PER_HOUR = 20;          // "Fill it for me" tries per account per hour (admins: 100)
-const ANIMATE_PHOTO_PATH = /^\/files\/[A-Za-z0-9._\/-]{1,200}$/;
 const isAnimate = (v) => String(v.model || '').startsWith('animate-');
 
 const animatePrice = (env) => {
@@ -2840,31 +2844,13 @@ async function animateOptions(request, env) {
   }));
   return json({
     access, admin: !!user.is_admin, credits: user.credits, price: user.is_admin ? 0 : animatePrice(env),
-    available: !!(env.RENDER_API_BASE && env.RENDER_API_KEY), planner: !!env.PLAN_MODEL,
-    templates, fields: FIELDS, aspect: ANIMATE_ASPECT,
-    palettes: Object.entries(PALETTES).map(([id, p]) => ({ id, name: p.name, swatch: p.swatch })),
+    available: true, server: !!(env.RENDER_API_BASE && env.RENDER_API_KEY), planner: !!env.PLAN_MODEL,
+    templates, fields: FIELDS, aspect: ANIMATE_ASPECT, sizes: ANIMATE_SIZES,
+    palettes: Object.entries(PALETTES).map(([id, p]) => ({
+      id, name: p.name, swatch: p.swatch, bg: p.bg, fg: p.fg, hi: p.hi, accent: p.accent, accentInk: p.accentInk, scrim: scrimRgb(p),
+    })),
     daily: user.is_admin ? 30 : VIDEO_DAILY,
   });
-}
-
-// The live preview: the template's page with the customer's words. Unfinished forms are fine here (empty words and
-// missing pictures are filled with examples); the real check happens when the video is started.
-async function animatePreview(request, env) {
-  const user = await requireUser(request, env);
-  if (!(await videoAccess(env, user))) fail(404, 'Not found.');
-  const body = await readJson(request);
-  const templateId = String(body.template || '');
-  const t = TEMPLATES[templateId];
-  if (!t) fail(400, 'Please choose a template.');
-  const photos = (Array.isArray(body.photos) ? body.photos : []).slice(0, t.photos.max).map(String)
-    .filter((p) => ANIMATE_PHOTO_PATH.test(p) || /^blob:/.test(p));
-  const grey = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="9" height="16"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6b7280"/><stop offset="1" stop-color="#1f2937"/></linearGradient></defs><rect width="9" height="16" fill="url(#g)"/></svg>');
-  while (photos.length < t.photos.min) photos.push(grey);
-  const fields = cleanFields(templateId, body.fields);
-  for (const name of t.required) if (!fields[name]) fields[name] = FIELDS[name].hint;
-  const palette = PALETTES[body.palette] ? body.palette : 'green';
-  const html = buildHtml({ template: templateId, palette, fields }, photos, { base: '/assets/animate/', preview: true });
-  return json({ html, seconds: templateSeconds(templateId, photos.length) });
 }
 
 // One call to the Claude model chosen in PLAN_MODEL. Most services take the OpenAI chat format; PLAN_API_STYLE=anthropic
@@ -2934,8 +2920,10 @@ async function startAnimate(request, env) {
   const access = await videoAccess(env, user);
   if (!access) fail(404, 'Not found.');
   if (access === 'buy') fail(402, 'Videos are for customers who have bought a pack. Buy a pack to make videos.');
-  const svc = animateService(env);
   const form = await request.formData();
+  // render=phone: the customer's phone draws the video and uploads it, so no pictures come here (see animateUpload).
+  const onPhone = String(form.get('render') || '') === 'phone';
+  const svc = onPhone ? null : animateService(env);
   const templateId = String(form.get('template') || '');
   const t = TEMPLATES[templateId];
   if (!t) fail(400, 'Please choose a template.');
@@ -2943,22 +2931,29 @@ async function startAnimate(request, env) {
   try { fields = JSON.parse(String(form.get('fields') || '{}')); } catch { fail(400, 'Please check the words and try again.'); }
 
   const pictures = [];
-  for (let i = 0; i < t.photos.max; i++) {
-    const file = form.get('img' + i);
-    const genId = String(form.get('img' + i + '_gen') || '');
-    if (file instanceof File && file.size > 0) {
-      if (!IMAGE_TYPES.includes(file.type)) fail(400, 'Use JPG, PNG or WebP pictures.');
-      if (file.size > MAX_BYTES) fail(413, 'Each picture must be 8 MB or smaller.');
-      pictures.push({ slot: i, bytes: new Uint8Array(await file.arrayBuffer()), type: file.type });
-    } else if (genId) {
-      const g = await env.DB.prepare("SELECT user_id, output_key FROM generations WHERE id = ? AND status = 'done'").bind(genId).first();
-      if (!g || (g.user_id !== user.id && !user.is_admin)) fail(404, 'Picture not found.');
-      pictures.push({ slot: i, key: g.output_key });
+  let photoCount = 0;
+  if (onPhone) {
+    photoCount = parseInt(String(form.get('photos') || '0'), 10);
+    if (!(photoCount >= 0 && photoCount <= t.photos.max)) fail(400, 'Please check the pictures and try again.');
+  } else {
+    for (let i = 0; i < t.photos.max; i++) {
+      const file = form.get('img' + i);
+      const genId = String(form.get('img' + i + '_gen') || '');
+      if (file instanceof File && file.size > 0) {
+        if (!IMAGE_TYPES.includes(file.type)) fail(400, 'Use JPG, PNG or WebP pictures.');
+        if (file.size > MAX_BYTES) fail(413, 'Each picture must be 8 MB or smaller.');
+        pictures.push({ slot: i, bytes: new Uint8Array(await file.arrayBuffer()), type: file.type });
+      } else if (genId) {
+        const g = await env.DB.prepare("SELECT user_id, output_key FROM generations WHERE id = ? AND status = 'done'").bind(genId).first();
+        if (!g || (g.user_id !== user.id && !user.is_admin)) fail(404, 'Picture not found.');
+        pictures.push({ slot: i, key: g.output_key });
+      }
     }
+    photoCount = pictures.length;
   }
   let props;
-  try { props = normalizeProps(templateId, { palette: String(form.get('palette') || ''), fields }, pictures.length); } catch (err) { fail(400, err.message); }
-  const seconds = templateSeconds(templateId, pictures.length);
+  try { props = normalizeProps(templateId, { palette: String(form.get('palette') || ''), fields }, photoCount); } catch (err) { fail(400, err.message); }
+  const seconds = templateSeconds(templateId, photoCount);
 
   // The price on the phone is only a display: the server decides, and asks again if it changed.
   const price = user.is_admin ? 0 : animatePrice(env);
@@ -2980,10 +2975,16 @@ async function startAnimate(request, env) {
   const id = crypto.randomUUID();
   await env.DB.prepare(
     `INSERT INTO videos (id, user_id, generation_id, model, level, resolution, aspect, seconds, sound, motion, prompt,
-                         credits, quote, cost_usd, status, created_at, updated_at, idea)
-     VALUES (?, ?, '', ?, 'animate', '1080p', ?, ?, 0, ?, ?, ?, ?, ?, 'starting', ?, ?, ?)`
+                         credits, quote, cost_usd, status, task_id, created_at, updated_at, idea)
+     VALUES (?, ?, '', ?, 'animate', '1080p', ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   ).bind(id, user.id, `animate-${templateId}`, ANIMATE_ASPECT, seconds, templateId, JSON.stringify(props).slice(0, 1500),
-    price, price, ANIMATE_COST_USD, now, now, props.fields.headline.slice(0, 200)).run();
+    price, price, onPhone ? 0 : ANIMATE_COST_USD, onPhone ? 'running' : 'starting', onPhone ? 'phone' : null,
+    now, now, props.fields.headline.slice(0, 200)).run();
+
+  if (onPhone) {
+    const row = await env.DB.prepare('SELECT v.*, g.output_key FROM videos v LEFT JOIN generations g ON g.id = v.generation_id WHERE v.id = ?').bind(id).first();
+    return json({ video: videoRow(row), credits: await getCredits(env, user.id) }, 201);
+  }
 
   // Pictures go to the render service as private links that work for an hour (the job may wait in its queue first).
   const links = [];
@@ -3031,6 +3032,11 @@ async function startAnimate(request, env) {
 
 // Asks the render service about one Animate job and moves it on: still waiting, failed, or done (saved to storage).
 async function checkAnimation(env, v) {
+  if (v.task_id === 'phone') {
+    // Nothing to ask anyone: the phone sends the file when it is ready. If it never does, give the credits back.
+    if (Date.now() - v.created_at > ANIMATE_PHONE_TIMEOUT_MS) return failVideo(env, v, 'The video was not finished on the phone.', null, true);
+    return;
+  }
   if (Date.now() - v.created_at > ANIMATE_TIMEOUT_MS) return failVideo(env, v, 'Took more than 20 minutes.');
   const svc = animateService(env);
   const claimed = await env.DB.prepare("UPDATE videos SET updated_at = ? WHERE id = ? AND status = 'running' AND updated_at = ? RETURNING id")
@@ -3072,6 +3078,110 @@ async function checkAnimation(env, v) {
       .bind(`Saving: ${err && err.message}`.slice(0, 300), Date.now(), v.id).run();
     if (Date.now() - v.created_at > 10 * 60 * 1000) await logError(env, 'animate', 0, `video ${v.id} saving: ${err && err.message}`);
   }
+}
+
+// ----- Animate on the phone: the finished file comes back here -----
+// Reads the top-level structure of an MP4 and checks it is a complete video of the expected shape (ftyp, moov, mdat all
+// there and the sizes add up; 9:16; about the length of the template). Returns { width, height, seconds } or null.
+function mp4Info(bytes) {
+  const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const list = (start, end) => {
+    const out = [];
+    let p = start;
+    while (p + 8 <= end) {
+      let size = dv.getUint32(p);
+      const type = String.fromCharCode(bytes[p + 4], bytes[p + 5], bytes[p + 6], bytes[p + 7]);
+      let head = 8;
+      if (size === 1) { if (p + 16 > end) return null; size = Number(dv.getBigUint64(p + 8)); head = 16; }
+      else if (size === 0) size = end - p;
+      if (size < head || p + size > end) return null;
+      out.push({ type, body: p + head, end: p + size });
+      p += size;
+    }
+    return p === end ? out : null;
+  };
+  const top = list(0, bytes.byteLength);
+  if (!top || !top.length || top[0].type !== 'ftyp') return null;
+  const moov = top.find((b) => b.type === 'moov');
+  if (!moov || !top.some((b) => b.type === 'mdat')) return null;
+  const inside = list(moov.body, moov.end);
+  if (!inside) return null;
+  const mvhd = inside.find((b) => b.type === 'mvhd');
+  const trak = inside.find((b) => b.type === 'trak');
+  if (!mvhd || !trak) return null;
+  const v1 = bytes[mvhd.body] === 1;
+  const scale = dv.getUint32(mvhd.body + (v1 ? 20 : 12));
+  const ticks = v1 ? Number(dv.getBigUint64(mvhd.body + 24)) : dv.getUint32(mvhd.body + 16);
+  const track = list(trak.body, trak.end);
+  const tkhd = track && track.find((b) => b.type === 'tkhd');
+  if (!tkhd || !scale) return null;
+  const t1 = bytes[tkhd.body] === 1;
+  return {
+    seconds: ticks / scale,
+    width: dv.getUint32(tkhd.body + (t1 ? 88 : 76)) >>> 16,
+    height: dv.getUint32(tkhd.body + (t1 ? 92 : 80)) >>> 16,
+  };
+}
+
+async function ownPhoneJob(env, user, id) {
+  await ensureVideoTables(env);
+  const v = await env.DB.prepare('SELECT * FROM videos WHERE id = ?').bind(id).first();
+  if (!v || v.user_id !== user.id || !isAnimate(v) || v.task_id !== 'phone') fail(404, 'Not found.');
+  return v;
+}
+
+// PUT /api/animate/:id/file: the MP4 the phone made. Saved as the video, and the job is done.
+async function animateUpload(request, env, id) {
+  const user = await requireUser(request, env);
+  const v = await ownPhoneJob(env, user, id);
+  // A retry after the first answer got lost on a bad network: the file is already saved, so this is a success too.
+  if (v.status === 'done') return json({ video: videoRow(v), credits: await getCredits(env, user.id) });
+  if (v.status === 'failed') fail(409, 'This video was cancelled or took too long. Your credits were given back.');
+  if (v.status !== 'running') fail(409, 'This video is already being saved.');
+  const length = parseInt(request.headers.get('Content-Length') || '', 10);
+  if (!(length > 0)) fail(411, 'Please send the video file.');
+  if (length > ANIMATE_MAX_BYTES) fail(413, 'The video file is too big.');
+  const bytes = new Uint8Array(await request.arrayBuffer());
+  let info = null;
+  try { info = mp4Info(bytes); } catch { info = null; }
+  const ratio = info ? info.height / info.width : 0;
+  if (!info || info.width < 480 || info.width > 1080 || Math.abs(ratio - 16 / 9) > 0.02 || Math.abs(info.seconds - v.seconds) > 1.5) {
+    fail(422, 'The video file is not complete. Please try again.');
+  }
+  const claim = await env.DB.prepare("UPDATE videos SET status = 'saving', updated_at = ? WHERE id = ? AND status = 'running' AND task_id = 'phone' RETURNING id")
+    .bind(Date.now(), id).first();
+  if (!claim) fail(409, 'This video is no longer waiting for a file.');
+  const key = `videos/${id}.mp4`;
+  const now = Date.now();
+  try {
+    await env.BUCKET.put(key, bytes, { httpMetadata: { contentType: 'video/mp4' } });
+    const info2 = { phone: true, bytes: bytes.byteLength, width: info.width, height: info.height, seconds: Math.round(info.seconds * 10) / 10,
+      render_ms: Math.max(0, parseInt(request.headers.get('X-Render-Ms') || '', 10) || 0), ua: (request.headers.get('User-Agent') || '').slice(0, 160) };
+    await env.DB.prepare("UPDATE videos SET status = 'done', video_key = ?, resolution = ?, raw = ?, updated_at = ?, finished_at = ? WHERE id = ?")
+      .bind(key, info.width >= 1080 ? '1080p' : '720p', JSON.stringify(info2), now, now, id).run();
+  } catch (err) {
+    await env.DB.prepare("UPDATE videos SET status = 'running', updated_at = ? WHERE id = ? AND status = 'saving'").bind(Date.now(), id).run();
+    await logError(env, 'animate', 0, `video ${id} upload: ${err && err.message}`);
+    fail(502, 'The video could not be saved. Please try again.');
+  }
+  const row = await env.DB.prepare('SELECT v.*, g.output_key FROM videos v LEFT JOIN generations g ON g.id = v.generation_id WHERE v.id = ?').bind(id).first();
+  return json({ video: videoRow(row), credits: await getCredits(env, user.id) });
+}
+
+// POST /api/animate/:id/fail: the phone could not make the video (or the customer cancelled). Gives the credits back.
+async function animateFail(request, env, id) {
+  const user = await requireUser(request, env);
+  const v = await ownPhoneJob(env, user, id);
+  if (v.status !== 'failed') {
+    if (v.status !== 'running') fail(409, 'This video is already finished.');
+    let body = {};
+    try { body = await request.json(); } catch { body = {}; }
+    const cancelled = !!(body && body.cancelled);
+    const reason = String((body && body.reason) || '').replace(/\s+/g, ' ').slice(0, 300);
+    await failVideo(env, v, cancelled ? 'Cancelled.' : 'The video could not be made on this phone.',
+      JSON.stringify({ phone: true, cancelled, client: reason, ua: (request.headers.get('User-Agent') || '').slice(0, 160) }), cancelled);
+  }
+  return json({ ok: true, credits: await getCredits(env, user.id) });
 }
 
 // ----- Admin: the switch, numbers per level, and every job with the service's raw answers -----
@@ -3264,9 +3374,10 @@ const routes = [
   { method: 'POST', path: /^\/api\/admin\/videos\/([A-Za-z0-9-]{36})\/check$/, handler: (req, env, url, m) => adminCheckVideo(req, env, m[1]) },
   { method: 'GET', path: /^\/api\/videos\/options$/, handler: (req, env) => videoOptions(req, env) },
   { method: 'GET', path: /^\/api\/animate\/options$/, handler: (req, env) => animateOptions(req, env) },
-  { method: 'POST', path: /^\/api\/animate\/preview$/, handler: (req, env) => animatePreview(req, env) },
   { method: 'POST', path: /^\/api\/animate\/plan$/, handler: (req, env) => animatePlan(req, env) },
   { method: 'POST', path: /^\/api\/animate$/, handler: (req, env) => startAnimate(req, env) },
+  { method: 'PUT', path: /^\/api\/animate\/([A-Za-z0-9-]{36})\/file$/, handler: (req, env, url, m) => animateUpload(req, env, m[1]) },
+  { method: 'POST', path: /^\/api\/animate\/([A-Za-z0-9-]{36})\/fail$/, handler: (req, env, url, m) => animateFail(req, env, m[1]) },
   { method: 'GET', path: /^\/api\/videos$/, handler: (req, env) => listVideos(req, env) },
   { method: 'POST', path: /^\/api\/videos$/, handler: (req, env) => startVideo(req, env) },
   { method: 'GET', path: /^\/api\/videos\/([A-Za-z0-9-]{36})\/file$/, handler: (req, env, url, m) => videoFile(req, env, m[1]) },

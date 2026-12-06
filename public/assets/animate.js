@@ -1,5 +1,6 @@
 // Animate: the customer picks a template, adds a few words (or has Claude write them from one line) and pictures,
-// watches a live preview, and the server turns it into an MP4. Lives in the "Animate" tab of the video studio.
+// watches a live preview, and the phone draws the video and uploads the MP4 (animate-canvas.js, animate-encode.js).
+// Lives in the "Animate" tab of the video studio.
 // English only for now (the tab is admin/beta only); every string is in TXT so it can be translated later.
 (function () {
   'use strict';
@@ -21,7 +22,7 @@
     t_words: '3. Words',
     t_colour: '4. Colour',
     t_preview: 'Preview',
-    preview_hint: 'The real video is sharper and has a fade at the end.',
+    preview_hint: 'This is how your video will look. It plays again and again.',
     pic: 'Picture',
     pic_add: 'Add picture',
     pic_sub: 'Camera · phone · my pictures',
@@ -38,7 +39,7 @@
     free: 'Free (admin)',
     credits: (n) => (n === 1 ? '1 credit' : `${n} credits`),
     confirm_title: 'Make this video?',
-    confirm_text: (price, sec) => `${price ? TXT.credits(price) : 'No credits'} · ${sec} seconds. It usually takes about a minute and appears in My videos.`,
+    confirm_text: (price, sec, onPhone) => `${price ? TXT.credits(price) : 'No credits'} · ${sec} seconds. ${onPhone ? 'Your phone makes it in about a minute. Keep this page open.' : 'It usually takes about a minute and appears in My videos.'}`,
     confirm_yes: 'Yes, make it',
     started: 'Your video is being made.',
     need_pic: (n) => (n === 1 ? 'Add a picture first.' : `Add at least ${n} pictures first.`),
@@ -46,17 +47,28 @@
     reading: 'Reading the picture…',
     not_pic: 'Please choose a picture file.',
     unavailable: 'Animate is not switched on yet. Please try again later.',
+    no_support: 'This browser cannot make videos. Please open Lamsa in the latest Chrome or Safari.',
+    making_title: 'Making your video',
+    making_keep: 'Keep this page open and the screen on until it is done.',
+    step_pics: 'Opening your pictures…',
+    step_draw: 'Drawing your video…',
+    step_send: 'Saving your video…',
+    cancel: 'Cancel',
+    cancelled: 'Cancelled. Your credits were given back.',
+    failed: 'The video could not be made on this phone. Your credits were given back. Please try again.',
+    failed_offline: 'The connection was lost. Your credits will be given back in a few minutes if the video was not saved.',
+    maybe_ready: 'Your video may already be saved. Please check My videos.',
+    ready: 'Your video is ready.',
+    pic_fail: 'A picture could not be opened. Please choose it again.',
     changed: 'The price changed. Please check it and try again.',
     secs: (n) => `${n} s`,
   };
 
-  const S = { opts: null, tpl: 'offer', palette: 'green', fields: {}, slots: [], idea: '', myPictures: null, planBusy: false, makeBusy: false };
+  const S = { opts: null, tpl: 'offer', palette: 'green', fields: {}, slots: [], idea: '', myPictures: null, planBusy: false, makeBusy: false, phone: false };
   let hooks = {};
   let root = null;
   let previewTimer = null;
-  let previewSeq = 0;
-  let frameEl = null;
-  let phoneEl = null;
+  let canvasEl = null;
 
   const tpl = () => S.opts.templates.find((t) => t.id === S.tpl);
   const slotsNeeded = () => tpl().photos.max;
@@ -68,36 +80,76 @@
     return t.seconds[0];
   };
 
-  // ---------- Live preview ----------
-  function fitFrame() {
-    if (!phoneEl || !frameEl) return;
-    const w = phoneEl.clientWidth;
-    if (w) frameEl.style.transform = `scale(${w / 1080})`;
+  // ---------- Text, the same cleaning as the server ----------
+  const CONTROL = /[\u0000-\u0008\u000B-\u001F\u007F-\u009F‎‏‪-‮⁦-⁩]/g;
+  const PHONE = /^[0-9+\-().\s@_a-zA-Z٠-٩]+$/;
+  const cleanText = (v, max) => [...String(v == null ? '' : v).replace(CONTROL, '').replace(/\s+/g, ' ').trim()].slice(0, max).join('');
+  // The words for the video. For the preview, empty required fields show the example text.
+  function words(forPreview) {
+    const t = tpl();
+    const out = {};
+    for (const name of t.fields) out[name] = cleanText(S.fields[name], S.opts.fields[name].max);
+    if (out.phone && !PHONE.test(out.phone)) out.phone = '';
+    if (out.badge_label && !out.badge) out.badge_label = '';
+    if (forPreview) for (const name of t.required) if (!out[name]) out[name] = S.opts.fields[name].hint;
+    return out;
   }
+  const palette = () => S.opts.palettes.find((p) => p.id === S.palette) || S.opts.palettes[0];
+
+  // ---------- Pictures as images ----------
+  const imgCache = new Map();
+  function loadImg(url) {
+    if (!imgCache.has(url)) {
+      imgCache.set(url, new Promise((resolve, reject) => {
+        const im = new Image();
+        im.decoding = 'async';
+        im.onload = () => resolve(im);
+        im.onerror = () => { imgCache.delete(url); reject(new Error(TXT.pic_fail)); };
+        im.src = url;
+      }));
+    }
+    return imgCache.get(url);
+  }
+
+  // ---------- Live preview: the same drawing code as the real video ----------
+  const PV = { ctx: null, scene: null, start: 0, raf: 0, on: false, seq: 0 };
+  const FONTS = '/assets/animate/';
+  async function rebuildPreview() {
+    const seq = ++PV.seq;
+    let images = [];
+    try { images = await Promise.all(usedSlots().map((s) => loadImg(s.url))); } catch (e) { images = []; }
+    await window.LamsaAnimateCanvas.loadFonts(FONTS);
+    if (seq !== PV.seq || !PV.on) return;
+    try {
+      PV.scene = window.LamsaAnimateCanvas.build({ template: S.tpl, palette: palette(), sizes: S.opts.sizes, images, fields: words(true) });
+      PV.start = performance.now();
+    } catch (e) { /* keep the picture that is showing */ }
+  }
+  function startPreview() {
+    stopPreview();
+    if (!canvasEl || !window.LamsaAnimateCanvas) return;
+    PV.ctx = canvasEl.getContext('2d', { alpha: false });
+    PV.on = true;
+    const mine = canvasEl;
+    const tick = () => {
+      if (!PV.on || mine !== canvasEl || !mine.isConnected) { PV.on = false; return; }
+      if (PV.scene && !document.hidden) PV.scene.draw(PV.ctx, ((performance.now() - PV.start) / 1000) % PV.scene.seconds, mine.width / 1080);
+      PV.raf = requestAnimationFrame(tick);
+    };
+    PV.raf = requestAnimationFrame(tick);
+    rebuildPreview();
+  }
+  function stopPreview() { PV.on = false; PV.seq++; cancelAnimationFrame(PV.raf); }
   function schedulePreview() {
     clearTimeout(previewTimer);
-    previewTimer = setTimeout(drawPreview, 450);
-  }
-  async function drawPreview() {
-    if (!frameEl) return;
-    const seq = ++previewSeq;
-    try {
-      const r = await api('/api/animate/preview', {
-        method: 'POST',
-        body: { template: S.tpl, palette: S.palette, fields: S.fields, photos: usedSlots().map((s) => s.url) },
-      });
-      if (seq !== previewSeq || !frameEl) return;
-      frameEl.srcdoc = r.html;
-    } catch (e) { /* the preview is only a help */ }
+    previewTimer = setTimeout(() => { if (PV.on) rebuildPreview(); }, 150);
   }
   function previewCard() {
-    phoneEl = el('div', { class: 'an-phone' });
-    frameEl = el('iframe', { class: 'an-frame', title: TXT.t_preview, tabindex: '-1', 'aria-hidden': 'true', width: '1080', height: '1920' });
-    phoneEl.append(frameEl);
-    requestAnimationFrame(() => { fitFrame(); drawPreview(); });
-    return el('div', { class: 'an-side' }, el('h3', { class: 'vd-h an-h', text: TXT.t_preview }), phoneEl, el('p', { class: 'hint an-note', text: TXT.preview_hint }));
+    canvasEl = el('canvas', { class: 'an-canvas', width: '540', height: '960', 'aria-hidden': 'true' });
+    const phoneBox = el('div', { class: 'an-phone' }, canvasEl);
+    requestAnimationFrame(startPreview);
+    return el('div', { class: 'an-side' }, el('h3', { class: 'vd-h an-h', text: TXT.t_preview }), phoneBox, el('p', { class: 'hint an-note', text: TXT.preview_hint }));
   }
-  if (window.ResizeObserver) new ResizeObserver(() => fitFrame()).observe(document.documentElement);
 
   // ---------- Pictures ----------
   async function shrink(file) {
@@ -156,7 +208,7 @@
     grid.replaceChildren();
     if (!list.length) grid.append(el('p', { class: 'hint', text: TXT.pick_empty }));
     list.forEach((g) => {
-      grid.append(el('button', { type: 'button', class: 'vd-pick', onclick: () => { S.slots[i] = { gen: g.id, url: g.preview_url }; renderForm(); } },
+      grid.append(el('button', { type: 'button', class: 'vd-pick', onclick: () => { S.slots[i] = { gen: g.id, url: g.preview_url, full: g.output_url }; renderForm(); } },
         el('img', { src: g.preview_url, alt: '', loading: 'lazy' })));
     });
   }
@@ -168,7 +220,7 @@
         el('span', { class: 'vd-slot-title', text: title }),
         el('img', { class: 'vd-slot-img', src: item.url, alt: title }),
         el('button', { type: 'button', class: 'vd-slot-x', 'aria-label': `${TXT.remove} · ${title}`, text: '×', onclick: () => {
-          if (item.file && item.url) URL.revokeObjectURL(item.url);
+          if (item.file && item.url) { URL.revokeObjectURL(item.url); imgCache.delete(item.url); }
           S.slots.splice(i, 1);
           renderForm();
         } }));
@@ -268,6 +320,7 @@
       el('strong', { text: S.opts.admin ? TXT.free : TXT.credits(price) }),
       el('span', { class: 'hint', text: `${TXT.secs(lengthNow())} · 9:16` }));
     const go = el('button', { type: 'button', class: 'btn btn-primary vd-go', text: short ? TXT.buy : TXT.make });
+    if (!S.phone && !S.opts.server) go.disabled = true;
     go.addEventListener('click', () => {
       if (short) { location.href = 'buy.html'; return; }
       const p = problem();
@@ -278,25 +331,12 @@
   }
   async function confirmStart(go) {
     if (S.makeBusy) return;
-    const ok = await UI.confirm({ title: lt(TXT.confirm_title), text: lt(TXT.confirm_text(S.opts.price, lengthNow())), yes: TXT.confirm_yes });
+    const ok = await UI.confirm({ title: lt(TXT.confirm_title), text: lt(TXT.confirm_text(S.opts.price, lengthNow(), S.phone)), yes: TXT.confirm_yes });
     if (!ok) return;
     S.makeBusy = true; go.disabled = true; go.textContent = '…';
-    const form = new FormData();
-    form.append('template', S.tpl);
-    form.append('palette', S.palette);
-    const t = tpl();
-    form.append('fields', JSON.stringify(Object.fromEntries(t.fields.map((n) => [n, (S.fields[n] || '').trim()]))));
-    form.append('credits', String(S.opts.price));
-    usedSlots().forEach((item, i) => {
-      if (item.file) form.append('img' + i, item.file, item.file.name || 'picture.jpg');
-      else if (item.gen) form.append('img' + i + '_gen', item.gen);
-    });
     try {
-      const r = await api('/api/animate', { method: 'POST', form });
-      hooks.setCredits(r.credits);
-      if (window.LamsaVideo && LamsaVideo.added) LamsaVideo.added(r.video);
-      UI.toast(lt(TXT.started));
-      if (hooks.onStarted) hooks.onStarted();
+      if (S.phone) await makeOnPhone();
+      else await makeOnServer();
     } catch (err) {
       if (err.status === 409) { try { S.opts = await api('/api/animate/options'); } catch (e) { /* keep the old numbers */ } UI.toast(lt(TXT.changed)); }
       else UI.toast(lt(err.message));
@@ -306,11 +346,119 @@
     }
   }
 
+  function startForm() {
+    const form = new FormData();
+    form.append('template', S.tpl);
+    form.append('palette', S.palette);
+    form.append('fields', JSON.stringify(words(false)));
+    form.append('credits', String(S.opts.price));
+    return form;
+  }
+
+  // The render server draws it (used only when this phone cannot): pictures go up, the video is ready in My videos later.
+  async function makeOnServer() {
+    const form = startForm();
+    usedSlots().forEach((item, i) => {
+      if (item.file) form.append('img' + i, item.file, item.file.name || 'picture.jpg');
+      else if (item.gen) form.append('img' + i + '_gen', item.gen);
+    });
+    const r = await api('/api/animate', { method: 'POST', form });
+    hooks.setCredits(r.credits);
+    if (window.LamsaVideo && LamsaVideo.added) LamsaVideo.added(r.video);
+    UI.toast(lt(TXT.started));
+    if (hooks.onStarted) hooks.onStarted();
+  }
+
+  // The progress box that covers the page while the phone draws the video.
+  function progressView() {
+    const fill = el('span', { class: 'an-bar-fill' });
+    const bar = el('div', { class: 'an-bar', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': '0' }, fill);
+    const step = el('p', { class: 'an-r-step', 'aria-live': 'polite', text: '' });
+    const cancel = el('button', { type: 'button', class: 'btn btn-ghost', text: TXT.cancel });
+    const box = el('div', { class: 'an-render', role: 'alertdialog', 'aria-modal': 'true', 'aria-label': TXT.making_title },
+      el('div', { class: 'an-r-card', dir: 'auto' }, el('h3', { class: 'an-r-title', text: TXT.making_title }), step, bar,
+        el('p', { class: 'hint', text: TXT.making_keep }), cancel));
+    document.body.append(box);
+    cancel.focus();
+    return {
+      cancel,
+      set(text, p) {
+        step.textContent = text;
+        const pct = Math.max(0, Math.min(100, Math.round(p * 100)));
+        fill.style.width = `${pct}%`;
+        bar.setAttribute('aria-valuenow', String(pct));
+      },
+      close() { box.remove(); },
+    };
+  }
+
+  // Sends the finished file. A bad mobile connection is retried; anything else the server says is final.
+  async function sendFile(id, blob, ms, onProgress, signal) {
+    let last;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try { return await LamsaAnimateEncode.upload(`/api/animate/${id}/file`, blob, onProgress, signal, { 'X-Render-Ms': ms }); } catch (err) {
+        last = err;
+        if (!err.network) throw err;
+        await new Promise((r) => setTimeout(r, 1500 * (attempt + 1)));
+      }
+    }
+    throw last;
+  }
+
+  // The phone draws the video and uploads it. The credits are taken when it starts and given back if anything goes wrong.
+  async function makeOnPhone() {
+    const items = usedSlots();
+    const fields = words(false);
+    const form = startForm();
+    form.append('render', 'phone');
+    form.append('photos', String(items.length));
+    const r = await api('/api/animate', { method: 'POST', form });
+    hooks.setCredits(r.credits);
+    const id = r.video.id;
+    stopPreview();
+    const ui = progressView();
+    const stop = new AbortController();
+    ui.cancel.addEventListener('click', () => stop.abort());
+    const warn = (e) => { e.preventDefault(); e.returnValue = ''; };
+    window.addEventListener('beforeunload', warn);
+    let saved = null;
+    try {
+      ui.set(TXT.step_pics, 0.02);
+      const images = await Promise.all(items.map((it) => loadImg(it.full || it.url)));
+      await window.LamsaAnimateCanvas.loadFonts(FONTS);
+      const scene = window.LamsaAnimateCanvas.build({ template: S.tpl, palette: palette(), sizes: S.opts.sizes, images, fields });
+      ui.set(TXT.step_draw, 0.05);
+      const made = await LamsaAnimateEncode.make(scene, { signal: stop.signal, onProgress: (p) => ui.set(TXT.step_draw, 0.05 + 0.85 * p) });
+      ui.set(TXT.step_send, 0.9);
+      saved = await sendFile(id, made.blob, made.ms, (p) => ui.set(TXT.step_send, 0.9 + 0.1 * p), stop.signal);
+    } catch (err) {
+      const cancelled = !!(err && err.name === 'AbortError');
+      let message = cancelled ? TXT.cancelled : TXT.failed;
+      try {
+        const res = await api(`/api/animate/${id}/fail`, { method: 'POST', body: { cancelled, reason: String((err && err.message) || err) } });
+        hooks.setCredits(res.credits);
+      } catch (e2) {
+        if (e2.status === 409) { message = TXT.maybe_ready; if (hooks.onStarted) hooks.onStarted(); } else message = TXT.failed_offline;
+      }
+      UI.toast(lt(message));
+    } finally {
+      window.removeEventListener('beforeunload', warn);
+      ui.close();
+    }
+    if (saved) {
+      hooks.setCredits(saved.credits);
+      if (window.LamsaVideo && LamsaVideo.added) LamsaVideo.added(saved.video);
+      UI.toast(lt(TXT.ready));
+      if (hooks.onStarted) hooks.onStarted();
+    }
+  }
+
   // ---------- The whole tab ----------
   function renderForm() {
     if (!S.opts) return;
     clearTimeout(previewTimer);
-    frameEl = null; phoneEl = null;
+    stopPreview();
+    canvasEl = null;
     if (!S.opts.available) {
       root.replaceChildren(el('p', { class: 'hint', text: TXT.unavailable }));
       return;
@@ -319,6 +467,7 @@
     const main = el('div', { class: 'an-main' }, ideaSection(), picturesSection(), wordsSection(), colourSection());
     root.replaceChildren(
       el('p', { class: 'hint an-intro', text: TXT.intro }),
+      S.phone || S.opts.server ? null : el('p', { class: 'hint an-warn', role: 'alert', text: TXT.no_support }),
       styleCards(),
       el('div', { class: 'an-grid' }, main, previewCard()),
       barView());
@@ -334,11 +483,13 @@
       } catch (err) {
         return false;   // this account cannot use Animate: no tab
       }
+      // Can this phone draw and encode the video itself? (Needs the page's own H.264 encoder.)
+      try { S.phone = !!(window.LamsaAnimateEncode && window.LamsaAnimateCanvas && await LamsaAnimateEncode.supported()); } catch (e) { S.phone = false; }
       renderForm();
       return true;
     },
     // Credits changed somewhere else (a video was made or refunded): redraw the price bar.
     creditsChanged() { if (S.opts && S.opts.available && root && !root.hidden) { const old = root.querySelector('.vd-bar'); if (old) old.replaceWith(barView()); } },
-    tabChanged(on) { if (on) { fitFrame(); drawPreview(); } },
+    tabChanged(on) { if (on) startPreview(); else stopPreview(); },
   };
 })();
