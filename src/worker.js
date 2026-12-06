@@ -2886,8 +2886,9 @@ async function animateAsk(env, system, userText) {
       ? { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'Content-Type': 'application/json' }
       : { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
     body: JSON.stringify(anthropic
-      ? { model: env.PLAN_MODEL, max_tokens: 500, system, messages: [{ role: 'user', content: userText }] }
-      : { model: env.PLAN_MODEL, max_tokens: 500, temperature: 0.7, messages: [{ role: 'system', content: system }, { role: 'user', content: userText }] }),
+      ? { model: env.PLAN_MODEL, max_tokens: 1000, system, messages: [{ role: 'user', content: userText }] }
+      // No temperature: newer Claude models refuse to take one, and the default is fine for a few words of text.
+      : { model: env.PLAN_MODEL, max_tokens: 1000, messages: [{ role: 'system', content: system }, { role: 'user', content: userText }] }),
     signal: AbortSignal.timeout(25000),
   });
   const text = await res.text();

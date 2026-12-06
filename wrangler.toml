@@ -33,7 +33,7 @@ binding = "IMAGES"
 
 # Animate (promo videos from templates). The customer's phone draws the video and uploads it, so nothing is needed to run it.
 # Optional, set in Cloudflare (not here):
-#   PLAN_MODEL (text)       Claude model name for "Fill it for me" (also PLAN_API_BASE / PLAN_API_KEY / PLAN_API_STYLE)
+#   PLAN_API_BASE / PLAN_API_KEY / PLAN_API_STYLE  another service for "Fill it for me" (it uses the image service below by default)
 #   ANIMATE_CREDITS (text)  price of one video, default 3
 #   RENDER_API_BASE (text) + RENDER_API_KEY (secret)  a render server (render-service/README.md) for phones that cannot draw it
 
@@ -43,6 +43,8 @@ IMAGE_API_BASE = "https://codex-relay.codes/v1"
 # "url": send pictures to the image service as private https links (codex-relay needs this for gpt-image-2).
 # Remove it to send the picture files themselves (OpenAI and most services).
 IMAGE_INPUT = "url"
+# "Fill it for me" in Animate: Claude Sonnet 5.5 through the same codex-relay service and key as the pictures.
+PLAN_MODEL = "claude-sonnet-5-5"
 # Second image service (Codex Everywhere). It is used first once its key is added in Cloudflare as the
 # secret IMAGE_API_KEY_2; the service above then becomes the automatic backup. Without that key nothing changes.
 IMAGE_API_BASE_2 = "https://codex-everywhere.com/v1"
