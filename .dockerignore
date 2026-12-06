@@ -1,0 +1,7 @@
+node_modules
+.git
+.wrangler
+render-service/node_modules
+public/assets/showcase
+public/assets/*.png
+public/assets/*.jpg
