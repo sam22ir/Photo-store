@@ -130,7 +130,7 @@
       const x = new XMLHttpRequest();
       x.open('PUT', url);
       x.withCredentials = true;
-      x.setRequestHeader('Content-Type', 'video/mp4');
+      x.setRequestHeader('Content-Type', (blob && blob.type) || 'video/mp4');
       for (const [name, value] of Object.entries(headers || {})) x.setRequestHeader(name, String(value));
       if (x.upload) x.upload.onprogress = (e) => { if (e.lengthComputable && onProgress) onProgress(e.loaded / e.total); };
       x.onload = () => {
@@ -149,5 +149,18 @@
     });
   }
 
-  window.LamsaAnimateEncode = { FPS, supported, configs, make, upload };
+  // A small still picture of the video (a JPEG), shown in "My videos" before the video itself is opened. null if the phone cannot.
+  function poster(scene, width) {
+    return new Promise((resolve) => {
+      try {
+        const c = document.createElement('canvas');
+        c.width = width || 360;
+        c.height = Math.round(c.width * 16 / 9);
+        scene.draw(c.getContext('2d'), Math.min(scene.poster || 2, scene.seconds - 0.2), c.width / 1080);
+        c.toBlob((b) => resolve(b && b.type === 'image/jpeg' ? b : null), 'image/jpeg', 0.82);
+      } catch (e) { resolve(null); }
+    });
+  }
+
+  window.LamsaAnimateEncode = { FPS, supported, configs, make, upload, poster };
 })();

@@ -110,7 +110,9 @@
     if (window.LamsaAnimate) LamsaAnimate.tabChanged(anim);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
+  $('tabMake').addEventListener('click', () => show('make'));
   $('tabAnimate').addEventListener('click', () => show('animate'));
+  $('tabMine').addEventListener('click', () => show('mine'));
   document.addEventListener('click', (e) => { if ($('menu').open && !$('menu').contains(e.target)) $('menu').open = false; });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('menu').open) { $('menu').open = false; $('menuBtn').focus(); } });
   document.addEventListener('i18n:change', texts);
