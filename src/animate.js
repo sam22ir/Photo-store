@@ -50,6 +50,14 @@ export const TEMPLATES = {
 
 export const templateSeconds = (id, photoCount) => TEMPLATES[id].seconds(Math.max(photoCount, 1));
 
+// Font size for a line of each template: [longest text that gets this size, size in px]. Shorter text gets a bigger size.
+// Shared with the phone renderer (public/assets/animate-canvas.js) through /api/animate/options, so both draw the same.
+export const SIZES = {
+  offer: { head: [[14, 132], [26, 108], [40, 88], [999, 74]], sub: [[28, 64], [50, 54], [999, 46]] },
+  showcase: { head: [[14, 124], [26, 104], [40, 86], [999, 72]], sub: [[28, 60], [50, 52], [999, 44]], endHead: [[14, 112], [26, 96], [40, 80], [999, 68]] },
+  title: { head: [[14, 150], [26, 120], [40, 96], [999, 80]], sub: [[28, 68], [50, 58], [999, 48]] },
+};
+
 const CONTROL = /[\u0000-\u0008\u000B-\u001F\u007F-\u009F‎‏‪-‮⁦-⁩]/g;
 const RTL = /[֐-ࣿיִ-﷿ﹰ-﻿]/;
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
@@ -171,7 +179,7 @@ ${play}
 }
 
 // The picture templates put white words on a dark veil: the palette's own dark colour, or neutral black for the light palette.
-function scrimRgb(pal) {
+export function scrimRgb(pal) {
   const [r, g, b] = [1, 3, 5].map((i) => parseInt(pal.bg.slice(i, i + 2), 16));
   return (0.2126 * r + 0.7152 * g + 0.0722 * b) > 140 ? '12,12,12' : `${Math.round(r * 0.6)},${Math.round(g * 0.6)},${Math.round(b * 0.6)}`;
 }
@@ -182,8 +190,8 @@ const rise = (sel, at, dist = 50, to = 1) => `tl.fromTo("${sel}", { opacity: 0, 
 const BUILDERS = {
   // One picture, slow zoom, headline, badge.
   offer({ f, photos, D, fit, line }) {
-    const head = line('head', f.headline, fit(f.headline, [[14, 132], [26, 108], [40, 88], [999, 74]]));
-    const sub = line('sub', f.subline, fit(f.subline, [[28, 64], [50, 54], [999, 46]]), 'color:#FFD166;');
+    const head = line('head', f.headline, fit(f.headline, SIZES.offer.head));
+    const sub = line('sub', f.subline, fit(f.subline, SIZES.offer.sub), 'color:#FFD166;');
     const badge = f.badge
       ? `<div class="badge" id="badge"><b>${esc(f.badge)}</b>${f.badge_label ? `<span dir="${dirOf(f.badge_label)}">${esc(f.badge_label)}</span>` : ''}</div>`
       : '';
@@ -212,9 +220,9 @@ ${line('phone', f.phone, 64)}
   showcase({ f, pal, photos, D, fit, line }) {
     const n = photos.length;
     const slides = photos.map((src, i) => `<div class="shot clip" id="s${i}" data-start="0" data-duration="${D}" data-track-index="${i}"><img src="${esc(src)}" alt="" /></div>`).join('\n');
-    const head = line('head', f.headline, fit(f.headline, [[14, 124], [26, 104], [40, 86], [999, 72]]));
-    const sub = line('sub', f.subline, fit(f.subline, [[28, 60], [50, 52], [999, 44]]), 'color:#FFD166;');
-    const endHead = line('ehead', f.headline, fit(f.headline, [[14, 112], [26, 96], [40, 80], [999, 68]]), `color:${pal.fg};`);
+    const head = line('head', f.headline, fit(f.headline, SIZES.showcase.head));
+    const sub = line('sub', f.subline, fit(f.subline, SIZES.showcase.sub), 'color:#FFD166;');
+    const endHead = line('ehead', f.headline, fit(f.headline, SIZES.showcase.endHead), `color:${pal.fg};`);
     const tag = f.price ? `<div class="tag" id="tag" dir="${dirOf(f.price)}">${esc(f.price)}</div>` : '';
     const end = 3 * n;
     const shots = photos.map((_, i) => {
@@ -233,7 +241,7 @@ ${line('phone', f.phone, 64)}
 <div class="solid clip" id="end" data-start="0" data-duration="${D}" data-track-index="7"></div>
 <div class="stack clip" id="card" data-start="0" data-duration="${D}" data-track-index="8">
 ${line('brand', f.brand, 46, `color:${pal.hi};`)}
-<div class="mid">${endHead}${tag}</div>
+<div class="mid" style="margin:auto 0;">${endHead}${tag}</div>
 ${line('phone', f.phone, 64, `color:${pal.fg};`)}
 </div>`,
       script: [
@@ -251,14 +259,14 @@ ${line('phone', f.phone, 64, `color:${pal.fg};`)}
 
   // Words on a colour.
   title({ f, pal, D, fit, line }) {
-    const head = line('head', f.headline, fit(f.headline, [[14, 150], [26, 120], [40, 96], [999, 80]]), `color:${pal.fg};text-shadow:none;`);
-    const sub = line('sub', f.subline, fit(f.subline, [[28, 68], [50, 58], [999, 48]]), `color:${pal.hi};`);
+    const head = line('head', f.headline, fit(f.headline, SIZES.title.head), `color:${pal.fg};text-shadow:none;`);
+    const sub = line('sub', f.subline, fit(f.subline, SIZES.title.sub), `color:${pal.hi};`);
     return {
       markup: `<div class="solid clip" id="bg" data-start="0" data-duration="${D}" data-track-index="0"></div>
 <div class="bar clip" id="bar" data-start="0" data-duration="${D}" data-track-index="1"></div>
 <div class="stack clip" data-start="0" data-duration="${D}" data-track-index="2" style="color:${pal.fg};">
 ${line('brand', f.brand, 46, `color:${pal.hi};`)}
-<div class="mid" style="gap:44px;">${head}${sub}</div>
+<div class="mid" style="margin:auto 0;gap:44px;">${head}${sub}</div>
 ${line('phone', f.phone, 64, `color:${pal.fg};`)}
 </div>`,
       script: [

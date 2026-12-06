@@ -1,0 +1,153 @@
+// Animate on the phone: turns a scene (animate-canvas.js) into an MP4 file inside the browser, then uploads it.
+// Frames are drawn one by one and given to the browser's own H.264 encoder (WebCodecs); the MP4 box around them is
+// written by the small mp4-muxer library (assets/animate/mp4-muxer.min.js). Nothing is sent anywhere until the file is done.
+(function () {
+  'use strict';
+
+  const FPS = 30;
+  // From sharpest to lightest. The first one the phone's encoder accepts is used; if it fails half way, the next is tried.
+  const LADDER = [
+    { width: 1080, height: 1920, bitrate: 5000000, codecs: ['avc1.64002A', 'avc1.640028', 'avc1.4D0028', 'avc1.42E028'] },
+    { width: 720, height: 1280, bitrate: 3000000, codecs: ['avc1.64001F', 'avc1.640028', 'avc1.4D001F', 'avc1.42E01F'] },
+  ];
+
+  const hasApi = () => typeof VideoEncoder === 'function' && typeof VideoFrame === 'function'
+    && typeof Mp4Muxer !== 'undefined' && window.isSecureContext !== false;
+
+  // Phones with a strong processor start at full HD; the rest at 720 x 1280 (smaller file, quicker, fewer failures).
+  const strong = () => (navigator.hardwareConcurrency || 4) >= 6 && (navigator.deviceMemory || 4) >= 4;
+
+  let probe = null;
+  // The encoder settings this phone can use, best first. An empty list means it cannot make videos.
+  function configs() {
+    if (probe) return probe;
+    probe = (async () => {
+      if (!hasApi()) return [];
+      const out = [];
+      for (const step of LADDER.slice(strong() ? 0 : 1)) {
+        for (const codec of step.codecs) {
+          const cfg = { codec, width: step.width, height: step.height, bitrate: step.bitrate, framerate: FPS, avc: { format: 'avc' }, latencyMode: 'quality' };
+          try {
+            const r = await VideoEncoder.isConfigSupported(cfg);
+            if (r && r.supported) { out.push(cfg); break; }
+          } catch (e) { /* try the next codec */ }
+        }
+      }
+      return out;
+    })();
+    return probe;
+  }
+  const supported = async () => (await configs()).length > 0;
+
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  // Lets the page draw its progress bar. Works with the screen off too (animation frames stop then, messages do not).
+  const breathe = () => new Promise((resolve) => {
+    if (document.hidden) {
+      const c = new MessageChannel();
+      c.port1.onmessage = () => { c.port1.close(); resolve(); };
+      c.port2.postMessage(0);
+    } else {
+      requestAnimationFrame(() => resolve());
+      setTimeout(resolve, 120);
+    }
+  });
+  const aborted = () => Object.assign(new Error('Cancelled'), { name: 'AbortError' });
+
+  async function wake() {
+    try { return navigator.wakeLock ? await navigator.wakeLock.request('screen') : null; } catch (e) { return null; }
+  }
+
+  // Draws and encodes every frame of the scene with one encoder setting. Returns the MP4 as a Blob.
+  async function encode(scene, cfg, onProgress, signal) {
+    const canvas = document.createElement('canvas');
+    canvas.width = cfg.width; canvas.height = cfg.height;
+    const ctx = canvas.getContext('2d', { alpha: false });
+    const k = cfg.width / 1080;
+    const total = Math.round(scene.seconds * FPS);
+    const muxer = new Mp4Muxer.Muxer({
+      target: new Mp4Muxer.ArrayBufferTarget(),
+      video: { codec: 'avc', width: cfg.width, height: cfg.height, frameRate: FPS },
+      fastStart: 'in-memory',               // the file starts with its index, so it plays while it downloads
+      firstTimestampBehavior: 'offset',
+    });
+    let failure = null;
+    const enc = new VideoEncoder({
+      output: (chunk, meta) => { try { muxer.addVideoChunk(chunk, meta); } catch (e) { failure = failure || e; } },
+      error: (e) => { failure = failure || e; },
+    });
+    try {
+      enc.configure(cfg);
+      for (let i = 0; i < total; i++) {
+        if (signal && signal.aborted) throw aborted();
+        if (failure) throw failure;
+        scene.draw(ctx, i / FPS, k);
+        const frame = new VideoFrame(canvas, { timestamp: Math.round((i * 1e6) / FPS), duration: Math.round(1e6 / FPS) });
+        try { enc.encode(frame, { keyFrame: i % FPS === 0 }); } finally { frame.close(); }
+        // Do not let frames pile up in memory: wait while the encoder is behind.
+        while (enc.encodeQueueSize > 4 && !failure) {
+          await Promise.race([new Promise((r) => enc.addEventListener('dequeue', r, { once: true })), sleep(30)]);
+        }
+        if (i % 4 === 3 || i === total - 1) { if (onProgress) onProgress((i + 1) / total); await breathe(); }
+      }
+      await enc.flush();
+      if (failure) throw failure;
+      muxer.finalize();
+      const bytes = muxer.target.buffer;
+      if (!bytes || bytes.byteLength < 1000) throw new Error('The encoder made an empty file.');
+      return new Blob([bytes], { type: 'video/mp4' });
+    } finally {
+      try { enc.close(); } catch (e) { /* already closed */ }
+    }
+  }
+
+  // Makes the video. Tries the sharpest setting this phone supports; if that fails, the next one. Throws if all fail.
+  // makeScene(): builds a fresh scene (pictures are loaded once by the caller). Returns { blob, width, height, ms }.
+  async function make(scene, { onProgress, signal } = {}) {
+    const list = await configs();
+    if (!list.length) throw new Error('This browser cannot make videos.');
+    const lock = await wake();
+    const began = Date.now();
+    let last = null;
+    try {
+      for (const cfg of list) {
+        try {
+          const blob = await encode(scene, cfg, onProgress, signal);
+          return { blob, width: cfg.width, height: cfg.height, ms: Date.now() - began };
+        } catch (err) {
+          if (err && err.name === 'AbortError') throw err;
+          last = err;
+        }
+      }
+      throw last || new Error('The video could not be made.');
+    } finally {
+      if (lock) { try { await lock.release(); } catch (e) { /* ignore */ } }
+    }
+  }
+
+  // Sends the file to the server (PUT) and reports progress 0..1. Resolves with the server's answer.
+  function upload(url, blob, onProgress, signal, headers) {
+    return new Promise((resolve, reject) => {
+      const x = new XMLHttpRequest();
+      x.open('PUT', url);
+      x.withCredentials = true;
+      x.setRequestHeader('Content-Type', 'video/mp4');
+      for (const [name, value] of Object.entries(headers || {})) x.setRequestHeader(name, String(value));
+      if (x.upload) x.upload.onprogress = (e) => { if (e.lengthComputable && onProgress) onProgress(e.loaded / e.total); };
+      x.onload = () => {
+        let data = null;
+        try { data = JSON.parse(x.responseText); } catch (e) { data = null; }
+        if (x.status >= 200 && x.status < 300) { resolve(data); return; }
+        const err = new Error((data && data.error) || `Upload failed (${x.status})`);
+        err.status = x.status;
+        reject(err);
+      };
+      x.onerror = () => reject(Object.assign(new Error('Network problem'), { network: true }));
+      x.ontimeout = x.onerror;
+      x.timeout = 5 * 60 * 1000;
+      if (signal) signal.addEventListener('abort', () => { x.abort(); reject(aborted()); });
+      x.send(blob);
+    });
+  }
+
+  window.LamsaAnimateEncode = { FPS, supported, configs, make, upload };
+})();

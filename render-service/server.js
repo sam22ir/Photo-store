@@ -19,7 +19,7 @@ import { fileURLToPath } from 'node:url';
 import { buildHtml, normalizeProps, templateSeconds, TEMPLATES } from '../src/animate.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const ASSETS = path.resolve(HERE, '../public/assets/animate');   // gsap + fonts, the same files the app's preview uses
+const ASSETS = path.resolve(HERE, '../public/assets/animate');   // gsap + fonts (the fonts are the ones the phone renderer uses too)
 const PROJECT = path.join(HERE, 'project');
 const HF = path.join(HERE, 'node_modules/.bin/hyperframes');
 const WORK = process.env.WORK_DIR || '/tmp/lamsa-render';

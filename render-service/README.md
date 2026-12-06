@@ -1,5 +1,9 @@
 # Lamsa Animate render service
 
+**Optional.** Animate videos are normally drawn on the customer's phone (`public/assets/animate-canvas.js` and `animate-encode.js`),
+with no server. This service is the fallback for phones whose browser cannot encode video: when `RENDER_API_BASE` and
+`RENDER_API_KEY` are set in the Worker, those phones send their pictures and this server draws the video instead.
+
 Turns an Animate template (a fixed HTML page, see `src/animate.js`) into a 1080x1920 MP4. The Worker cannot do this itself
 (it needs Chrome and FFmpeg), so it asks this small server. Rendering is done by [HyperFrames](https://github.com/heygen-com/hyperframes)
 (Apache 2.0, no per-video fees).
