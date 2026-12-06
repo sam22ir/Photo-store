@@ -429,8 +429,19 @@
       const scene = window.LamsaAnimateCanvas.build({ template: S.tpl, palette: palette(), sizes: S.opts.sizes, images, fields });
       ui.set(TXT.step_draw, 0.05);
       const made = await LamsaAnimateEncode.make(scene, { signal: stop.signal, onProgress: (p) => ui.set(TXT.step_draw, 0.05 + 0.85 * p) });
+      const still = await LamsaAnimateEncode.poster(scene);
       ui.set(TXT.step_send, 0.9);
       saved = await sendFile(id, made.blob, made.ms, (p) => ui.set(TXT.step_send, 0.9 + 0.1 * p), stop.signal);
+      // The little picture for "My videos". The video is already saved, so a failure here changes nothing (the tile then shows the video's first frame).
+      if (still) {
+        try {
+          const sent = await Promise.race([
+            LamsaAnimateEncode.upload(`/api/animate/${id}/poster`, still, null, stop.signal),
+            new Promise((resolve) => setTimeout(() => resolve(null), 15000)),
+          ]);
+          if (sent && sent.video) saved.video = sent.video;
+        } catch (e) { /* ignore */ }
+      }
     } catch (err) {
       const cancelled = !!(err && err.name === 'AbortError');
       let message = cancelled ? TXT.cancelled : TXT.failed;

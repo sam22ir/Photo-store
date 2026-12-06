@@ -249,6 +249,7 @@
       const at = column(items, STACK.top, STACK.height, 'start');
       return {
         seconds: D,
+        poster: 3.5,
         draw(ctx, t, k) {
           start(ctx, k, pal);
           drawPhoto(ctx, images[0], 1 + 0.16 * clamp01(t / D), 0.5, 0.5);
@@ -289,6 +290,7 @@
       const card = column(items, STACK.top, STACK.height, 'between');
       return {
         seconds: D,
+        poster: 2.4,
         draw(ctx, t, k) {
           start(ctx, k, pal);
           for (let i = 0; i < n; i++) {
@@ -349,6 +351,7 @@
       const at = column(items, STACK.top, STACK.height, 'between');
       return {
         seconds: D,
+        poster: 3.4,
         draw(ctx, t, k) {
           start(ctx, k, pal);
           // The coloured bar grows, then moves up to sit above the words.
@@ -386,7 +389,8 @@
   }
 
   // spec: { template, palette: {bg, fg, hi, accent, accentInk, scrim}, fields, images: [Image...], sizes }
-  // Returns { seconds, draw(ctx, t, k) }: k is how many pixels wide the canvas is, over 1080.
+  // Returns { seconds, poster, draw(ctx, t, k) }: k is how many pixels wide the canvas is, over 1080; poster is the moment
+  // (in seconds) that makes a good still picture of the video.
   function build(spec) {
     const make = BUILD[spec.template];
     if (!make) throw new Error('Unknown template');

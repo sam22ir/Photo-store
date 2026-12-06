@@ -2424,8 +2424,15 @@ function videoRow(v) {
     error: v.status === 'failed' ? (v.error || 'The video could not be made.') : null,
     created_at: v.created_at, finished_at: v.finished_at,
     video_url: v.status === 'done' ? `/api/videos/${v.id}/file` : null,
-    preview_url: v.output_key ? `/files/p/${v.output_key}` : null,
+    preview_url: v.output_key ? `/files/p/${v.output_key}` : hasPoster(v) ? `/api/videos/${v.id}/poster` : null,
   };
+}
+
+// A video made on the phone has a small picture of its own (videos/<id>.jpg); the row's raw notes say so.
+const videoPosterKey = (id) => `videos/${id}.jpg`;
+function hasPoster(v) {
+  if (v.status !== 'done' || !v.raw || !String(v.model || '').startsWith('animate-')) return false;
+  try { return !!JSON.parse(v.raw).poster; } catch { return false; }
 }
 
 async function videoOptions(request, env) {
@@ -2785,6 +2792,19 @@ async function videoFile(request, env, id) {
   return new Response(object.body, { headers });
 }
 
+async function videoPoster(request, env, id) {
+  const user = await requireUser(request, env);
+  await ensureVideoTables(env);
+  const v = await env.DB.prepare("SELECT user_id FROM videos WHERE id = ? AND status = 'done'").bind(id).first();
+  if (!v || (v.user_id !== user.id && !user.is_admin)) fail(404, 'Not found.');
+  const object = await env.BUCKET.get(videoPosterKey(id));
+  if (!object) fail(404, 'Not found.');
+  return new Response(object.body, { headers: {
+    'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=86400', 'X-Content-Type-Options': 'nosniff',
+    ...(object.size ? { 'Content-Length': String(object.size) } : {}),
+  } });
+}
+
 async function deleteVideo(request, env, id) {
   const user = await requireUser(request, env);
   await ensureVideoTables(env);
@@ -2792,7 +2812,7 @@ async function deleteVideo(request, env, id) {
   if (!v || (v.user_id !== user.id && !user.is_admin)) fail(404, 'Not found.');
   if (!['done', 'failed'].includes(v.status)) fail(409, 'This video is still being made.');
   if (v.video_key) await env.BUCKET.delete(v.video_key);
-  await env.BUCKET.delete(videoInputKeys(id));
+  await env.BUCKET.delete([...videoInputKeys(id), videoPosterKey(id)]);
   await env.DB.prepare('DELETE FROM videos WHERE id = ?').bind(id).run();
   await forgetFavorite(env, id);
   return json({ ok: true });
@@ -3168,6 +3188,27 @@ async function animateUpload(request, env, id) {
   return json({ video: videoRow(row), credits: await getCredits(env, user.id) });
 }
 
+// PUT /api/animate/:id/poster: the small picture (JPEG) of a finished phone video, for "My videos". Optional: without it the
+// tile shows the video's first frame.
+const ANIMATE_POSTER_MAX = 400 * 1024;
+async function animatePoster(request, env, id) {
+  const user = await requireUser(request, env);
+  const v = await ownPhoneJob(env, user, id);
+  if (v.status !== 'done') fail(409, 'The video is not ready yet.');
+  const length = parseInt(request.headers.get('Content-Length') || '', 10);
+  if (!(length > 0)) fail(411, 'Please send the picture.');
+  if (length > ANIMATE_POSTER_MAX) fail(413, 'The picture is too big.');
+  const bytes = new Uint8Array(await request.arrayBuffer());
+  if (bytes.byteLength < 4 || bytes[0] !== 0xFF || bytes[1] !== 0xD8 || bytes[2] !== 0xFF) fail(422, 'The picture is not a JPEG.');
+  await env.BUCKET.put(videoPosterKey(id), bytes, { httpMetadata: { contentType: 'image/jpeg' } });
+  let raw = {};
+  try { raw = JSON.parse(v.raw || '{}') || {}; } catch { raw = {}; }
+  raw.poster = true;
+  await env.DB.prepare('UPDATE videos SET raw = ?, updated_at = ? WHERE id = ?').bind(JSON.stringify(raw), Date.now(), id).run();
+  const row = await env.DB.prepare('SELECT v.*, g.output_key FROM videos v LEFT JOIN generations g ON g.id = v.generation_id WHERE v.id = ?').bind(id).first();
+  return json({ video: videoRow(row), credits: await getCredits(env, user.id) });
+}
+
 // POST /api/animate/:id/fail: the phone could not make the video (or the customer cancelled). Gives the credits back.
 async function animateFail(request, env, id) {
   const user = await requireUser(request, env);
@@ -3286,7 +3327,7 @@ async function cleanupVideos(env) {
       .bind(Date.now() - VIDEO_KEEP_DAYS * 24 * 3600 * 1000).all();
     for (const v of old.results) {
       if (v.video_key) await env.BUCKET.delete(v.video_key);
-      await env.BUCKET.delete(videoInputKeys(v.id));
+      await env.BUCKET.delete([...videoInputKeys(v.id), videoPosterKey(v.id)]);
       await env.DB.prepare('DELETE FROM videos WHERE id = ?').bind(v.id).run();
     }
   } catch (err) {
@@ -3377,10 +3418,12 @@ const routes = [
   { method: 'POST', path: /^\/api\/animate\/plan$/, handler: (req, env) => animatePlan(req, env) },
   { method: 'POST', path: /^\/api\/animate$/, handler: (req, env) => startAnimate(req, env) },
   { method: 'PUT', path: /^\/api\/animate\/([A-Za-z0-9-]{36})\/file$/, handler: (req, env, url, m) => animateUpload(req, env, m[1]) },
+  { method: 'PUT', path: /^\/api\/animate\/([A-Za-z0-9-]{36})\/poster$/, handler: (req, env, url, m) => animatePoster(req, env, m[1]) },
   { method: 'POST', path: /^\/api\/animate\/([A-Za-z0-9-]{36})\/fail$/, handler: (req, env, url, m) => animateFail(req, env, m[1]) },
   { method: 'GET', path: /^\/api\/videos$/, handler: (req, env) => listVideos(req, env) },
   { method: 'POST', path: /^\/api\/videos$/, handler: (req, env) => startVideo(req, env) },
   { method: 'GET', path: /^\/api\/videos\/([A-Za-z0-9-]{36})\/file$/, handler: (req, env, url, m) => videoFile(req, env, m[1]) },
+  { method: 'GET', path: /^\/api\/videos\/([A-Za-z0-9-]{36})\/poster$/, handler: (req, env, url, m) => videoPoster(req, env, m[1]) },
   { method: 'DELETE', path: /^\/api\/videos\/([A-Za-z0-9-]{36})$/, handler: (req, env, url, m) => deleteVideo(req, env, m[1]) },
   { method: 'GET', path: /^\/api\/admin\/stats$/, handler: (req, env) => adminStats(req, env) },
   { method: 'GET', path: /^\/api\/admin\/users$/, handler: (req, env, url) => adminUsers(req, env, url) },

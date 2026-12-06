@@ -1034,8 +1034,12 @@
     vid.muted = true;
     vid.setAttribute('playsinline', '');
     frame.classList.add('is-loading');
-    vid.addEventListener('loadeddata', () => frame.classList.remove('is-loading', 'is-broken'));
+    const ready = () => frame.classList.remove('is-loading', 'is-broken');
+    vid.addEventListener('loadeddata', ready);
+    vid.addEventListener('loadedmetadata', ready);
     vid.addEventListener('error', () => { frame.classList.remove('is-loading'); frame.classList.add('is-broken'); });
+    // Some phones never load a video that is not playing (to save data). Stop the shimmer then: the tile still opens the video.
+    setTimeout(() => frame.classList.remove('is-loading'), 5000);
     if (lazy) { vid.dataset.src = url + '#t=0.1'; lazy.observe(vid); } else vid.src = url + '#t=0.1';
     frame.append(vid);
   }
