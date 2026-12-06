@@ -31,11 +31,12 @@ binding = "IMAGES"
 # instead (.github/workflows/): the nightly cleanup calls /api/cleanup/tick and the video check calls
 # /api/videos/tick every 5 minutes. Without a [triggers] section, deploys leave the Worker's crons as they are.
 
-# Animate (promo videos from templates). The customer's phone draws the video and uploads it, so nothing is needed to run it.
+# Animate (promo videos written by Claude from the customer's prompt, no templates). Claude writes the video as data, the customer's
+# phone plays it and records it as an MP4, and uploads the file, so no render server is needed. Silent for now (sound comes later).
 # Optional, set in Cloudflare (not here):
 #   PLAN_API_BASE / PLAN_API_KEY / PLAN_API_STYLE  another service for "Write my video" (it uses the image service below by default)
+#   PLAN_VISION = "1"  let Claude look at the customer's pictures (only if the model behind PLAN_MODEL can see images; off by default)
 #   ANIMATE_CREDITS (text)  price of one video, default 3
-#   RENDER_API_BASE (text) + RENDER_API_KEY (secret)  a render server (render-service/README.md) for phones that cannot draw it
 
 [vars]
 IMAGE_MODEL = "gpt-image-2"

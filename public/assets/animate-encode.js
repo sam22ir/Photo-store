@@ -1,4 +1,4 @@
-// Animate on the phone: turns a scene (animate-canvas.js) into an MP4 file inside the browser, then uploads it.
+// Animate on the phone: turns a scene (animate-movie.js) into an MP4 file inside the browser, then uploads it.
 // Frames are drawn one by one and given to the browser's own H.264 encoder (WebCodecs); the MP4 box around them is
 // written by the small mp4-muxer library (assets/animate/mp4-muxer.min.js). Nothing is sent anywhere until the file is done.
 (function () {
