@@ -1,0 +1,15 @@
+{
+  "name": "lamsa-render-service",
+  "private": true,
+  "type": "module",
+  "version": "1.0.0",
+  "description": "Turns Lamsa Animate templates into MP4 videos. Needs Chrome and FFmpeg.",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node test/contrast.mjs && node test/templates.mjs"
+  },
+  "dependencies": {
+    "hyperframes": "0.10.15"
+  },
+  "engines": { "node": ">=22" }
+}

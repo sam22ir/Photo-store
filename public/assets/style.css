@@ -2223,3 +2223,33 @@ body.gx-selecting .studio { padding-bottom: 84px; }
   .search-out .search-pics { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
   .admin-search { max-width: 520px; }
 }
+
+/* Animate tab (video studio): style cards, live preview, colours */
+.an-intro { margin: 0 0 16px; }
+.an-kinds { grid-template-columns: repeat(3, 1fr); }
+.an-grid { display: grid; gap: 4px; }
+.an-side { display: flex; flex-direction: column; align-items: center; padding: 22px 0 18px; border-top: 1px solid var(--border); }
+.an-phone { position: relative; width: min(230px, 62vw); aspect-ratio: 9 / 16; overflow: hidden; border-radius: 22px; background: #0F172A; box-shadow: 0 14px 34px rgba(16, 24, 40, .22); }
+.an-frame { position: absolute; top: 0; left: 0; width: 1080px; height: 1920px; border: 0; transform-origin: 0 0; pointer-events: none; background: #0F172A; }
+.an-h { margin: 0 0 12px; }
+.an-note { margin: 12px 0 0; max-width: 260px; text-align: center; }
+.an-idea { width: 100%; min-height: 64px; resize: vertical; }
+.an-fill-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 10px; }
+.an-fill-row .hint { flex: 1 1 200px; margin: 0; }
+.an-colours { display: flex; flex-wrap: wrap; gap: 8px; }
+.an-sw { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px 0 8px; border: 1.5px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--text); font: inherit; font-size: .88rem; cursor: pointer; }
+.an-sw:hover { border-color: var(--border-strong); }
+.an-sw[aria-checked="true"] { border-color: var(--accent); background: var(--tint); color: var(--accent-h); font-weight: 600; }
+.an-sw-dot { width: 28px; height: 28px; border-radius: 50%; background: var(--sw); box-shadow: inset 0 0 0 1.5px rgba(0, 0, 0, .2); }
+.an-kinds .vd-kind { padding: 12px 10px; gap: 2px; }
+.an-kinds .vd-kind strong { font-size: .84rem; overflow-wrap: normal; word-break: keep-all; }
+.an-kinds .vd-kind small { font-size: .74rem; }
+.an-blurb { margin: 10px 0 0; }
+.an-form .vd-slot-full .vd-slot-title { display: none; }
+.an-form .vd-slots { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (min-width: 900px) {
+  .an-grid { grid-template-columns: minmax(0, 1fr) 300px; column-gap: 32px; align-items: start; }
+  .an-main { grid-column: 1; grid-row: 1; }
+  .an-side { grid-column: 2; grid-row: 1; position: sticky; top: 16px; border-top: 0; padding-top: 6px; }
+  .an-phone { width: 270px; }
+}

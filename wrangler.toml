@@ -31,6 +31,11 @@ binding = "IMAGES"
 # instead (.github/workflows/): the nightly cleanup calls /api/cleanup/tick and the video check calls
 # /api/videos/tick every 5 minutes. Without a [triggers] section, deploys leave the Worker's crons as they are.
 
+# Animate (promo videos from templates, see render-service/README.md). Set in Cloudflare, not here:
+#   RENDER_API_BASE (text)  address of the render server        RENDER_API_KEY (secret)  its key
+#   PLAN_MODEL (text)       Claude model name for "Fill it for me" (optional; PLAN_API_BASE / PLAN_API_KEY / PLAN_API_STYLE too)
+#   ANIMATE_CREDITS (text)  price of one video, default 3
+
 [vars]
 IMAGE_MODEL = "gpt-image-2"
 IMAGE_API_BASE = "https://codex-relay.codes/v1"

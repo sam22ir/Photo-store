@@ -149,6 +149,10 @@ CREATE INDEX IF NOT EXISTS videos_status ON videos (status, updated_at);
 -- Small settings changed from the admin page (for example who can see videos).
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at INTEGER NOT NULL);
 
+-- Animate: "Fill it for me" tries, only to limit how often an account can ask Claude to write text.
+CREATE TABLE IF NOT EXISTS animate_plans (user_id INTEGER NOT NULL, created_at INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS animate_plans_user ON animate_plans (user_id, created_at);
+
 -- The heart on a picture or a video in "My pictures" / "My videos" (the Worker also creates this table on first use).
 CREATE TABLE IF NOT EXISTS favorites (
   user_id INTEGER NOT NULL, item_id TEXT NOT NULL, created_at INTEGER NOT NULL,

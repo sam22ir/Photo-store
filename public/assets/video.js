@@ -268,7 +268,7 @@
     'kling-4.0': { name: 'mn_cinema', desc: 'mdesc_cinema', tag: 'Kling 4.0' },
     'seedance-2.5': { name: 'mn_best', desc: 'mdesc_best', tag: 'Seedance 2.5' },
   };
-  const modelInfo = (id) => MODEL_INFO[id] || { name: '', desc: '', tag: id };
+  const modelInfo = (id) => MODEL_INFO[id] || (String(id).startsWith('animate-') ? { name: '', desc: '', tag: 'Animate' } : { name: '', desc: '', tag: id });
   function curModel() {
     const list = opts.models && opts.models.length ? opts.models : [{ id: opts.default_model || 'wan-3.0', levels: opts.levels, seconds: opts.seconds, refs: true, sound: 'toggle' }];
     return list.find((m) => m.id === choice.model) || list[0];
@@ -1012,7 +1012,7 @@
     if (idea) return idea;
     return KIND_SUB[v.motion] ? T(KIND_SUB[v.motion]) : T('m_' + v.motion);
   }
-  const levelText = (v) => `${T('lv_' + v.level)} ${resLabel(v.resolution || '')}`.trim();
+  const levelText = (v) => (v.level === 'animate' ? '' : `${T('lv_' + v.level)} ${resLabel(v.resolution || '')}`.trim());
   const shapeText = (v) => (v.aspect === 'auto' ? T('auto') : v.aspect);
   // Pieces like "720p" and "9:16" are kept in their own bidi islands so Arabic text cannot shuffle them.
   function line(tokens, cls) {
@@ -1426,6 +1426,8 @@
       document.addEventListener('i18n:change', draw);
     },
     enabled: () => !!access,
+    // A video started from the Animate tab: show it in "My videos" and start checking on it.
+    added(video) { videos.unshift(video); renderList(null, true); schedulePoll(); },
     // Leaving "My videos" ends select mode.
     tabChanged(mine) { if (!mine && vSelecting) setSelecting(false); else renderSelBar(); },
   };

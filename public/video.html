@@ -63,11 +63,13 @@
   </div>
   <div class="tabs studio-tabs" role="tablist">
     <button type="button" class="tab" role="tab" id="tabMake" aria-selected="true" aria-controls="vsForm">Make a video</button>
+    <button type="button" class="tab" role="tab" id="tabAnimate" aria-selected="false" aria-controls="vsAnimate" hidden>Animate</button>
     <button type="button" class="tab" role="tab" id="tabMine" aria-selected="false" aria-controls="vsList">
       <span id="tabMineText">My videos</span> <span class="tab-count" id="vidCount" hidden></span>
     </button>
   </div>
   <section class="card vd-form" id="vsForm" role="tabpanel" aria-labelledby="tabMake" dir="auto"></section>
+  <section class="card vd-form an-form" id="vsAnimate" role="tabpanel" aria-labelledby="tabAnimate" dir="auto" hidden></section>
   <section class="vd-list" id="vsList" role="tabpanel" aria-labelledby="tabMine" hidden></section>
 </main>
 
@@ -76,6 +78,7 @@
 <script src="assets/gallery.js"></script>
 <script src="assets/games.js"></script>
 <script src="assets/video.js"></script>
+<script src="assets/animate.js"></script>
 <script>
   // Video studio: its own page, only for accounts allowed to make videos (others go back to the image studio).
   const $ = (id) => document.getElementById(id);
@@ -92,16 +95,19 @@
   }
   function show(tab) {
     const mine = tab === 'mine';
-    $('tabMake').setAttribute('aria-selected', String(!mine));
+    const anim = tab === 'animate';
+    $('tabMake').setAttribute('aria-selected', String(tab === 'make'));
+    $('tabAnimate').setAttribute('aria-selected', String(anim));
     $('tabMine').setAttribute('aria-selected', String(mine));
-    $('vsForm').hidden = mine;
+    $('vsForm').hidden = tab !== 'make';
+    $('vsAnimate').hidden = !anim;
     $('vsList').hidden = !mine;
-    history.replaceState(null, '', mine ? '#mine' : location.pathname + location.search);
+    history.replaceState(null, '', mine ? '#mine' : anim ? '#animate' : location.pathname + location.search);
     if (window.LamsaVideo) LamsaVideo.tabChanged(mine);
+    if (window.LamsaAnimate) LamsaAnimate.tabChanged(anim);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
-  $('tabMake').addEventListener('click', () => show('make'));
-  $('tabMine').addEventListener('click', () => show('mine'));
+  $('tabAnimate').addEventListener('click', () => show('animate'));
   document.addEventListener('click', (e) => { if ($('menu').open && !$('menu').contains(e.target)) $('menu').open = false; });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('menu').open) { $('menu').open = false; $('menuBtn').focus(); } });
   document.addEventListener('i18n:change', texts);
@@ -128,7 +134,7 @@
       form: $('vsForm'),
       list: $('vsList'),
       getCredits: () => credits,
-      setCredits: (c) => { if (typeof c === 'number') { credits = c; $('credits').textContent = T('credits_pill', { n: credits }); } },
+      setCredits: (c) => { if (typeof c === 'number') { credits = c; $('credits').textContent = T('credits_pill', { n: credits }); if (window.LamsaAnimate) LamsaAnimate.creditsChanged(); } },
       onStarted: () => show('mine'),
       showMake: () => show('make'),
       showMine: () => show('mine'),
@@ -139,7 +145,17 @@
         $('vidCount').classList.toggle('tab-count-busy', !!busy);
       },
     }, preset);
+    // Animate: its own tab, shown only when the server says this account can use it.
+    try {
+      const animate = await LamsaAnimate.init($('vsAnimate'), {
+        getCredits: () => credits,
+        setCredits: (c) => { if (typeof c === 'number') { credits = c; $('credits').textContent = T('credits_pill', { n: credits }); } },
+        onStarted: () => show('mine'),
+      });
+      $('tabAnimate').hidden = !animate;
+    } catch (e) { /* no Animate tab */ }
     if (location.hash === '#mine') show('mine');
+    else if (location.hash === '#animate' && !$('tabAnimate').hidden) show('animate');
   })();
 </script>
 <script src="assets/hit.js" defer></script>
