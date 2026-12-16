@@ -44,9 +44,24 @@ Signup shows the check only when both are set.
 
 Only three settings matter: `IMAGE_API_BASE`, `IMAGE_MODEL` (in `wrangler.toml`), and the `IMAGE_API_KEY` secret. The provider must accept OpenAI-style requests at `/images/edits` and `/images/generations`.
 
+## Connect Claude (MCP)
+
+Lamsa has a built-in MCP server, so Claude can make pictures and videos with a customer's own account (same credits, same prices, same safety check and limits as the website).
+
+1. Log in and open `/connect.html`, then press "Make my Claude link". The link looks like `https://<your-site>/mcp/lamsa_mcp_...`. It is shown once; only a hash is stored. One link per account, and making a new one replaces the old one.
+2. In Claude go to Settings, then Connectors, then Add custom connector, and paste the link. This works in the Claude app and on claude.ai. Claude Code can use the same link: `claude mcp add --transport http lamsa <link>`.
+3. Ask Claude for a picture or a video.
+
+Tools: `lamsa_account`, `lamsa_generate_image` (up to 4 versions, optional reference pictures), `lamsa_edit_image`, `lamsa_list_images`, `lamsa_get_image`, `lamsa_video_options`, `lamsa_create_video` (text, reference pictures, or first/last frame), `lamsa_list_videos`. Videos follow the site's rules (video access, daily limit, prices). Pictures and videos come back as links that work for one hour.
+
+The link is a secret: anyone who has it can spend that account's credits. It only works on `/mcp`, never as a website login. A blocked account's link stops working, and "Disconnect Claude" on `/connect.html` removes it.
+
+The code is in `src/mcp.js` (the protocol and the tools, no Cloudflare code) and the "Claude connection (MCP)" section of `src/worker.js`. Check it with `node test/mcp.mjs`.
+
 ## Project files
 
 - `src/worker.js` is the server (API, private file access, and a daily cleanup job).
+- `src/mcp.js` is the Claude connection (MCP tools for pictures and videos).
 - `schema.sql` creates the database tables.
 - `public/` holds the website pages and assets.
 - `wrangler.toml` holds the Cloudflare settings.
