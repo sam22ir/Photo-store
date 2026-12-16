@@ -18,7 +18,8 @@ function fakeCtx(answers = {}) {
     },
     link: async (key) => `https://site/pub/${key}?s=x`,
     videoLink: async (id) => `https://site/pub/videos/${id}.mp4?s=x`,
-    preview: async () => ({ data: 'QUJD', mimeType: 'image/jpeg' }),
+    previews: [],
+    preview: async function (path) { this.previews.push(path); return { data: 'QUJD', mimeType: 'image/jpeg' }; },
     fetchImage: async (url) => {
       if (url.includes('bad')) throw new Error('it is not a JPG, PNG or WebP picture');
       return new File([new Uint8Array([1, 2, 3])], 'reference.png', { type: 'image/png' });
@@ -191,7 +192,7 @@ t('create_video when videos are off for the account', async () => {
 });
 t('list_videos gives links only for finished videos and can pick one', async () => {
   const videos = [
-    { id: 'v1', status: 'done', model: 'wan-3.0', seconds: 5, resolution: '720p', created_at: 1765900000000 },
+    { id: 'v1', status: 'done', model: 'wan-3.0', seconds: 5, resolution: '720p', created_at: 1765900000000, preview_url: '/api/videos/v1/poster', fav: true },
     { id: 'v2', status: 'running', model: 'wan-3.0', seconds: 5, resolution: '720p', created_at: 1765900001000 },
     { id: 'v3', status: 'failed', model: 'wan-3.0', seconds: 5, resolution: '720p', error: 'Took more than 30 minutes.', created_at: 1765900002000 },
   ];
@@ -202,6 +203,56 @@ t('list_videos gives links only for finished videos and can pick one', async () 
   assert.equal(all.videos[2].error, 'Took more than 30 minutes.');
   const one = JSON.parse(textOf(await call(ctx, 'lamsa_list_videos', { video_id: 'v2' })));
   assert.equal(one.videos.length, 1);
+});
+t('list_videos shows a small picture for finished videos, the favorite mark, and can list favorites only', async () => {
+  const videos = [
+    ...Array.from({ length: 6 }, (_, i) => ({ id: 'd' + i, status: 'done', model: 'wan-3.0', seconds: 5, resolution: '720p', created_at: 1765900000000 + i, preview_url: `/files/p/outputs/d${i}.png`, fav: i === 4 })),
+    { id: 'r1', status: 'running', model: 'wan-3.0', seconds: 5, resolution: '720p', created_at: 1765900009000, preview_url: '/files/p/outputs/r1.png' },
+  ];
+  const ctx = fakeCtx({ 'GET /api/videos': { ok: true, status: 200, data: { videos, credits: 5 } } });
+  const r = await call(ctx, 'lamsa_list_videos', { limit: 30 });
+  assert.equal(r.result.content.filter((c) => c.type === 'image').length, 4);          // at most 4 pictures
+  assert.deepEqual(ctx.previews, ['/files/p/outputs/d0.png', '/files/p/outputs/d1.png', '/files/p/outputs/d2.png', '/files/p/outputs/d3.png']);
+  assert.equal(JSON.parse(textOf(r)).videos.find((v) => v.id === 'd4').favorite, true);
+  const fav = JSON.parse(textOf(await call(fakeCtx({ 'GET /api/videos': { ok: true, status: 200, data: { videos, credits: 5 } } }), 'lamsa_list_videos', { favorites_only: true })));
+  assert.deepEqual(fav.videos.map((v) => v.id), ['d4']);
+});
+t('list_images marks favorites and can list favorites only', async () => {
+  const items = [{ id: 'a', output_url: '/files/outputs/a.png', created_at: 1, fav: false }, { id: 'b', output_url: '/files/outputs/b.png', created_at: 2, fav: true }];
+  const ctx = fakeCtx({ 'GET /api/generations': { ok: true, status: 200, data: items } });
+  const all = JSON.parse(textOf(await call(ctx, 'lamsa_list_images', {})));
+  assert.deepEqual(all.map((x) => x.favorite), [false, true]);
+  const only = JSON.parse(textOf(await call(ctx, 'lamsa_list_images', { favorites_only: true })));
+  assert.deepEqual(only.map((x) => x.id), ['b']);
+  assert.equal(textOf(await call(fakeCtx({ 'GET /api/generations': { ok: true, status: 200, data: [] } }), 'lamsa_list_images', { favorites_only: true })), 'No favorite pictures yet.');
+});
+t('set_favorite uses PUT to add and DELETE to remove', async () => {
+  const ctx = fakeCtx({ 'PUT /api/favorites/x1': { ok: true, status: 200, data: { ok: true } }, 'DELETE /api/favorites/x1': { ok: true, status: 200, data: { ok: true } } });
+  await call(ctx, 'lamsa_set_favorite', { id: 'x1' });
+  await call(ctx, 'lamsa_set_favorite', { id: 'x1', favorite: false });
+  assert.deepEqual(ctx.calls.map((c) => c.method), ['PUT', 'DELETE']);
+  assert.equal((await call(ctx, 'lamsa_set_favorite', { id: '../x' })).result.isError, true);
+});
+t('delete picks the right route by kind and refuses a bad kind or id', async () => {
+  const ctx = fakeCtx({ 'DELETE /api/generations/g1': { ok: true, status: 200, data: { ok: true } }, 'DELETE /api/videos/v9': { ok: false, status: 409, data: { error: 'This video is still being made.' } } });
+  assert.ok(!(await call(ctx, 'lamsa_delete', { kind: 'image', id: 'g1' })).result.isError);
+  const busy = await call(ctx, 'lamsa_delete', { kind: 'video', id: 'v9' });
+  assert.equal(busy.result.isError, true);
+  assert.match(textOf(busy), /still being made/);
+  assert.equal((await call(ctx, 'lamsa_delete', { kind: 'other', id: 'g1' })).result.isError, true);
+  assert.equal((await call(ctx, 'lamsa_delete', { kind: 'image', id: 'a/b' })).result.isError, true);
+  assert.equal(TOOLS.find((x) => x.name === 'lamsa_delete').annotations.destructiveHint, true);
+});
+t('a slow picture is reported as still being made, not as an error, and asks the site to wait in the background', async () => {
+  const ctx = fakeCtx({ 'POST /api/generate': { ok: false, status: 202, data: null, pending: true }, 'POST /api/generations/p1/edit': { ok: false, status: 202, data: null, pending: true } });
+  const g = await call(ctx, 'lamsa_generate_image', { prompt: 'a red fox', count: 4 });
+  assert.ok(!g.result.isError);
+  assert.match(textOf(g), /still being made/);
+  assert.match(textOf(g), /Do not start it again/);
+  assert.ok(ctx.calls[0].opts.soft > 0);
+  const e = await call(ctx, 'lamsa_edit_image', { image_id: 'p1', instruction: 'make it blue' });
+  assert.ok(!e.result.isError);
+  assert.ok(ctx.calls[1].opts.soft > 0);
 });
 t('a tool that throws becomes a tool error, not a crash', async () => {
   const ctx = fakeCtx();

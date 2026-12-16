@@ -52,7 +52,7 @@ Lamsa has a built-in MCP server, so Claude can make pictures and videos with a c
 2. In Claude go to Settings, then Connectors, then Add custom connector, and paste the link. This works in the Claude app and on claude.ai. Claude Code can use the same link: `claude mcp add --transport http lamsa <link>`.
 3. Ask Claude for a picture or a video.
 
-Tools: `lamsa_account`, `lamsa_generate_image` (up to 4 versions, optional reference pictures), `lamsa_edit_image`, `lamsa_list_images`, `lamsa_get_image`, `lamsa_video_options`, `lamsa_create_video` (text, reference pictures, or first/last frame), `lamsa_list_videos`. Videos follow the site's rules (video access, daily limit, prices). Pictures and videos come back as links that work for one hour.
+Tools: `lamsa_account`, `lamsa_generate_image` (up to 4 versions, optional reference pictures), `lamsa_edit_image`, `lamsa_list_images`, `lamsa_get_image`, `lamsa_video_options`, `lamsa_create_video` (text, reference pictures, or first/last frame), `lamsa_list_videos` (with a small picture of each finished video), `lamsa_set_favorite` and `lamsa_delete`. Videos follow the site's rules (video access, daily limit, prices). Pictures and videos come back as links that work for one hour. If a picture takes longer than about 40 seconds, Claude is told it is still being made and the Worker finishes it in the background (the credits are taken and refunded by the site as usual); the picture then shows up in `lamsa_list_images`.
 
 The link is a secret: anyone who has it can spend that account's credits. It only works on `/mcp`, never as a website login. A blocked account's link stops working, and "Disconnect Claude" on `/connect.html` removes it.
 
