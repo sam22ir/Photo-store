@@ -1,6 +1,7 @@
 // Lamsa Studio - Cloudflare Worker (API and private file access). No dependencies.
 
 import { withStorage } from './storage.js';
+import { handleBody as handleMcpBody } from './mcp.js';
 import { ANIMATE_RATIOS, ANIMATE_LENGTHS, ANIMATE_DEFAULTS, MAX_PICTURES, cleanMovie, parseModelJson, readAnswer, MOVIE_PROMPT, movieUserMessage } from './movie.js';
 
 const PACKS = [
@@ -28,9 +29,13 @@ const MAX_BYTES = 8 * 1024 * 1024;
 const SESSION_MS = 365 * 24 * 3600 * 1000; // stay signed in for a year
 const RENEW_AFTER_MS = 24 * 3600 * 1000; // push the expiry forward at most once a day
 const renewals = new WeakMap();
+// Requests the Worker makes to itself for Claude (the MCP endpoint). Only these may use an MCP key as a session.
+const internalRequests = new WeakSet();
 const CHARGILY_LIVE = 'https://pay.chargily.net/api/v2';
 const STATUSES = ['pending', 'approved', 'rejected'];
 const KEY_PATTERN = /^(inputs|outputs|receipts|logos)\/[A-Za-z0-9-]+(\.[a-z]+)?$/;
+// Finished videos may also be handed out through a signed link (used by Claude's MCP connection).
+const PUB_VIDEO_PATTERN = /^videos\/[A-Za-z0-9-]+\.mp4$/;
 
 class HttpError extends Error {
   constructor(status, message) {
@@ -114,6 +119,9 @@ const BLOCKED_MESSAGE = 'This account is suspended. Please contact us.';
 async function currentUser(request, env) {
   const token = getCookie(request, 'sid');
   if (!token) return null;
+  // A Claude connection key (stored as mcp_<hash>) is never accepted from the outside as a cookie: it only works
+  // through /mcp, which uses it for the few things Claude may do (make and look at pictures and videos).
+  if (token.startsWith('mcp_') && !internalRequests.has(request)) return null;
   await ensureUserColumns(env);
   const now = Date.now();
   const user = await env.DB.prepare(
@@ -3243,7 +3251,134 @@ async function cleanupVideos(env) {
   }
 }
 
+// ---------- Claude connection (MCP) ----------
+// A customer can connect Claude to their own account: they create a private link in /connect.html and paste it into
+// Claude (Settings > Connectors > Add custom connector). Claude can then make pictures and videos with their credits,
+// through the same API as the website (src/mcp.js lists the tools). The link holds a secret; only its hash is stored
+// (in `sessions`, as mcp_<hash>), one link per account, and creating a new one replaces the old one.
+const MCP_SECRET_PREFIX = 'lamsa_mcp_';
+const MCP_CORS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'POST, GET, DELETE, OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type, Authorization, Accept, Mcp-Session-Id, MCP-Protocol-Version',
+  'Access-Control-Expose-Headers': 'Mcp-Session-Id',
+};
+
+async function sha256Hex(text) {
+  return toHex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)));
+}
+
+async function mcpKeyStatus(request, env) {
+  const user = await requireUser(request, env);
+  const row = await env.DB.prepare("SELECT expires_at FROM sessions WHERE user_id = ? AND substr(token, 1, 4) = 'mcp_' LIMIT 1").bind(user.id).first();
+  return json({ active: !!row });
+}
+
+async function mcpKeyCreate(request, env, url) {
+  const user = await requireUser(request, env);
+  const secret = MCP_SECRET_PREFIX + randomHex(32);
+  const token = 'mcp_' + await sha256Hex(secret);
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM sessions WHERE user_id = ? AND substr(token, 1, 4) = 'mcp_'").bind(user.id),
+    env.DB.prepare('INSERT INTO sessions (token, user_id, expires_at) VALUES (?, ?, ?)').bind(token, user.id, Date.now() + SESSION_MS),
+  ]);
+  // Shown once: only the hash is kept, so the link cannot be shown again (make a new one instead).
+  return json({ url: `${env.PUBLIC_URL || url.origin}/mcp/${secret}` }, 201);
+}
+
+async function mcpKeyDelete(request, env) {
+  const user = await requireUser(request, env);
+  await env.DB.prepare("DELETE FROM sessions WHERE user_id = ? AND substr(token, 1, 4) = 'mcp_'").bind(user.id).run();
+  return json({ ok: true });
+}
+
+async function mcpAuth(env, secret) {
+  if (!secret || !secret.startsWith(MCP_SECRET_PREFIX) || secret.length > 120) return null;
+  await ensureUserColumns(env);
+  const token = 'mcp_' + await sha256Hex(secret);
+  const row = await env.DB.prepare(
+    'SELECT u.id, u.blocked_at FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token = ? AND s.expires_at > ?'
+  ).bind(token, Date.now()).first();
+  return row && !row.blocked_at ? token : null;
+}
+
+function base64Of(bytes) {
+  const a = new Uint8Array(bytes);
+  let bin = '';
+  for (let i = 0; i < a.length; i += 0x8000) bin += String.fromCharCode.apply(null, a.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+
+// Runs one site API call as the connected customer (same checks, credits and limits as the website).
+async function mcpSelfCall(env, origin, token, method, path, opts = {}) {
+  const headers = new Headers({ Cookie: `sid=${token}` });
+  const init = { method, headers };
+  if (opts.form) init.body = opts.form;
+  else if (opts.json !== undefined) { headers.set('Content-Type', 'application/json'); init.body = JSON.stringify(opts.json); }
+  const req = new Request(origin + path, init);
+  internalRequests.add(req);
+  return handle(req, env);
+}
+
+async function mcpFetchImage(link) {
+  let u;
+  try { u = new URL(String(link)); } catch { throw new Error('this is not a valid link'); }
+  if (u.protocol !== 'https:') throw new Error('only https links work');
+  const res = await fetch(u.toString(), { signal: AbortSignal.timeout(15000) });
+  if (!res.ok) throw new Error(`the link answered ${res.status}`);
+  const type = (res.headers.get('Content-Type') || '').split(';')[0].trim().toLowerCase();
+  if (!IMAGE_TYPES.includes(type)) throw new Error('it is not a JPG, PNG or WebP picture');
+  if (Number(res.headers.get('Content-Length') || 0) > MAX_BYTES) throw new Error('the picture is bigger than 8 MB');
+  const bytes = await res.arrayBuffer();
+  if (bytes.byteLength > MAX_BYTES) throw new Error('the picture is bigger than 8 MB');
+  return new File([bytes], 'reference.' + (type === 'image/jpeg' ? 'jpg' : type.slice(6)), { type });
+}
+
+async function mcpEndpoint(request, env, url) {
+  const reply = (body, status = 200, extra = {}) => json(body, status, { ...MCP_CORS, ...extra });
+  if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: MCP_CORS });
+  // This server never starts messages by itself, so there is no event stream to open (the protocol allows 405).
+  if (request.method !== 'POST') return new Response('Use POST.', { status: 405, headers: { ...MCP_CORS, Allow: 'POST, OPTIONS' } });
+
+  // The secret is in the link (/mcp/<secret>) or, for tools that can set headers, in "Authorization: Bearer <secret>".
+  const bearer = /^Bearer\s+(\S+)$/i.exec(request.headers.get('Authorization') || '');
+  const secret = url.pathname.length > 5 ? decodeURIComponent(url.pathname.slice(5)) : (bearer && bearer[1]) || '';
+  const token = await mcpAuth(env, secret);
+  if (!token) return reply({ error: 'This Claude connection link is not valid. Make a new one at /connect.html.' }, 401, { 'WWW-Authenticate': 'Bearer' });
+
+  if (Number(request.headers.get('Content-Length') || 0) > 1024 * 1024) return reply({ error: 'Too large.' }, 413);
+  let payload;
+  try { payload = JSON.parse(await request.text()); } catch {
+    return reply({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error.' } }, 400);
+  }
+
+  const origin = url.origin;
+  const ctx = {
+    async api(method, path, opts) {
+      const res = await mcpSelfCall(env, origin, token, method, path, opts);
+      let data = null;
+      try { data = await res.json(); } catch { /* not JSON */ }
+      return { ok: res.ok, status: res.status, data };
+    },
+    link: (key, minutes) => signedLink(env, key, minutes),
+    videoLink: (id, minutes) => signedLink(env, `videos/${id}.mp4`, minutes),
+    async preview(key) {
+      const res = await mcpSelfCall(env, origin, token, 'GET', `/files/p/${key}`);
+      const type = (res.headers.get('Content-Type') || '').split(';')[0];
+      if (!res.ok || !type.startsWith('image/')) return null;
+      const bytes = await res.arrayBuffer();
+      return bytes.byteLength > 3 * 1024 * 1024 ? null : { data: base64Of(bytes), mimeType: type };
+    },
+    fetchImage: mcpFetchImage,
+  };
+  const out = await handleMcpBody(payload, ctx);
+  return out.body === null ? new Response(null, { status: 202, headers: MCP_CORS }) : reply(out.body, out.status);
+}
+
 const routes = [
+  { method: 'GET', path: /^\/api\/mcp-key$/, handler: (req, env) => mcpKeyStatus(req, env) },
+  { method: 'POST', path: /^\/api\/mcp-key$/, handler: (req, env, url) => mcpKeyCreate(req, env, url) },
+  { method: 'DELETE', path: /^\/api\/mcp-key$/, handler: (req, env) => mcpKeyDelete(req, env) },
   { method: 'POST', path: /^\/api\/try$/, handler: (req, env) => createTry(req, env) },
   {
     method: 'GET',
@@ -3487,7 +3622,7 @@ async function handle(request, env) {
     if (pathname.startsWith('/pub/')) {
       if (request.method !== 'GET' && request.method !== 'HEAD') fail(405, 'Method not allowed.');
       const key = decodeURIComponent(pathname.slice('/pub/'.length));
-      if (!KEY_PATTERN.test(key)) fail(404, 'Not found.');
+      if (!KEY_PATTERN.test(key) && !PUB_VIDEO_PATTERN.test(key)) fail(404, 'Not found.');
       return await servePublicLink(env, key, url);
     }
     if (pathname.startsWith('/files/p/')) {
@@ -3502,6 +3637,8 @@ async function handle(request, env) {
       if (!KEY_PATTERN.test(key)) fail(404, 'Not found.');
       return withRenewedCookie(request, await serveFile(request, env, key));
     }
+
+    if (pathname === '/mcp' || pathname.startsWith('/mcp/')) return await mcpEndpoint(request, env, url);
 
     if (!pathname.startsWith('/api/')) fail(404, 'Not found.');
 

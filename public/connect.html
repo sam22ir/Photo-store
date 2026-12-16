@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Connect Claude - Lamsa Studio</title>
+<meta name="theme-color" content="#0B6B52">
+<link rel="icon" href="/favicon.ico" sizes="48x48">
+<link rel="icon" href="/assets/icons/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/fonts.css">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+
+<header class="site-header">
+  <div class="wrap nav">
+    <a class="logo" href="index.html"><span class="logo-mark" aria-hidden="true"></span><span>Lamsa Studio</span></a>
+    <div class="nav-right"><a class="btn btn-ghost btn-sm" href="app.html">Back to studio</a></div>
+  </div>
+</header>
+
+<main class="wrap" style="max-width:560px;padding-top:48px;padding-bottom:72px">
+  <h1 style="font-size:2rem">Connect Claude</h1>
+  <p>Let Claude make pictures and videos with your Lamsa account. Claude uses your own credits, the same prices and the same rules as the website.</p>
+
+  <div class="card">
+    <div id="msg" class="alert" role="alert" hidden></div>
+
+    <div id="stateOff">
+      <p>Make your private link, then paste it into Claude.</p>
+      <button id="make" class="btn btn-primary btn-block" type="button">Make my Claude link</button>
+    </div>
+
+    <div id="stateOn" hidden>
+      <p id="onText">Claude is connected to your account.</p>
+      <div id="linkBox" hidden>
+        <p><strong>Your private link</strong> (shown once, keep it secret like a password):</p>
+        <input id="link" class="input" type="text" readonly style="font-size:.85rem">
+        <button id="copy" class="btn btn-primary btn-block" type="button" style="margin-top:10px">Copy the link</button>
+      </div>
+      <button id="again" class="btn btn-ghost btn-block" type="button" style="margin-top:10px">Make a new link (the old one stops working)</button>
+      <button id="off" class="btn btn-ghost btn-block" type="button" style="margin-top:10px">Disconnect Claude</button>
+    </div>
+  </div>
+
+  <h2 style="font-size:1.2rem;margin-top:32px">How to add it in Claude</h2>
+  <ol style="line-height:1.7">
+    <li>Open Claude and go to <strong>Settings</strong>, then <strong>Connectors</strong>.</li>
+    <li>Choose <strong>Add custom connector</strong>.</li>
+    <li>Name it <strong>Lamsa Studio</strong> and paste your private link.</li>
+    <li>Ask Claude: "Make a picture of a red fox in the snow" or "Make a 10 second video of waves at sunset".</li>
+  </ol>
+  <p style="opacity:.7;font-size:.9rem">Anyone with the link can use your credits. If it leaks, make a new link or disconnect.</p>
+</main>
+
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  function say(t) { var m = $('msg'); m.textContent = t; m.hidden = !t; }
+  function api(method, path) {
+    return fetch(path, { method: method, credentials: 'same-origin' }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (d) { return { status: r.status, data: d }; });
+    });
+  }
+  function show(active, url) {
+    $('stateOff').hidden = active;
+    $('stateOn').hidden = !active;
+    $('linkBox').hidden = !url;
+    if (url) $('link').value = url;
+    $('onText').textContent = url ? 'Your link is ready.' : 'Claude is connected to your account.';
+  }
+  api('GET', '/api/mcp-key').then(function (r) {
+    if (r.status === 401) { location.href = 'login.html'; return; }
+    show(!!r.data.active);
+  });
+  function make() {
+    say('');
+    api('POST', '/api/mcp-key').then(function (r) {
+      if (r.status === 201) show(true, r.data.url); else say(r.data.error || 'Something went wrong. Please try again.');
+    });
+  }
+  $('make').onclick = make;
+  $('again').onclick = make;
+  $('off').onclick = function () {
+    say('');
+    api('DELETE', '/api/mcp-key').then(function () { show(false); });
+  };
+  $('copy').onclick = function () {
+    var f = $('link');
+    f.select();
+    (navigator.clipboard ? navigator.clipboard.writeText(f.value) : Promise.reject()).catch(function () { document.execCommand('copy'); });
+    $('copy').textContent = 'Copied';
+  };
+})();
+</script>
+</body>
+</html>
