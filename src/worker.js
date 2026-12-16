@@ -3334,7 +3334,7 @@ async function mcpFetchImage(link) {
   return new File([bytes], 'reference.' + (type === 'image/jpeg' ? 'jpg' : type.slice(6)), { type });
 }
 
-async function mcpEndpoint(request, env, url) {
+async function mcpEndpoint(request, env, url, execCtx) {
   const reply = (body, status = 200, extra = {}) => json(body, status, { ...MCP_CORS, ...extra });
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: MCP_CORS });
   // This server never starts messages by itself, so there is no event stream to open (the protocol allows 405).
@@ -3354,16 +3354,29 @@ async function mcpEndpoint(request, env, url) {
 
   const origin = url.origin;
   const ctx = {
-    async api(method, path, opts) {
-      const res = await mcpSelfCall(env, origin, token, method, path, opts);
+    async api(method, path, opts = {}) {
+      const call = mcpSelfCall(env, origin, token, method, path, opts);
+      let res;
+      if (opts.soft) {
+        // A slow picture keeps being made after Claude has been told "still working" (the Worker is kept alive for it,
+        // like when a customer closes the app mid-picture), so the credits are never left half done.
+        const late = Symbol('late');
+        const first = await Promise.race([call, new Promise((r) => setTimeout(() => r(late), Number(env.MCP_SOFT_MS) || opts.soft))]);
+        if (first === late) {
+          if (execCtx && execCtx.waitUntil) execCtx.waitUntil(call.catch(() => {}));
+          return { ok: false, status: 202, data: null, pending: true };
+        }
+        res = first;
+      } else res = await call;
       let data = null;
       try { data = await res.json(); } catch { /* not JSON */ }
       return { ok: res.ok, status: res.status, data };
     },
     link: (key, minutes) => signedLink(env, key, minutes),
     videoLink: (id, minutes) => signedLink(env, `videos/${id}.mp4`, minutes),
-    async preview(key) {
-      const res = await mcpSelfCall(env, origin, token, 'GET', `/files/p/${key}`);
+    async preview(path) {
+      if (!/^\/(files\/p\/|api\/videos\/)[A-Za-z0-9\/._-]+$/.test(path)) return null;
+      const res = await mcpSelfCall(env, origin, token, 'GET', path);
       const type = (res.headers.get('Content-Type') || '').split(';')[0];
       if (!res.ok || !type.startsWith('image/')) return null;
       const bytes = await res.arrayBuffer();
@@ -3607,13 +3620,13 @@ export default {
     if (ctx && ctx.waitUntil && Date.now() - lastVideoTick > VIDEO_TICK_MS) ctx.waitUntil(videoTick(e, 'visit'));
     // Keep working for a short while if the customer closes the app mid-generation, so the
     // picture they paid for still lands in their history.
-    const work = handle(request, e);
+    const work = handle(request, e, ctx);
     if (ctx && ctx.waitUntil) ctx.waitUntil(work.catch(() => {}));
     return work;
   },
 };
 
-async function handle(request, env) {
+async function handle(request, env, execCtx) {
   const url = new URL(request.url);
   const { pathname } = url;
 
@@ -3638,7 +3651,7 @@ async function handle(request, env) {
       return withRenewedCookie(request, await serveFile(request, env, key));
     }
 
-    if (pathname === '/mcp' || pathname.startsWith('/mcp/')) return await mcpEndpoint(request, env, url);
+    if (pathname === '/mcp' || pathname.startsWith('/mcp/')) return await mcpEndpoint(request, env, url, execCtx);
 
     if (!pathname.startsWith('/api/')) fail(404, 'Not found.');
 

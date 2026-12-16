@@ -4,13 +4,16 @@
 // customer could do in the studio. This file has no Cloudflare code, so it can be tested alone (test/mcp.mjs).
 //
 // The worker gives `ctx` to handleMcp():
-//   api(method, path, { json, form })  -> { ok, status, data }   calls the site API as the customer
+//   api(method, path, { json, form, soft }) -> { ok, status, data, pending }   calls the site API as the customer.
+//                                      With `soft` (milliseconds) a slow call is left running in the background and
+//                                      comes back as { pending: true } instead of making Claude wait for it.
 //   link(key, minutes)                 -> https link to a stored file that works for a while (no sign-in needed)
 //   videoLink(id, minutes)             -> https link to a finished video that works for a while
-//   preview(key)                       -> { data (base64), mimeType } of a small picture, or null
+//   preview(path)                      -> { data (base64), mimeType } of a small picture (a site path such as
+//                                      /files/p/outputs/<id>.png or /api/videos/<id>/poster), or null
 //   fetchImage(url)                    -> File (a reference picture downloaded from an https link)
 
-export const SERVER_INFO = { name: 'lamsa-studio', title: 'Lamsa Studio', version: '1.0.0' };
+export const SERVER_INFO = { name: 'lamsa-studio', title: 'Lamsa Studio', version: '1.1.0' };
 const PROTOCOLS = ['2025-06-18', '2025-03-26', '2024-11-05'];
 
 const INSTRUCTIONS =
@@ -22,6 +25,10 @@ const INSTRUCTIONS =
 const SIZES = ['square', 'tall', 'wide'];
 const LINK_MINUTES = 60;
 const MAX_REFS = 4;
+// Making pictures can take a minute or more. After this long Claude is told "still working" and the work goes on in the
+// background (the credits are charged and refunded by the site as usual), so the tool call does not time out.
+const SOFT_MS = 40 * 1000;
+const MAX_THUMBS = 4;
 
 const str = (description, extra = {}) => ({ type: 'string', description, ...extra });
 const urlList = (description, max) => ({ type: 'array', items: { type: 'string' }, maxItems: max, description });
@@ -38,7 +45,7 @@ export const TOOLS = [
     description:
       'Makes 1 to 4 pictures from a description ("Create anything"). Costs 1 credit per picture and takes about a minute. ' +
       'Optionally add up to 4 reference pictures (https links) that the new picture should follow. ' +
-      'Returns a preview of each picture and a download link.',
+      'Returns a preview of each picture and a download link. If it takes longer than about 40 seconds it says it is still being made: then do not start it again, check lamsa_list_images later.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -71,7 +78,10 @@ export const TOOLS = [
     description: 'Lists the latest pictures in the account (newest first) with their ids and download links.',
     inputSchema: {
       type: 'object',
-      properties: { limit: { type: 'integer', minimum: 1, maximum: 30, description: 'How many to list. Default 10.' } },
+      properties: {
+        limit: { type: 'integer', minimum: 1, maximum: 30, description: 'How many to list. Default 10.' },
+        favorites_only: { type: 'boolean', description: 'List only pictures marked as favorites.' },
+      },
       additionalProperties: false,
     },
     annotations: { title: 'My pictures', readOnlyHint: true, openWorldHint: false },
@@ -125,13 +135,42 @@ export const TOOLS = [
     annotations: { title: 'Make a video', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
   },
   {
+    name: 'lamsa_set_favorite',
+    description: 'Marks a picture or video as a favorite (the heart in the studio), or removes the mark. Use an id from the lists.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: str('The id of the picture or video.'),
+        favorite: { type: 'boolean', description: 'true to mark as favorite (default), false to remove the mark.' },
+      },
+      required: ['id'],
+      additionalProperties: false,
+    },
+    annotations: { title: 'Favorite', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  },
+  {
+    name: 'lamsa_delete',
+    description: 'Permanently deletes one picture or video from the account. It cannot be undone and credits are not refunded. Only use it when the person clearly asked to delete this item. A video that is still being made cannot be deleted.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        kind: str('"image" or "video".', { enum: ['image', 'video'] }),
+        id: str('The id of the picture or video.'),
+      },
+      required: ['kind', 'id'],
+      additionalProperties: false,
+    },
+    annotations: { title: 'Delete forever', readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+  },
+  {
     name: 'lamsa_list_videos',
-    description: 'Lists the latest videos with their status (starting, running, saving, done, failed) and, when done, a download link. Pass video_id to check one video.',
+    description: 'Lists the latest videos with their status (starting, running, saving, done, failed) and, when done, a download link and a small preview picture. Pass video_id to check one video.',
     inputSchema: {
       type: 'object',
       properties: {
         video_id: str('Check only this video.'),
         limit: { type: 'integer', minimum: 1, maximum: 30, description: 'How many to list. Default 10.' },
+        favorites_only: { type: 'boolean', description: 'List only videos marked as favorites.' },
       },
       additionalProperties: false,
     },
@@ -147,6 +186,10 @@ const ok = (blocks) => ({ content: blocks });
 const keyOf = (item) => String(item.output_url || '').replace(/^\/files\//, '');
 const asText = (obj) => text(JSON.stringify(obj, null, 2));
 // The site answers with { error: "..." } (or { error, credits } when a price changed).
+const pendingNote = (what) => ok([text(
+  `${what} is still being made. It was started and the credits are taken (the site gives them back if it fails). ` +
+  'Do not start it again: check lamsa_list_images in a minute or two and it will be the newest picture.'
+)]);
 const problem = (res, what) => fail(`${what} failed (${res.status}): ${(res.data && res.data.error) || 'no answer from the site'}`);
 
 async function pictureBlocks(ctx, items, withImages) {
@@ -156,7 +199,7 @@ async function pictureBlocks(ctx, items, withImages) {
     const key = keyOf(item);
     summary.push({ id: item.id, size: item.size, link: key ? await ctx.link(key, LINK_MINUTES) : null });
     if (withImages && key) {
-      const p = await ctx.preview(key).catch(() => null);
+      const p = await ctx.preview('/files/p/' + key).catch(() => null);
       if (p) out.push({ type: 'image', data: p.data, mimeType: p.mimeType });
     }
   }
@@ -189,7 +232,8 @@ async function generateImage(ctx, a) {
   for (const url of refs) {
     try { form.append('image', await ctx.fetchImage(url)); } catch (err) { return fail(`Could not use the reference picture ${url}: ${err.message}`); }
   }
-  const res = await ctx.api('POST', '/api/generate', { form });
+  const res = await ctx.api('POST', '/api/generate', { form, soft: SOFT_MS });
+  if (res.pending) return pendingNote('The picture');
   if (!res.ok) return problem(res, 'Making the picture');
   const { images, summary } = await pictureBlocks(ctx, res.data.items || [], true);
   return ok([
@@ -201,7 +245,8 @@ async function generateImage(ctx, a) {
 async function editImage(ctx, a) {
   const id = String(a.image_id || '');
   if (!/^[A-Za-z0-9-]+$/.test(id)) return fail('Please give the id of the picture to change.');
-  const res = await ctx.api('POST', `/api/generations/${id}/edit`, { json: { instruction: String(a.instruction || '') } });
+  const res = await ctx.api('POST', `/api/generations/${id}/edit`, { json: { instruction: String(a.instruction || '') }, soft: SOFT_MS });
+  if (res.pending) return pendingNote('The changed picture');
   if (!res.ok) return problem(res, 'Changing the picture');
   const { images, summary } = await pictureBlocks(ctx, res.data.items || [], true);
   return ok([text(`Changed the picture. Credits left: ${res.data.credits}.\n` + JSON.stringify(summary, null, 2)), ...images]);
@@ -211,10 +256,12 @@ async function listImages(ctx, a) {
   const limit = Math.min(30, Math.max(1, parseInt(a.limit, 10) || 10));
   const res = await ctx.api('GET', '/api/generations');
   if (!res.ok) return problem(res, 'Listing pictures');
-  const items = (Array.isArray(res.data) ? res.data : []).slice(0, limit);
+  let items = Array.isArray(res.data) ? res.data : [];
+  if (a.favorites_only) items = items.filter((x) => x.fav);
+  items = items.slice(0, limit);
   const { summary } = await pictureBlocks(ctx, items, false);
-  const rows = summary.map((s, i) => ({ ...s, created_at: new Date(items[i].created_at).toISOString() }));
-  return ok([text(rows.length ? JSON.stringify(rows, null, 2) : 'No pictures yet.')]);
+  const rows = summary.map((s, i) => ({ ...s, favorite: !!items[i].fav, created_at: new Date(items[i].created_at).toISOString() }));
+  return ok([text(rows.length ? JSON.stringify(rows, null, 2) : a.favorites_only ? 'No favorite pictures yet.' : 'No pictures yet.')]);
 }
 
 async function getImage(ctx, a) {
@@ -303,21 +350,49 @@ async function listVideos(ctx, a) {
   if (!res.ok) return problem(res, 'Listing videos');
   let videos = res.data.videos || [];
   if (a.video_id) videos = videos.filter((v) => v.id === String(a.video_id));
+  if (a.favorites_only) videos = videos.filter((v) => v.fav);
   videos = videos.slice(0, limit);
-  if (!videos.length) return ok([text(a.video_id ? 'Video not found in this account.' : 'No videos yet.')]);
+  if (!videos.length) return ok([text(a.video_id ? 'Video not found in this account.' : a.favorites_only ? 'No favorite videos yet.' : 'No videos yet.')]);
   const rows = [];
+  const thumbs = [];
   for (const v of videos) {
+    // A small still of each finished video (the first few), so Claude can show what it looks like.
+    if (v.status === 'done' && v.preview_url && thumbs.length < MAX_THUMBS) {
+      const p = await ctx.preview(v.preview_url).catch(() => null);
+      if (p) thumbs.push({ type: 'image', data: p.data, mimeType: p.mimeType });
+    }
     rows.push({
       id: v.id, status: v.status, model: v.model, seconds: v.seconds, resolution: v.resolution, idea: v.idea || undefined,
+      favorite: !!v.fav, thumbnail: v.status === 'done' && !!v.preview_url && thumbs.length > 0 ? 'shown below' : undefined,
       error: v.error || undefined,
       download_link: v.status === 'done' ? await ctx.videoLink(v.id, LINK_MINUTES) : undefined,
       created_at: new Date(v.created_at).toISOString(),
     });
   }
-  return ok([asText({ credits: res.data.credits, videos: rows })]);
+  return ok([asText({ credits: res.data.credits, videos: rows }), ...thumbs]);
+}
+
+async function setFavorite(ctx, a) {
+  const id = String(a.id || '');
+  if (!/^[A-Za-z0-9-]+$/.test(id)) return fail('Please give the id of the picture or video.');
+  const on = a.favorite !== false;
+  const res = await ctx.api(on ? 'PUT' : 'DELETE', `/api/favorites/${id}`);
+  if (!res.ok) return problem(res, on ? 'Adding the favorite' : 'Removing the favorite');
+  return ok([text(on ? 'Marked as a favorite.' : 'Removed from favorites.')]);
+}
+
+async function deleteItem(ctx, a) {
+  const id = String(a.id || '');
+  if (!/^[A-Za-z0-9-]+$/.test(id)) return fail('Please give the id of the picture or video.');
+  if (a.kind !== 'image' && a.kind !== 'video') return fail('Say whether it is an "image" or a "video".');
+  const res = await ctx.api('DELETE', a.kind === 'image' ? `/api/generations/${id}` : `/api/videos/${id}`);
+  if (!res.ok) return problem(res, 'Deleting');
+  return ok([text(`The ${a.kind} was deleted for good.`)]);
 }
 
 const HANDLERS = {
+  lamsa_set_favorite: setFavorite,
+  lamsa_delete: deleteItem,
   lamsa_account: account,
   lamsa_generate_image: generateImage,
   lamsa_edit_image: editImage,
