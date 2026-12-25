@@ -13,13 +13,13 @@
 //                                      /files/p/outputs/<id>.png or /api/videos/<id>/poster), or null
 //   fetchImage(url)                    -> File (a reference picture downloaded from an https link)
 
-export const SERVER_INFO = { name: 'lamsa-studio', title: 'Lamsa Studio', version: '1.1.0' };
+export const SERVER_INFO = { name: 'lamsa-studio', title: 'Lamsa Studio', version: '1.2.0' };
 const PROTOCOLS = ['2025-06-18', '2025-03-26', '2024-11-05'];
 
 const INSTRUCTIONS =
   'Lamsa Studio makes pictures and short videos. Every picture or video costs credits from the signed-in Lamsa account ' +
   '(1 credit = 1 picture). Call lamsa_account first to see the balance. For videos call lamsa_video_options to see the ' +
-  'models and prices, then lamsa_create_video; videos take a few minutes, so check them later with lamsa_list_videos. ' +
+  'models, prices and which models are up, then lamsa_create_video; if a model is refused as unavailable, try another one instead of repeating it. Videos take a few minutes, so check them later with lamsa_list_videos. ' +
   'Links in the answers work for about one hour.';
 
 const SIZES = ['square', 'tall', 'wide'];
@@ -99,7 +99,7 @@ export const TOOLS = [
   },
   {
     name: 'lamsa_video_options',
-    description: 'Shows which video models, quality levels, lengths and shapes this account can use, with the credit price per second. Call this before lamsa_create_video.',
+    description: 'Shows every video model this account can use (Wan, Kling, Seedance, Veo, Vidu, PixVerse, Hailuo and more): quality levels, lengths, shapes, what it can start from, the credit price per second, and whether it was working or refused lately. Call this before lamsa_create_video.',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
     annotations: { title: 'Video options and prices', readOnlyHint: true, openWorldHint: false },
   },
@@ -275,7 +275,7 @@ async function getImage(ctx, a) {
 }
 
 async function videoOptions(ctx) {
-  const res = await ctx.api('GET', '/api/videos/options');
+  const res = await ctx.api('GET', '/api/videos/options?all=1');
   if (res.status === 404) return fail('Videos are not available on this account yet.');
   if (!res.ok) return problem(res, 'Reading video options');
   const d = res.data;
@@ -285,8 +285,10 @@ async function videoOptions(ctx) {
     default_model: d.default_model,
     models: (d.models || []).map((m) => ({
       id: m.id,
-      levels: m.levels.map((l) => ({ id: l.id, resolution: l.resolution, credits_per_second: l.credits_per_second })),
-      seconds: m.seconds, takes_reference_pictures: m.refs, sound: m.sound,
+      status: m.status,
+      levels: m.levels.map((l) => ({ id: l.id, resolution: l.resolution, credits_per_second: l.credits_per_second, only_seconds: l.only_seconds })),
+      seconds: m.seconds, modes: m.kinds, last_picture: m.last_frame, last_picture_seconds: m.last_frame_seconds,
+      aspects: m.aspects && !m.aspects.length ? 'chosen by the model' : m.aspects, sound: m.sound,
     })),
     aspects: d.aspects, cameras: d.cameras, speeds: d.speeds, looks: d.looks, lights: d.lights, music: d.music,
     videos_per_day: d.daily,
@@ -306,16 +308,23 @@ async function createVideo(ctx, a) {
   if (mode === 'text' && pics) return fail('Mode "text" takes no pictures. Use "refs" or "frames".');
 
   // The site asks for the exact price and refuses if it differs, so work it out from its own price list.
-  const opt = await ctx.api('GET', '/api/videos/options');
+  const opt = await ctx.api('GET', '/api/videos/options?all=1');
   if (opt.status === 404) return fail('Videos are not available on this account yet.');
   if (!opt.ok) return problem(opt, 'Reading video prices');
   const model = (opt.data.models || []).find((m) => m.id === (a.model || opt.data.default_model));
   if (!model) return fail(`Unknown video model. Choose one of: ${(opt.data.models || []).map((m) => m.id).join(', ')}.`);
   const level = model.levels.find((l) => l.id === (a.level || 'standard'));
   if (!level) return fail(`Unknown level for ${model.id}. Choose one of: ${model.levels.map((l) => l.id).join(', ')}.`);
-  const seconds = parseInt(a.seconds, 10) || Math.max(model.seconds.min, Math.min(model.seconds.max, 5));
+  const only = level.only_seconds || (mode === 'frames' && pics === 2 && model.last_frame_seconds) || null;
+  const seconds = parseInt(a.seconds, 10) || (only
+    ? only.reduce((x, n) => (Math.abs(n - 5) < Math.abs(x - 5) ? n : x))
+    : Math.max(model.seconds.min, Math.min(model.seconds.max, 5)));
   if (seconds < model.seconds.min || seconds > model.seconds.max) return fail(`${model.id} makes videos from ${model.seconds.min} to ${model.seconds.max} seconds.`);
-  if (mode !== 'text' && !model.refs) return fail(`${model.id} does not take pictures. Use another model or mode "text".`);
+  if (only && !only.includes(seconds)) return fail(`${model.id} makes videos of ${only.join(' or ')} seconds with these choices.`);
+  if (model.kinds && !model.kinds.includes(mode)) return fail(`${model.id} does not work in mode "${mode}". It takes: ${model.kinds.join(', ')}.`);
+  if (mode === 'frames' && pics === 2 && model.last_frame === false) return fail(`${model.id} takes a first picture only, not a last one.`);
+  const shapes = model.aspects || ['9:16', '1:1', '16:9', '3:4'];
+  if (mode !== 'frames' && a.aspect && shapes.length && !shapes.includes(a.aspect)) return fail(`${model.id} makes these shapes: ${shapes.join(', ')}.`);
   const credits = Math.ceil(level.credits_per_second * seconds);
 
   const form = new FormData();

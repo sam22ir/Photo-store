@@ -398,9 +398,13 @@
     const m = curModel();
     choice.model = m.id;
     if (!m.levels.some((l) => l.id === choice.level)) choice.level = (m.levels.find((l) => l.id === 'standard') || m.levels[0]).id;
+    if (!shapes().includes(choice.aspect)) choice.aspect = shapes()[0];
     const lens = lengths();
     if (!lens.includes(choice.seconds)) choice.seconds = lens.reduce((a, n) => (Math.abs(n - choice.seconds) < Math.abs(a - choice.seconds) ? n : a), lens[0]);
   }
+
+  // The shapes the chosen model takes.
+  function shapes() { const a = curModel().aspects; return a && a.length ? opts.aspects.filter((x) => a.includes(x)) : opts.aspects; }
 
   function modelCards(onPick) {
     const list = opts.models || [];
@@ -538,7 +542,7 @@
           ...lengths().map((n) => opt(T('secs', { n }), T('cr', { n: creditsFor(lvl.credits_per_second, n) }), n === choice.seconds, () => { choice.seconds = n; changed(); })))));
         kids.push(creator.kind === 'text' || creator.kind === 'refs'
           ? group(T('shape'), el('div', { class: 'vd-opts', role: 'radiogroup', 'aria-label': T('shape') },
-            ...opts.aspects.map((x) => opt(iso(x), T(ASPECT_LABEL[x] || x), x === choice.aspect, () => { choice.aspect = x; changed(); }))))
+            ...shapes().map((x) => opt(iso(x), T(ASPECT_LABEL[x] || x), x === choice.aspect, () => { choice.aspect = x; changed(); }))))
           : group(T('shape'), el('p', { class: 'hint vd-shape-auto', text: T('shape_auto') })));
         const always = m.sound === 'always';
         const sw = el('input', { type: 'checkbox', class: 'vd-switch', id: 'vdSound', role: 'switch' });
