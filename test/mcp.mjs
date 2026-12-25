@@ -138,10 +138,8 @@ const OPTIONS = {
     data: {
       access: 'yes', credits: 100, default_model: 'wan-3.0', daily: 5, aspects: ['9:16'], cameras: ['auto'], speeds: ['normal'], looks: ['auto'], lights: ['auto'], music: ['calm'],
       models: [
-        { id: 'wan-3.0', levels: [{ id: 'standard', resolution: '720p', credits_per_second: 2 }], seconds: { min: 5, max: 15 }, refs: true, sound: 'toggle', aspects: ['9:16', '1:1', '16:9', '3:4'], kinds: ['text', 'refs', 'frames'], last_frame: true, status: 'refused in the last hour' },
-        { id: 'veo-3.1-fast', levels: [{ id: 'standard', resolution: '720p', credits_per_second: 2, only_seconds: [4, 6, 8] }], seconds: { min: 4, max: 8 }, refs: false, sound: 'toggle', aspects: ['9:16', '16:9'], kinds: ['text', 'frames'], last_frame: true, status: 'working' },
-        { id: 'pixverse-v6', levels: [{ id: 'standard', resolution: '720p', credits_per_second: 1 }], seconds: { min: 2, max: 15 }, refs: false, sound: 'toggle', aspects: ['9:16'], kinds: ['text', 'frames'], last_frame: true, last_frame_seconds: [5, 8] },
-        { id: 'hailuo-2.3-fast', levels: [{ id: 'standard', resolution: '768p', credits_per_second: 1, only_seconds: [6, 10] }], seconds: { min: 6, max: 10 }, refs: false, sound: 'none', aspects: [], kinds: ['frames'], last_frame: false },
+        { id: 'wan-3.0', levels: [{ id: 'standard', resolution: '720p', credits_per_second: 2 }], seconds: { min: 5, max: 15 }, refs: true, sound: 'toggle', aspects: ['9:16', '1:1', '16:9', '3:4'], best_for: 'normal videos', status: 'refused in the last hour' },
+        { id: 'kling-4.0', levels: [{ id: 'standard', resolution: '720p', credits_per_second: 4 }], seconds: { min: 3, max: 30 }, refs: true, sound: 'always', aspects: ['9:16', '1:1', '16:9'], best_for: 'movement', status: 'working' },
       ],
     },
   },
@@ -151,8 +149,7 @@ t('video_options summarises models and prices', async () => {
   assert.equal(d.default_model, 'wan-3.0');
   assert.equal(d.models[0].levels[0].credits_per_second, 2);
   assert.equal(d.models[0].status, 'refused in the last hour');
-  assert.deepEqual(d.models[1].levels[0].only_seconds, [4, 6, 8]);
-  assert.equal(d.models[3].aspects, 'chosen by the model');
+  assert.equal(d.models[1].best_for, 'movement');
 });
 t('create_video quotes the exact price the site expects and sends a text video', async () => {
   const ctx = fakeCtx({ ...OPTIONS, 'POST /api/videos': { ok: true, status: 201, data: { video: { id: 'v1' }, credits: 90 } } });
@@ -193,26 +190,12 @@ t('create_video checks model, level, length and pictures before spending anythin
   ]) assert.equal((await call(ctx, 'lamsa_create_video', args)).result.isError, true, JSON.stringify(args));
   assert.ok(!ctx.calls.some((c) => c.method === 'POST'));
 });
-t('create_video follows what each model accepts, before anything is sent', async () => {
+t('create_video refuses a shape the model does not take, before anything is sent', async () => {
   const site = () => fakeCtx({ ...OPTIONS, 'POST /api/videos': { ok: true, status: 201, data: { video: { id: 'v4' }, credits: 80 } } });
-  for (const args of [
-    { model: 'veo-3.1-fast', prompt: 'waves at sunset', seconds: 5 },                           // only 4, 6, 8
-    { model: 'veo-3.1-fast', prompt: 'waves at sunset', aspect: '1:1' },
-    { model: 'veo-3.1-fast', prompt: 'waves at sunset', image_ids: ['a'] },                     // no reference pictures
-    { model: 'pixverse-v6', mode: 'frames', image_ids: ['a', 'b'], seconds: 6 },                // 5 or 8 with a last picture
-    { model: 'hailuo-2.3-fast', prompt: 'waves at sunset' },                                    // needs a first picture
-    { model: 'hailuo-2.3-fast', mode: 'frames', image_ids: ['a', 'b'] },                        // no last picture
-  ]) {
-    const ctx = site();
-    assert.equal((await call(ctx, 'lamsa_create_video', args)).result.isError, true, JSON.stringify(args));
-    assert.ok(!ctx.calls.some((c) => c.method === 'POST'));
-  }
-  const ctx = site();
-  const r = await call(ctx, 'lamsa_create_video', { model: 'veo-3.1-fast', prompt: 'waves at sunset' });
-  assert.ok(!r.result.isError, textOf(r));
-  assert.equal(ctx.calls[1].opts.form.get('seconds'), '4');                                    // nearest allowed length to 5
-  assert.ok(!(await call(site(), 'lamsa_create_video', { model: 'hailuo-2.3-fast', mode: 'frames', image_ids: ['a'] })).result.isError);
-  assert.ok(!(await call(site(), 'lamsa_create_video', { model: 'pixverse-v6', prompt: 'waves at sunset', seconds: 3 })).result.isError);
+  const bad = site();
+  assert.equal((await call(bad, 'lamsa_create_video', { model: 'kling-4.0', prompt: 'waves at sunset', aspect: '3:4' })).result.isError, true);
+  assert.ok(!bad.calls.some((c) => c.method === 'POST'));
+  assert.ok(!(await call(site(), 'lamsa_create_video', { model: 'kling-4.0', prompt: 'waves at sunset', aspect: '1:1' })).result.isError);
 });
 t('create_video when videos are off for the account', async () => {
   const r = await call(fakeCtx(), 'lamsa_create_video', { prompt: 'waves at sunset' });

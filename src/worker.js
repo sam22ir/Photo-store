@@ -2255,27 +2255,27 @@ const VIDEO_LEVELS = {
   standard: { resolution: '720p', short: 720, usdPerSec: 0.0822, creditsPerSec: 2 },
   premium: { resolution: '1080p', short: 1080, usdPerSec: 0.1644, creditsPerSec: 3 },
 };
-// One quality level: price at the service (with sound) and ours. usdSilent = its price without sound, where that is cheaper.
-function vlevel(resolution, usdPerSec, creditsPerSec, extra = {}) {
-  return { resolution, short: resolution === '2k' ? 1440 : parseInt(resolution, 10), usdPerSec, creditsPerSec, ...extra };
-}
 const VIDEO_SECONDS = { min: 5, max: 15, adminMin: 2, adminMax: 30 };
 // Video models (codex-relay's models & pricing pages, Dec 2026). Customers see a simple name plus the model's name.
 //   levels: price per resolution (usdPerSec = codex-relay, creditsPerSec = ours, about 2x cost at the cheapest credit).
 //   seconds: what the model accepts. refs: takes reference pictures ("Your pictures"; never mixed with frames).
 //   sound: 'toggle' = generate_audio on/off (free); 'always' = always has sound, the field is not sent.
-//          'none' = silent model, the field is not sent.
 //   beta: true = only admins see it, until it has been tested on real products.
-//   Optional: steps = the only lengths it takes (a level can have its own); endSteps = lengths allowed with a last frame;
-//   aspects = shapes it takes; kinds = what it can start from; lastFrame: false = first frame only; maxPrompt = its limit.
+//   aspects: the shapes it takes, when not all of ours.
+//   bestFor: when to choose it (told to Claude through the MCP connection).
+// Samir's choice (Dec 2026): Wan 3.0, Kling 4.0 and MiniMax H3 for normal videos, Seedance 2.5 only for the hardest ones.
 const VIDEO_MODELS = {
-  'wan-3.0': { levels: VIDEO_LEVELS, seconds: [2, 30], refs: true, sound: 'toggle', beta: false },
+  'wan-3.0': {
+    levels: VIDEO_LEVELS, seconds: [2, 30], refs: true, sound: 'toggle', beta: false,
+    bestFor: 'The normal choice: everyday videos, good quality at a low price.',
+  },
   'minimax-h3-video': {
     levels: {
       standard: { resolution: '768p', short: 768, usdPerSec: 0.0714, creditsPerSec: 2 },
       premium: { resolution: '2k', short: 1440, usdPerSec: 0.1143, creditsPerSec: 3 },
     },
     seconds: [4, 15], refs: true, sound: 'always', beta: true,
+    bestFor: 'Normal videos at a low price, and the only one that makes 2K.',
   },
   'kling-4.0': {
     levels: {
@@ -2283,6 +2283,7 @@ const VIDEO_MODELS = {
       premium: { resolution: '1080p', short: 1080, usdPerSec: 0.2625, creditsPerSec: 6 },
     },
     seconds: [3, 30], aspects: ['9:16', '1:1', '16:9'], refs: true, sound: 'always', beta: true,
+    bestFor: 'Normal videos that need smooth, realistic camera or body movement.',
   },
   'seedance-2.5': {
     levels: {
@@ -2291,78 +2292,12 @@ const VIDEO_MODELS = {
       premium: { resolution: '1080p', short: 1080, usdPerSec: 0.6683, creditsPerSec: 14 },
     },
     seconds: [4, 30], refs: true, sound: 'toggle', beta: true,
-  },
-  // The rest of codex-relay's catalog (its images-video guide and pricing/media.json, Dec 2026). extra: true = only listed
-  // for the Claude connection (/api/videos/options?all=1), so the studio's model picker stays short.
-  'veo-3.1-fast': {
-    levels: { standard: vlevel('720p', 0.1, 2, { usdSilent: 0.08 }), premium: vlevel('1080p', 0.12, 3, { usdSilent: 0.1 }) },
-    seconds: [4, 8], steps: [4, 6, 8], aspects: ['9:16', '16:9'], refs: false, sound: 'toggle', beta: true, extra: true,
-  },
-  'veo-3.1': {
-    levels: { standard: vlevel('720p', 0.4, 8, { usdSilent: 0.2 }), premium: vlevel('1080p', 0.4, 8, { usdSilent: 0.2 }) },
-    seconds: [4, 8], steps: [4, 6, 8], aspects: ['9:16', '16:9'], refs: false, sound: 'toggle', beta: true, extra: true,
-  },
-  'kling-3.0': {
-    levels: { standard: vlevel('720p', 0.126, 3, { usdSilent: 0.084 }), premium: vlevel('1080p', 0.168, 4, { usdSilent: 0.112 }) },
-    seconds: [3, 15], aspects: ['9:16', '1:1', '16:9'], refs: false, sound: 'toggle', maxPrompt: 2500, beta: true, extra: true,
-  },
-  'seedance-2.0': {
-    levels: { test: vlevel('480p', 0.0825, 2, { adminOnly: true }), standard: vlevel('720p', 0.1775, 4), premium: vlevel('1080p', 0.443, 9) },
-    seconds: [4, 15], refs: true, sound: 'toggle', beta: true, extra: true,
-  },
-  'seedance-2.0-fast': {
-    levels: { test: vlevel('480p', 0.0498, 1, { adminOnly: true }), standard: vlevel('720p', 0.107, 3) },
-    seconds: [4, 15], refs: true, sound: 'toggle', beta: true, extra: true,
-  },
-  'seedance-2.0-mini': {
-    levels: { test: vlevel('480p', 0.0227, 1, { adminOnly: true }), standard: vlevel('720p', 0.0488, 1) },
-    seconds: [4, 15], refs: true, sound: 'toggle', beta: true, extra: true,
-  },
-  'seedance-2.5-turbo': {
-    levels: { standard: vlevel('720p', 0.22, 5), premium: vlevel('1080p', 0.242, 5) },
-    seconds: [4, 30], refs: false, lastFrame: false, sound: 'toggle', maxPrompt: 2500, beta: true, extra: true,
-  },
-  'wan-2.7': {
-    levels: { standard: vlevel('720p', 0.083, 2), premium: vlevel('1080p', 0.137, 3) },
-    seconds: [2, 15], refs: true, sound: 'none', beta: true, extra: true,
-  },
-  'vidu-q3-turbo': {
-    levels: { test: vlevel('540p', 0.04, 1, { adminOnly: true }), standard: vlevel('720p', 0.06, 2), premium: vlevel('1080p', 0.07, 2) },
-    seconds: [1, 16], refs: false, sound: 'toggle', maxPrompt: 2000, beta: true, extra: true,
-  },
-  'vidu-q3-pro': {
-    levels: { test: vlevel('540p', 0.07, 2, { adminOnly: true }), standard: vlevel('720p', 0.15, 3), premium: vlevel('1080p', 0.16, 4) },
-    seconds: [1, 16], refs: false, sound: 'toggle', maxPrompt: 2000, beta: true, extra: true,
-  },
-  'vidu-q3': {   // reference pictures only
-    levels: { test: vlevel('540p', 0.05, 1, { adminOnly: true }), standard: vlevel('720p', 0.1, 2), premium: vlevel('1080p', 0.125, 3) },
-    seconds: [3, 16], kinds: ['refs'], refs: true, sound: 'none', beta: true, extra: true,
-  },
-  'pixverse-v6': {
-    levels: {
-      test: vlevel('360p', 0.03, 1, { usdSilent: 0.02, adminOnly: true }), standard: vlevel('720p', 0.05, 1, { usdSilent: 0.04 }),
-      premium: vlevel('1080p', 0.1, 2, { usdSilent: 0.08 }),
-    },
-    seconds: [1, 15], endSteps: [5, 8], refs: false, sound: 'toggle', beta: true, extra: true,
-  },
-  'hailuo-2.3': {
-    levels: { standard: vlevel('768p', 0.061, 2), premium: vlevel('1080p', 0.09, 2, { steps: [6] }) },
-    seconds: [6, 10], steps: [6, 10], aspects: [], refs: false, lastFrame: false, sound: 'none', maxPrompt: 2000, beta: true, extra: true,
-  },
-  'hailuo-2.3-fast': {   // needs a first picture
-    levels: { standard: vlevel('768p', 0.031, 1), premium: vlevel('1080p', 0.053, 2, { steps: [6] }) },
-    seconds: [6, 10], steps: [6, 10], aspects: [], kinds: ['frames'], refs: false, lastFrame: false, sound: 'none', maxPrompt: 2000, beta: true, extra: true,
-  },
-  'grok-imagine-video': {
-    levels: { test: vlevel('480p', 0.08, 2, { adminOnly: true }), standard: vlevel('720p', 0.14, 3), premium: vlevel('1080p', 0.25, 5) },
-    seconds: [1, 15], refs: true, lastFrame: false, sound: 'none', beta: true, extra: true,
+    bestFor: 'Only the hardest videos (complex action, several subjects, very fine detail): it costs the most.',
   },
 };
 const videoModelsFor = (user) => Object.entries(VIDEO_MODELS).filter(([, m]) => !m.beta || user.is_admin);
-// What a model can start from, the shapes it takes ([] = it chooses the shape itself) and the lengths of one level.
-const videoKindsOf = (m) => m.kinds || ['text', ...(m.refs ? ['refs'] : []), 'frames'];
+// The shapes a model takes.
 const videoAspectsOf = (m) => m.aspects || Object.keys(VIDEO_ASPECTS);
-const videoStepsOf = (m, l) => l.steps || m.steps || null;
 function videoRange(m, user) {
   const r = user.is_admin ? [VIDEO_SECONDS.adminMin, VIDEO_SECONDS.adminMax] : [VIDEO_SECONDS.min, VIDEO_SECONDS.max];
   return [Math.max(r[0], m.seconds[0]), Math.min(r[1], m.seconds[1])];
@@ -2473,9 +2408,9 @@ async function videoAccess(env, user) {
   return paid ? 'yes' : 'buy';
 }
 
-function videoQuote(level, seconds, model = VIDEO_MODEL, sound = true) {
+function videoQuote(level, seconds, model = VIDEO_MODEL) {
   const l = (VIDEO_MODELS[model] || VIDEO_MODELS[VIDEO_MODEL]).levels[level];
-  return { credits: Math.ceil(l.creditsPerSec * seconds), cost: Math.round((!sound && l.usdSilent ? l.usdSilent : l.usdPerSec) * seconds * 10000) / 10000 };
+  return { credits: Math.ceil(l.creditsPerSec * seconds), cost: Math.round(l.usdPerSec * seconds * 10000) / 10000 };
 }
 
 function videoService(env) {
@@ -2551,19 +2486,17 @@ async function videoOptions(request, env) {
   const levelsOf = (m) => Object.entries(m.levels)
     .filter(([, l]) => !l.adminOnly || user.is_admin)
     .map(([id, l]) => ({ id, resolution: l.resolution, credits_per_second: l.creditsPerSec, ...(user.is_admin ? { usd_per_second: l.usdPerSec } : {}) }));
-  // ?all=1 (the Claude connection): every model, what each one accepts, and whether it is up.
+  // ?all=1 (the Claude connection): also when to choose each model and whether it is up.
   const all = new URL(request.url).searchParams.get('all') === '1';
   const [listed, health] = all ? await Promise.all([videoServiceModels(env), videoModelHealth(env)]) : [null, null];
-  const models = videoModelsFor(user).filter(([, m]) => all || !m.extra).map(([id, m]) => {
+  const models = videoModelsFor(user).map(([id, m]) => {
     const [min, max] = videoRange(m, user);
     const base = { id, levels: levelsOf(m), seconds: { min, max }, refs: m.refs, sound: m.sound, beta: m.beta, aspects: videoAspectsOf(m) };
     if (!all) return base;
     const h = health.get(id) || {};
     const down = (listed && !listed.includes(id)) || (h.refused && h.refused > (h.worked || 0) && h.refused > Date.now() - 3600 * 1000);
     return {
-      ...base, kinds: videoKindsOf(m), last_frame: m.lastFrame !== false && videoKindsOf(m).includes('frames'),
-      levels: base.levels.map((l) => ({ ...l, only_seconds: videoStepsOf(m, m.levels[l.id]) || undefined })),
-      last_frame_seconds: m.endSteps || undefined,
+      ...base, best_for: m.bestFor,
       status: listed && !listed.includes(id) ? 'not offered by the video service right now' : down ? 'refused in the last hour' : h.worked ? 'working' : 'not tried today',
     };
   });
@@ -2611,18 +2544,13 @@ async function startVideo(request, env) {
   const vm = VIDEO_MODELS[modelId];
   if (!vm || (vm.beta && !user.is_admin)) fail(400, 'Please choose a video model.');
   if (kind === 'refs' && !vm.refs) fail(400, 'This model does not take reference pictures yet. Choose Wan 3.0.');
-  if (!videoKindsOf(vm).includes(kind === 'product' ? 'frames' : kind)) {
-    fail(400, videoKindsOf(vm).includes('refs') ? 'This model only works from reference pictures.' : 'This model needs a first picture.');
-  }
   const level = String(body.level || '');
   const l = vm.levels[level];
   if (!l || (l.adminOnly && !user.is_admin)) fail(400, 'Please choose a level.');
   const seconds = parseInt(body.seconds, 10);
   const range = videoRange(vm, user);
   if (!(seconds >= range[0] && seconds <= range[1])) fail(400, `Choose a length from ${range[0]} to ${range[1]} seconds.`);
-  const steps = videoStepsOf(vm, l);
-  if (steps && !steps.includes(seconds)) fail(400, `This model makes videos of ${steps.join(', ')} seconds at this level.`);
-  const sound = vm.sound === 'always' ? true : vm.sound === 'none' ? false : body.sound !== false;
+  const sound = vm.sound === 'always' ? true : body.sound !== false;
   const soundLine = sound ? VIDEO_MUSIC[oneOf(VIDEO_MUSIC, String(body.music || ''), 'calm')] : 'No sound.';
   // Director choices (all optional). Unknown values fall back to the default instead of failing.
   const speed = VIDEO_SPEEDS[oneOf(VIDEO_SPEEDS, String(body.speed || ''), 'normal')];
@@ -2659,8 +2587,7 @@ async function startVideo(request, env) {
     } else {
       aspect = String(body.aspect || '');
       if (!VIDEO_ASPECTS[aspect]) fail(400, 'Please choose a shape.');
-      if (!videoAspectsOf(vm).length) aspect = 'auto';
-      else if (!videoAspectsOf(vm).includes(aspect)) fail(400, `This model makes these shapes: ${videoAspectsOf(vm).join(', ')}.`);
+      if (!videoAspectsOf(vm).includes(aspect)) fail(400, `This model makes these shapes: ${videoAspectsOf(vm).join(', ')}.`);
       ratio = aspect;
     }
     const slots = kind === 'refs' ? VIDEO_MAX_REFS : kind === 'frames' ? 2 : 0;
@@ -2679,19 +2606,13 @@ async function startVideo(request, env) {
     }
     if (kind === 'refs' && !pictures.length) fail(400, 'Add at least one picture.');
     if (kind === 'frames' && !pictures.some((p) => p.slot === 0)) fail(400, 'Add the first frame.');
-    if (kind === 'frames' && pictures.some((p) => p.slot === 1)) {
-      if (vm.lastFrame === false) fail(400, 'This model takes a first picture only, not a last one.');
-      if (vm.endSteps && !vm.endSteps.includes(seconds)) fail(400, `With a last picture this model makes videos of ${vm.endSteps.join(' or ')} seconds.`);
-    }
     const camera = VIDEO_CAMERAS[oneOf(VIDEO_CAMERAS, String(body.camera || ''), 'auto')](seconds);
     prompt = [text, camera, speed, look, light, avoidLine, soundLine].filter(Boolean).join(' ');
     idea = text;
   }
 
-  if (vm.maxPrompt) prompt = prompt.slice(0, vm.maxPrompt);
-
   // The price shown on the phone is only a display: the server decides, and asks again if it changed.
-  const quote = videoQuote(level, seconds, modelId, sound);
+  const quote = videoQuote(level, seconds, modelId);
   if (parseInt(body.credits, 10) !== quote.credits) {
     return json({ error: 'The price has changed. Please check it and confirm again.', credits: quote.credits }, 409);
   }
@@ -2739,7 +2660,7 @@ async function startVideo(request, env) {
   // Frames and reference pictures can't be mixed; with a start frame the video takes the picture's shape.
   const request_ = { model: svc.model, prompt, seconds, resolution: l.resolution };
   if (vm.sound === 'toggle') request_.generate_audio = sound;
-  if ((kind === 'text' || kind === 'refs') && aspect !== 'auto') request_.aspect_ratio = aspect;
+  if (kind === 'text' || kind === 'refs') request_.aspect_ratio = aspect;
   if (kind === 'product') request_.input_reference = links[0].url;
   if (kind === 'frames') {
     request_.input_reference = links.find((x) => x.slot === 0).url;

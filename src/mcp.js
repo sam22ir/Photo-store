@@ -13,13 +13,15 @@
 //                                      /files/p/outputs/<id>.png or /api/videos/<id>/poster), or null
 //   fetchImage(url)                    -> File (a reference picture downloaded from an https link)
 
-export const SERVER_INFO = { name: 'lamsa-studio', title: 'Lamsa Studio', version: '1.2.0' };
+export const SERVER_INFO = { name: 'lamsa-studio', title: 'Lamsa Studio', version: '1.3.0' };
 const PROTOCOLS = ['2025-06-18', '2025-03-26', '2024-11-05'];
 
 const INSTRUCTIONS =
   'Lamsa Studio makes pictures and short videos. Every picture or video costs credits from the signed-in Lamsa account ' +
   '(1 credit = 1 picture). Call lamsa_account first to see the balance. For videos call lamsa_video_options to see the ' +
-  'models, prices and which models are up, then lamsa_create_video; if a model is refused as unavailable, try another one instead of repeating it. Videos take a few minutes, so check them later with lamsa_list_videos. ' +
+  'prices and which models are up, then lamsa_create_video. Four video models: wan-3.0 (normal choice), kling-4.0 (smooth, realistic ' +
+  'movement) and minimax-h3-video (low price, up to 2K) for almost everything, and seedance-2.5 only for the hardest videos, because it costs the most. If one of the first ' +
+  'three is refused as unavailable, try another of them; ask the person before moving to seedance-2.5. Videos take a few minutes, so check them later with lamsa_list_videos. ' +
   'Links in the answers work for about one hour.';
 
 const SIZES = ['square', 'tall', 'wide'];
@@ -99,7 +101,7 @@ export const TOOLS = [
   },
   {
     name: 'lamsa_video_options',
-    description: 'Shows every video model this account can use (Wan, Kling, Seedance, Veo, Vidu, PixVerse, Hailuo and more): quality levels, lengths, shapes, what it can start from, the credit price per second, and whether it was working or refused lately. Call this before lamsa_create_video.',
+    description: 'Shows the video models this account can use (Wan 3.0, Kling 4.0, MiniMax H3, Seedance 2.5): when to choose each one, quality levels, lengths, shapes, the credit price per second, and whether it was working or refused lately. Call this before lamsa_create_video.',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
     annotations: { title: 'Video options and prices', readOnlyHint: true, openWorldHint: false },
   },
@@ -116,7 +118,7 @@ export const TOOLS = [
       properties: {
         prompt: str('What happens in the video: subject, action, camera, mood. Required for text and refs; optional for frames.', { maxLength: 1500 }),
         mode: str('How the video starts. Default: "text", or "refs" if pictures are given.', { enum: ['text', 'refs', 'frames'] }),
-        model: str('Video model id from lamsa_video_options (default: the site default).'),
+        model: str('Video model id. wan-3.0 (default), kling-4.0 or minimax-h3-video for normal videos; seedance-2.5 only for the hardest ones.'),
         level: str('Quality level from lamsa_video_options, usually "standard" or "premium". Default standard.'),
         seconds: { type: 'integer', minimum: 2, maximum: 30, description: 'Length in seconds (the allowed range depends on the model; usually 5 to 15).' },
         aspect: str('Shape for text and refs videos: 9:16 (phone), 1:1, 16:9 or 3:4. Default 9:16. Frames videos take the shape of the first picture.', { enum: ['9:16', '1:1', '16:9', '3:4'] }),
@@ -285,10 +287,9 @@ async function videoOptions(ctx) {
     default_model: d.default_model,
     models: (d.models || []).map((m) => ({
       id: m.id,
-      status: m.status,
-      levels: m.levels.map((l) => ({ id: l.id, resolution: l.resolution, credits_per_second: l.credits_per_second, only_seconds: l.only_seconds })),
-      seconds: m.seconds, modes: m.kinds, last_picture: m.last_frame, last_picture_seconds: m.last_frame_seconds,
-      aspects: m.aspects && !m.aspects.length ? 'chosen by the model' : m.aspects, sound: m.sound,
+      best_for: m.best_for, status: m.status,
+      levels: m.levels.map((l) => ({ id: l.id, resolution: l.resolution, credits_per_second: l.credits_per_second })),
+      seconds: m.seconds, takes_reference_pictures: m.refs, aspects: m.aspects, sound: m.sound,
     })),
     aspects: d.aspects, cameras: d.cameras, speeds: d.speeds, looks: d.looks, lights: d.lights, music: d.music,
     videos_per_day: d.daily,
@@ -315,16 +316,11 @@ async function createVideo(ctx, a) {
   if (!model) return fail(`Unknown video model. Choose one of: ${(opt.data.models || []).map((m) => m.id).join(', ')}.`);
   const level = model.levels.find((l) => l.id === (a.level || 'standard'));
   if (!level) return fail(`Unknown level for ${model.id}. Choose one of: ${model.levels.map((l) => l.id).join(', ')}.`);
-  const only = level.only_seconds || (mode === 'frames' && pics === 2 && model.last_frame_seconds) || null;
-  const seconds = parseInt(a.seconds, 10) || (only
-    ? only.reduce((x, n) => (Math.abs(n - 5) < Math.abs(x - 5) ? n : x))
-    : Math.max(model.seconds.min, Math.min(model.seconds.max, 5)));
+  const seconds = parseInt(a.seconds, 10) || Math.max(model.seconds.min, Math.min(model.seconds.max, 5));
   if (seconds < model.seconds.min || seconds > model.seconds.max) return fail(`${model.id} makes videos from ${model.seconds.min} to ${model.seconds.max} seconds.`);
-  if (only && !only.includes(seconds)) return fail(`${model.id} makes videos of ${only.join(' or ')} seconds with these choices.`);
-  if (model.kinds && !model.kinds.includes(mode)) return fail(`${model.id} does not work in mode "${mode}". It takes: ${model.kinds.join(', ')}.`);
-  if (mode === 'frames' && pics === 2 && model.last_frame === false) return fail(`${model.id} takes a first picture only, not a last one.`);
+  if (mode !== 'text' && !model.refs) return fail(`${model.id} does not take pictures. Use another model or mode "text".`);
   const shapes = model.aspects || ['9:16', '1:1', '16:9', '3:4'];
-  if (mode !== 'frames' && a.aspect && shapes.length && !shapes.includes(a.aspect)) return fail(`${model.id} makes these shapes: ${shapes.join(', ')}.`);
+  if (mode !== 'frames' && a.aspect && !shapes.includes(a.aspect)) return fail(`${model.id} makes these shapes: ${shapes.join(', ')}.`);
   const credits = Math.ceil(level.credits_per_second * seconds);
 
   const form = new FormData();
